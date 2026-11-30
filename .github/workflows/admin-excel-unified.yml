@@ -1,0 +1,82 @@
+name: Administrator unified Excel template
+on:
+  push:
+    branches: [codex/tennisnote-r4-ui-finish-dev-20261108]
+    paths: ['.github/workflows/admin-excel-unified.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  dev:
+    if: github.repository == 'leisurewang0827/tennis-note-public' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: development
+    concurrency: {group: cloudflare-pages-development, cancel-in-progress: false}
+    timeout-minutes: 20
+    outputs:
+      deployment: ${{ steps.post.outputs.deployment }}
+      observed: ${{ steps.post.outputs.observedAt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {fetch-depth: 2, persist-credentials: false}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: {node-version: '24'}
+      - name: Assemble and verify full development administrator site
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: node release-sources/admin-excel-unified/operation.mjs assemble dev
+      - name: Install pinned existing publisher without lifecycle scripts
+        run: |
+          set -euo pipefail
+          p=release-promotions/r4-first-issue-off-only/publisher
+          printf '%s  %s\n' f235fcb84bdb03932e0eb942af150feb71190fb8b51674d2e0ec4e119534cd79 "$p/npm-lock.json" eadb69637534a5837f53a1d23fac02e6586c978034b87f6bc26e48a8895bd159 "$p/npm-manifest.json" | sha256sum --check --status
+          mkdir "$RUNNER_TEMP/excel-tool"
+          cp "$p/npm-manifest.json" "$RUNNER_TEMP/excel-tool/package.json"
+          cp "$p/npm-lock.json" "$RUNNER_TEMP/excel-tool/package-lock.json"
+          npm ci --prefix "$RUNNER_TEMP/excel-tool" --ignore-scripts --no-audit --no-fund
+      - name: Publish once and verify canonical and immutable sites
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
+        run: node release-sources/admin-excel-unified/operation.mjs publish dev
+  prod:
+    needs: dev
+    env: {PROD_UI_MODE: download-only}
+    if: needs.dev.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: {name: tennisnote-r4-admin-production, deployment: false}
+    concurrency: {group: cloudflare-pages, cancel-in-progress: false}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {fetch-depth: 2, persist-credentials: false}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: r4-finance-admin-prod-admin-45117904109
+          run-id: 45117904109
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/excel-prior
+      - name: Verify preserved recovery archive and assemble full production administrator site
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: node release-sources/admin-excel-unified/operation.mjs assemble prod
+      - name: Install pinned existing publisher without lifecycle scripts
+        run: |
+          set -euo pipefail
+          p=release-promotions/r4-first-issue-off-only/publisher
+          printf '%s  %s\n' f235fcb84bdb03932e0eb942af150feb71190fb8b51674d2e0ec4e119534cd79 "$p/npm-lock.json" eadb69637534a5837f53a1d23fac02e6586c978034b87f6bc26e48a8895bd159 "$p/npm-manifest.json" | sha256sum --check --status
+          mkdir "$RUNNER_TEMP/excel-tool"
+          cp "$p/npm-manifest.json" "$RUNNER_TEMP/excel-tool/package.json"
+          cp "$p/npm-lock.json" "$RUNNER_TEMP/excel-tool/package-lock.json"
+          npm ci --prefix "$RUNNER_TEMP/excel-tool" --ignore-scripts --no-audit --no-fund
+      - name: Require DEV preview and download-only approval, publish PROD admin once
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
+          DEV_DEPLOYMENT: ${{ needs.dev.outputs.deployment }}
+          DEV_OBSERVED_AT: ${{ needs.dev.outputs.observed }}
+        run: node release-sources/admin-excel-unified/operation.mjs publish prod
