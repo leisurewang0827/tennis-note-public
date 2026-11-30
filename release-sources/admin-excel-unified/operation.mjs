@@ -33,7 +33,7 @@ export function guards(ctx){
   assert.match(ctx.sha,/^[a-f0-9]{40}$/);assert.notEqual(ctx.sha,parent);assert.match(ctx.run,/^[1-9]\d*$/);
   assert.equal(ctx.attempt,'1');assert.equal(ctx.before,parent);assert.equal(ctx.after,ctx.sha);
   assert.deepEqual(ctx.parents,[ctx.sha,parent]);const root='release-sources/admin-excel-unified/';
-  assert.deepEqual(ctx.diff.slice().sort(),['M\t'+wf,'M\t'+root+'operation.mjs',...['sample-proof.mjs','qa-sample-excel.html'].map(k=>'M\t'+root+k)].sort());
+  assert.deepEqual(ctx.diff.slice().sort(),['M\t'+wf,'M\t'+root+'operation.mjs',...['sample-proof.mjs','qa-sample-excel.html','qa-sample-excel.js'].map(k=>'M\t'+root+k)].sort());
 }
 // Offline handoff validation after a real download from the official administrator UI.
 // The publisher cannot substitute a local template, asset hashes or deployment success for that download.

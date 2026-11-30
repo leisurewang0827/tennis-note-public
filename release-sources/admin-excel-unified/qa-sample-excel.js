@@ -4,38 +4,69 @@ async function startSampleExcel(root, doc) {
   const project = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba";
   const bundle = doc.documentElement.dataset.qaBundle;
   const button = doc.querySelector("#sample-excel-open");
-  const deny = () => { throw new Error("TARGET_OR_REVISION_MISMATCH"); };
+  const state = doc.querySelector("#sample-excel-state");
+  const messages = {
+    session: "로그인한 검증 사용자를 확인할 수 없습니다. 등록하지 않았습니다.",
+    environment: "서울 개발 검증 환경을 확인할 수 없습니다. 등록하지 않았습니다.",
+    server: "서버에서 검증 권한이나 결과를 확인할 수 없습니다. 등록하지 않았습니다.",
+  };
+  let stopped = "";
+  const stop = stage => {
+    stopped ||= stage;
+    button.disabled = true;
+    state.textContent = messages[stopped];
+    return false;
+  };
+  const deny = (stage = "server") => { stop(stage); throw new Error("SAMPLE_CHECK_FAILED"); };
   // The established Pages publisher maps name.html to the extensionless canonical route.
   const pagePath = "/qa-sample-excel";
   if (root.location.origin !== origin || root.location.pathname !== pagePath ||
-      !/^[a-f0-9]{64}$/.test(bundle)) deny();
+      !/^[a-f0-9]{64}$/.test(bundle)) deny("environment");
   const client = root.TennisNoteDataClient, remote = root.TennisNoteSingleSheetRemotePreview;
-  const config = client.loadConfig(), base = new URL(config.supabaseUrl).origin;
-  const subject = client.getSession()?.user?.id;
-  if (!subject || config.environment !== "development" || config.projectFingerprint !== project ||
-      !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base) || config.supabaseUrl.replace(/\/$/, "") !== base ||
-      await remote.fingerprintFor(base) !== project) deny();
+  const readSubject = () => {
+    try {
+      const session = client.getSession();
+      return session?.access_token ? client.sessionSubject(session) : "";
+    } catch { return ""; }
+  };
+  let config, base, fingerprint;
+  try {
+    config = client.loadConfig(); base = new URL(config.supabaseUrl).origin;
+    if (config.environment !== "development" || config.projectFingerprint !== project ||
+        !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base) || config.supabaseUrl.replace(/\/$/, "") !== base) deny("environment");
+    fingerprint = await remote.fingerprintFor(base);
+  } catch { deny("environment"); }
+  if (fingerprint !== project) deny("environment");
+  const subject = readSubject();
+  if (typeof subject !== "string" || !subject) deny("session");
   const scoped = () => {
-    const next = client.loadConfig();
-    return root.location.origin === origin && root.location.pathname === pagePath &&
-      root.navigator.onLine !== false && client.getSession()?.user?.id === subject &&
-      next.environment === "development" && next.projectFingerprint === project && next.supabaseUrl === config.supabaseUrl;
+    if (stopped) return false;
+    try {
+      const next = client.loadConfig();
+      if (root.location.origin !== origin || root.location.pathname !== pagePath ||
+          root.navigator.onLine === false || next.environment !== "development" ||
+          next.projectFingerprint !== project || next.supabaseUrl !== config.supabaseUrl) return stop("environment");
+    } catch { return stop("environment"); }
+    return readSubject() === subject || stop("session");
   };
   let leaseId = null;
   const rpc = async (op, units = null) => {
     if (!scoped()) deny();
-    const v = await client.rpc("tn_dev_sample_excel_view",
-      {op, bundle_sha:bundle, lease_id:leaseId, units}, {retryAuth:false, requireCurrentSession:true, timeoutMs:9000});
+    let v;
+    try {
+      v = await client.rpc("tn_dev_sample_excel_session_view",
+        {op, bundle_sha:bundle, lease_id:leaseId, units}, {retryAuth:false, requireCurrentSession:true, timeoutMs:9000});
+    } catch { scoped(); deny(); }
     if (!scoped()) deny();
     return v;
   };
   const ctx = await rpc("context"), validId = s => typeof s === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
-  if (ctx?.bundle !== bundle || !validId(ctx.leaseId) || !validId(ctx.scope?.branchId) ||
-      ctx.scope.environment !== "development" || ctx.scope.projectFingerprint !== project) deny();
+  if (ctx?.bundle !== bundle || !validId(ctx.leaseId) || !validId(ctx.scope?.branchId)) deny();
+  if (ctx.scope.environment !== "development" || ctx.scope.projectFingerprint !== project) deny("environment");
   const end = Date.parse(ctx.expiresAt);
   if (!Number.isFinite(end) || end <= Date.now() || end > Date.now()+900000) deny();
   leaseId = ctx.leaseId;
-  const scope = Object.freeze({...ctx.scope}), ready = () => scoped() && Date.now() < end;
+  const scope = Object.freeze({...ctx.scope}), ready = () => scoped() && (Date.now() < end || stop("server"));
   let catalog = null, downloadAttempted = false, sent = false;
   const same = s => s?.branchId === scope.branchId && s.environment === scope.environment && s.projectFingerprint === project;
   const transport = Object.freeze({
@@ -66,13 +97,11 @@ async function startSampleExcel(root, doc) {
       return rpc("preview",units);
     }
   });
-  root.TennisNoteExcelPreviewUI.bind({button,canOpen:ready,
+  try { root.TennisNoteExcelPreviewUI.bind({button,canOpen:ready,
     getAccessScope:()=>ready() ? {...scope,actorId:subject} : null,
-    getPreviewTransport:async()=>transport,getSnapshot:deny});
+    getPreviewTransport:async()=>transport,getSnapshot:()=>deny()}); } catch { deny("environment"); }
   button.disabled=false;
   doc.querySelector("#sample-excel-state").textContent="Sample Branch · 미리보기 1회 · 등록 및 되돌리기 불가";
 }
 if (typeof module !== "undefined" && module.exports) module.exports = {startSampleExcel};
-else startSampleExcel(window,document).catch(() => {
-  document.querySelector("#sample-excel-state").textContent="검증 권한이 없거나 만료되었습니다. 등록하지 않았습니다.";
-});
+else startSampleExcel(window,document).catch(() => { /* The fixed stage message is already shown. */ });

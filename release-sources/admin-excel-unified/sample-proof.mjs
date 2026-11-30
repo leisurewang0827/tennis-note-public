@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {digest,hashDirectory,verify} from './compose.mjs';
-export const oldHead='e9d545198386dd10b1229016e0e7c4117ada22ba',oldRun='46352174287',oldDev='68394c4e-4019-46a3-83df-fe82bf861373';
-export const devBefore='2bf440fa944cbb1b2007d6773d94569d834072c10735988a9472307a5e6b491c',devAfter='a2a87d09861fddc9a74a65eb722863ccc1aa731926212dd08cd44c50b89b2b11';
-export const prodAfter='30c6d056c7ba61f48788e9bd1cec0958a370006bb9d2f6778aefe3f4a15488cd',bundle='e6511565049bcb003b1bfdf5f76a80f39c1c1578a10c2d7d433b5a853713cb0b';
-export const sqlHash='21a5842bb97fed2ea84d7f9c24f034a12751c7008cb2bd8a147bdecd64ec96b3',origin='https://tennisnote-admin-dev.pages.dev';
-export const added=Object.freeze({'qa-sample-excel.html':'76beec2f6df967b15c85b704c90c63d50e7865cbe066004670e44075cfc1cc99','qa-sample-excel.js':'e10f4036cdbd07db26cfc8d2624c45c76eb1b75dc0e3736999d5c0b43ff51582'});
+export const oldHead='17cf34f9c3cbe851a55812906a1b69c28800bd57',oldRun='46354215129',oldDev='3b514a20-8e23-4468-a268-b068259d1611';
+export const devBefore='2bf440fa944cbb1b2007d6773d94569d834072c10735988a9472307a5e6b491c',devAfter='00f1cd8cf1dc4916f0345046fa426bb6ab7c52e9a629d39fc2930ac1ec22afe0';
+export const prodAfter='30c6d056c7ba61f48788e9bd1cec0958a370006bb9d2f6778aefe3f4a15488cd',bundle='57d4a9f2bf19dc2d23bb963c6687f64e0a63b9224ca7ec4a2f06892c8fa7bb2e';
+export const sqlHash='798cc1ebbfa24d689f4b01d9e7c28623168ec4dafc05474f13f4a031a9df12b6',origin='https://tennisnote-admin-dev.pages.dev';
+export const added=Object.freeze({'qa-sample-excel.html':'a3bf562d5950c9a359b6d27065c5615e2a2d22cc153bf688cf9e76138eb725c8','qa-sample-excel.js':'e247facef44f648842ecc3937d08b8d02cf9f7239c0200d6df476b0f0b159b55'});
 const hex=/^[a-f0-9]{64}$/, uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const prodPaths=['index.html',...['import','preview-ui','transport','worker'].map(x=>'shared/tennisnote-single-sheet-'+x+'.js')].sort();
 const sorted=o=>Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:a>b?1:0));
@@ -25,11 +25,11 @@ export function candidate(lock,lane,baseline,out){
     if(out)writeFileSync(join(out,name),bytes,{flag:'wx'});
   }
   const after={...r.after,...added};assert.equal(receiptHash(after),devAfter);
-  const before={...r.after,...added,'qa-sample-excel.html':'c689a043a0687bb3eeec6d93b0d5e3197a48ac1f6968075637d56317a037a8f2'};
-  assert.equal(receiptHash(before),'ed826f89be28ed2ae741300565995b221a0a9ab8cbcdf796d91c916346a484ed');
-  assert.deepEqual(Object.keys(after).filter(k=>before[k]!==after[k]),['qa-sample-excel.html']);
+  const before={...r.after,...added,'qa-sample-excel.html':'76beec2f6df967b15c85b704c90c63d50e7865cbe066004670e44075cfc1cc99','qa-sample-excel.js':'e10f4036cdbd07db26cfc8d2624c45c76eb1b75dc0e3736999d5c0b43ff51582'};
+  assert.equal(receiptHash(before),'a2a87d09861fddc9a74a65eb722863ccc1aa731926212dd08cd44c50b89b2b11');
+  assert.deepEqual(Object.keys(after).filter(k=>before[k]!==after[k]),['qa-sample-excel.html','qa-sample-excel.js']);
   if(out)assert.deepEqual(hashDirectory(out),after);
-  return {lane,files:175,changed:1,preserved:174,tree:devAfter,before,after};
+  return {lane,files:175,changed:2,preserved:173,tree:devAfter,before,after};
 }
 export function oldStopped(run,jobs){
   assert.equal(String(run.id),oldRun);assert.equal(run.head_sha,oldHead);assert.equal(run.run_attempt,1);
@@ -39,7 +39,7 @@ export function oldStopped(run,jobs){
   assert.equal(p.status,'completed');assert(['cancelled','skipped'].includes(p.conclusion));
   assert(Array.isArray(p.steps)&&p.steps.every(s=>s.conclusion==='skipped'&&!s.started_at),'old production job may have run');
 }
-export const approvalForm=/^EXCEL-SAMPLE-OFF-PROD ([0-9a-f]{40}) RECEIPT ([1-9][0-9]{0,15}) ([0-9a-f]{64}) CLOSED ([0-9a-f]{64}) PROD-DOWNLOAD-ONLY$/;
+export const approvalForm=/^EXCEL-SAMPLE-SESSION-PROD ([0-9a-f]{40}) RECEIPT ([1-9][0-9]{0,15}) ([0-9a-f]{64}) CLOSED ([0-9a-f]{64}) PROD-DOWNLOAD-ONLY$/;
 export function authorize(ctx,review,message,now=Date.now()){
   assert.equal(review?.state,'approved');assert.equal(review.user?.id,294703475);assert.deepEqual(review.environments.map(e=>e.id),[26219323796]);
   const m=approvalForm.exec(review.comment||'');assert(m);assert.equal(m[1],ctx.sha);assert.equal(String(message.id),m[2]);assert.equal(digest(message.body),m[3]);
@@ -47,14 +47,14 @@ export function authorize(ctx,review,message,now=Date.now()){
   assert.match(ctx.sha,/^[a-f0-9]{40}$/);assert.notEqual(ctx.sha,oldHead);assert.match(ctx.run,/^[1-9]\d*$/);assert.notEqual(ctx.run,oldRun);
   assert.match(ctx.devId,uuid);assert.notEqual(ctx.devId,oldDev);
   const stamp=Date.parse(message.created_at), start=Date.parse(ctx.devFinished);assert(Number.isFinite(start)&&Number.isFinite(stamp)&&stamp<=now&&now-stamp<86400000);
-  const {ui,db,...top}=JSON.parse(message.body);assert.deepEqual(top,{type:'sample-excel-hosted-off-v2',source:ctx.sha,run:ctx.run,devDeployment:ctx.devId,devTree:devAfter,prodTree:prodAfter,bundle});
+  const {ui,db,...top}=JSON.parse(message.body);assert.deepEqual(top,{type:'sample-excel-hosted-session-v3',source:ctx.sha,run:ctx.run,devDeployment:ctx.devId,devTree:devAfter,prodTree:prodAfter,bundle});
   assert.equal(receiptHash(db),m[4]);const {unitHash,scopeHash,issued,expires,downloaded,consumed,closed,observed,...df}=db;
   for(const h of [unitHash,scopeHash])assert.match(h,hex);
   for(const t of [issued,expires,downloaded,consumed,closed,observed])assert(Number.isSafeInteger(t));
   assert(start<=issued&&issued<=downloaded&&downloaded<=consumed&&consumed<=closed&&closed<expires&&expires-issued<=900000);
   // GitHub comments have whole-second precision.
   assert(closed<=observed && observed<=now && observed<stamp+1000);
-  assert.deepEqual(df,{version:2,bundle,sqlHash,commonWorkOff:true,revisionUnchanged:true,callRightsRemoved:true,commonScopeAbsent:true,open:false,rows:1,sessionBound:true,outcome:'READY'});
+  assert.deepEqual(df,{version:3,previousUnchanged:true,bundle,sqlHash,commonWorkOff:true,revisionUnchanged:true,callRightsRemoved:true,commonScopeAbsent:true,open:false,rows:1,sessionBound:true,outcome:'READY'});
   const {downloadHash,valuesHash,selectedHash,publicObservationHash,catalogHash,skuHash,productTotal,visibleAt,...uf}=ui;
   const hashes=[downloadHash,valuesHash,publicObservationHash,catalogHash,skuHash,unitHash,scopeHash];
   hashes.forEach(h=>{assert.match(h,hex);assert.notEqual(h,'69eccca8be849c434f7a250edc160cfbc0524cf8a4c7b9cc844d4233d9351356');});assert.equal(new Set(hashes).size,hashes.length);
