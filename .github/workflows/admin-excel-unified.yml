@@ -1,4 +1,4 @@
-name: Administrator unified Excel template
+name: Administrator unified Excel template — Sample preview
 on:
   push:
     branches: [codex/tennisnote-r4-ui-finish-dev-20261108]
@@ -70,7 +70,7 @@ jobs:
           cp "$p/npm-manifest.json" "$RUNNER_TEMP/excel-tool/package.json"
           cp "$p/npm-lock.json" "$RUNNER_TEMP/excel-tool/package-lock.json"
           npm ci --prefix "$RUNNER_TEMP/excel-tool" --ignore-scripts --no-audit --no-fund
-      - name: Require DEV preview and download-only approval, publish PROD admin once
+      - name: Require independent Sample lease closure and real DEV preview, publish PROD admin once
         id: post
         env:
           GH_TOKEN: ${{ github.token }}
