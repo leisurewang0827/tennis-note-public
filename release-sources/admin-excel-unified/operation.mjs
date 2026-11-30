@@ -31,7 +31,7 @@ export function guards(ctx){
   assert.equal(ctx.repo,repo);assert.equal(ctx.ref,'refs/heads/'+branch);assert.equal(ctx.event,'push');
   assert.equal(ctx.workflow,repo+'/'+wf+'@refs/heads/'+branch);assert.equal(ctx.workflowSha,ctx.sha);
   assert.match(ctx.sha,/^[a-f0-9]{40}$/);assert.notEqual(ctx.sha,parent);assert.match(ctx.run,/^[1-9]\d*$/);
-  assert.equal(ctx.attempt,'1');assert.equal(ctx.before,parent);assert.equal(ctx.after,ctx.sha);
+  assert.equal(ctx.attempt,'1');assert.equal(parent,'b92105aad64d7b020948ebcbcbe3b52f52d8a507');assert.equal(ctx.before,parent);assert.equal(ctx.after,ctx.sha);
   assert.deepEqual(ctx.parents,[ctx.sha,parent]);const root='release-sources/admin-excel-unified/';
   assert.deepEqual(ctx.diff.slice().sort(),['M\t'+wf,'M\t'+root+'operation.mjs',...['sample-proof.mjs','qa-sample-excel.html','qa-sample-excel.js'].map(k=>'M\t'+root+k)].sort());
 }

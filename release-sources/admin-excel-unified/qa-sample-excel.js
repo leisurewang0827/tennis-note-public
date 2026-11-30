@@ -54,7 +54,7 @@ async function startSampleExcel(root, doc) {
     if (!scoped()) deny();
     let v;
     try {
-      v = await client.rpc("tn_dev_sample_excel_session_view",
+      v = await client.rpc("tn_dev_sample_excel_retained_view",
         {op, bundle_sha:bundle, lease_id:leaseId, units}, {retryAuth:false, requireCurrentSession:true, timeoutMs:9000});
     } catch { scoped(); deny(); }
     if (!scoped()) deny();
@@ -67,34 +67,30 @@ async function startSampleExcel(root, doc) {
   if (!Number.isFinite(end) || end <= Date.now() || end > Date.now()+900000) deny();
   leaseId = ctx.leaseId;
   const scope = Object.freeze({...ctx.scope}), ready = () => scoped() && (Date.now() < end || stop("server"));
-  let catalog = null, downloadAttempted = false, sent = false;
+  let selection = null, sent = false;
+  doc.addEventListener("change", event => {
+    const input=event.target;
+    if (!input?.matches?.("input[data-excel-file]")) return;
+    const file=input.files?.length===1 && input.files[0];
+    if (selection || !event.isTrusted || !file || !file.size || file.size>5*1024*1024 || !ready()) {stop("server");return;}
+    selection={input,file,hash:file.arrayBuffer().then(b=>root.crypto.subtle.digest("SHA-256",b)).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("")).catch(()=>null)};
+  },true);
+  const exactFile=async()=>{const s=selection;return !!s && s.input.files.length===1 && s.input.files[0]===s.file && await s.hash==="07c623e5feff9905e40e2321bba39feaf01475c32f87e8bdc5c09e8b29498be5" && ready();};
   const same = s => s?.branchId === scope.branchId && s.environment === scope.environment && s.projectFingerprint === project;
   const transport = Object.freeze({
     protocol:remote.PROTOCOL, scope, enabled:true, canApply:false, canReverse:false,
     currentScope:() => scope, isReady:ready,
-    async templateProducts() {
-      if (!ready() || downloadAttempted) deny(); downloadAttempted = true;
-      const c = await rpc("catalog");
-      if (!ready() || c?.branchId !== scope.branchId || ![c.products,c.coaches].every(rows =>
-        Array.isArray(rows) && rows.length > 0 && rows.length <= 500 && rows.every(v => v?.branch_id === scope.branchId))) deny();
-      catalog = c.coaches;
-      return {branchId:scope.branchId,complete:true,products:c.products};
-    },
-    async templateCoaches() {
-      if (!catalog || !ready()) deny();
-      const coaches = catalog; catalog = null;
-      await rpc("check");
-      return {branchId:scope.branchId,complete:true,coaches};
-    },
+    // This lease cannot issue or download a template.
     async prepareSession() {
-      if (!ready() || sent) deny();
+      if (!ready() || sent || !await exactFile()) deny();
       // The normal modal calls this before preview. Never create a common work session.
       return rpc("check");
     },
     async preview(s, units) {
       if (!ready() || !same(s) || sent || units?.length !== 1 || units[0]?.rows?.length !== 2) deny();
       sent = true; // Ambiguous response: no repeat; owner independently reads and closes.
-      return rpc("preview",units);
+      if (!await exactFile()) deny();
+      return rpc("preview",{fileSha256:await selection.hash,rows:units});
     }
   });
   try { root.TennisNoteExcelPreviewUI.bind({button,canOpen:ready,

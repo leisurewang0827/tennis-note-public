@@ -1,4 +1,4 @@
-name: Administrator unified Excel template — independent session Sample preview
+name: Administrator unified Excel template — retained Google copy Sample preview
 on:
   push:
     branches: [codex/tennisnote-r4-ui-finish-dev-20261108]
