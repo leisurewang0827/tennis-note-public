@@ -1,3 +1,11 @@
+function memberRecordedPaidLabel(ticket) {
+  if (ticket.paymentStatus === "failed") return "결제 실패";
+  if (ticket.paymentStatus === "cancelled") return "결제 취소";
+  if (ticket.paymentStatus === "refunded") return "환불 완료";
+  if (ticket.paymentStatus !== "verified" || !Number.isFinite(ticket.paymentAmount)) return "결제금액 확인";
+  return `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원`;
+}
+
 // 운동노트와 첨부 미디어를 다루는 함수들.
 //
 // 화면(DOM)을 직접 만지지 않고 서버도 부르지 않는다. 값을 받아 판정해 돌려준다.
@@ -146,7 +154,7 @@ function membershipPassRecords() {
     remaining: ticket.remaining || 0,
     unavailable: true,
     coach: state.profile.mainCoach || "담당 코치",
-    paid: ticket.paymentAmount ? `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원` : "결제금액 확인",
+    paid: memberRecordedPaidLabel(ticket),
     status: "환불 송금 대기",
     note: "송금 완료 또는 접수취소 전까지 이용권 사용이 잠시 정지됩니다.",
     tone: "alert",
@@ -171,7 +179,7 @@ function membershipPassRecords() {
         remaining: 0,
         unavailable: true,
         coach: ticket.coach || "담당 코치 확인",
-        paid: ticket.paymentAmount ? `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원` : "결제금액 확인",
+        paid: memberRecordedPaidLabel(ticket),
         status: window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel || "이용 종료",
         note: detailParts.join(" · ") || "원본 회원권 이력 보존",
         tone: "alert",

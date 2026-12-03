@@ -76,9 +76,8 @@ function normalizeLiveTicket(row = {}) {
   const product = Array.isArray(row.tn_membership_products)
     ? row.tn_membership_products[0]
     : row.tn_membership_products || {};
-  const payment = Array.isArray(row.tn_payments)
-    ? row.tn_payments[0]
-    : row.tn_payments || {};
+  const payment = (Array.isArray(row.tn_payments) ? row.tn_payments[0] : row.tn_payments) || {};
+  const recordedAmount = payment.final_amount ?? payment.amount;
   const total = Math.max(0, Number(row.total_sessions ?? product.total_sessions ?? 0));
   const used = Math.max(0, Number(row.used_sessions ?? 0));
   const effectiveState = window.TennisNoteTicketState?.classify(row);
@@ -129,13 +128,13 @@ function normalizeLiveTicket(row = {}) {
     startsOn: row.starts_on || "",
     expiresOn: row.expires_on || "",
     createdAt: row.created_at || "",
-    sourcePaymentId: row.source_payment_id || "",
+    sourcePaymentId: row.sourcePaymentUnavailable ? "" : row.source_payment_id || "",
     refundHoldId,
     refundHoldAt: row.refund_hold_at || "",
-    paymentId: payment.id || row.source_payment_id || "",
-    providerPaymentId: payment.provider_payment_id || row.provider_payment_id || "",
+    paymentId: payment.id || "",
+    providerPaymentId: row.sourcePaymentUnavailable ? "" : payment.provider_payment_id || row.provider_payment_id || "",
     paymentStatus: payment.status || "",
-    paymentAmount: Number(payment.final_amount || payment.amount || 0),
+    paymentAmount: recordedAmount != null && Number.isFinite(Number(recordedAmount)) ? Number(recordedAmount) : null,
     paymentMethod: payment.method || "card",
     refundedAmount: Number(payment.refunded_amount || 0),
     refundStatus: payment.refund_status || "none",
