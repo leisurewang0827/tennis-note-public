@@ -262,6 +262,14 @@ function bindDelegatedEvents() {
       return;
     }
 
+    if (event.target.closest("[data-coach-schedule-today]")) {
+      coachSchedulePreferenceTouched = true;
+      state.selectedFullScheduleDay = currentCoachScheduleDay();
+      changeScheduleWeek(-activeWeekIndex());
+      saveSnapshot();
+      return;
+    }
+
     const weekButton = event.target.closest("[data-change-week]");
     if (weekButton) {
       changeScheduleWeek(weekButton.dataset.changeWeek);

@@ -371,7 +371,11 @@ function renderFullSchedule() {
   const policy = loadCoachSchedulePolicy();
   const weekIndex = activeWeekIndex();
   const week = activeScheduleWeek();
-  const rawLessonsForWeek = filterFullScheduleLessons(weekLessons(), scheduleFilter);
+  const sourceLessons = weekLessons();
+  const rawLessonsForWeek = filterFullScheduleLessons(
+    scheduleFilter === "makeupChange" ? markCoachPendingChangeLessons(sourceLessons) : sourceLessons,
+    scheduleFilter,
+  );
   const lessonsForWeek = scheduleFilter === "makeupChange" ? rawLessonsForWeek : coachDisplayLessons(rawLessonsForWeek);
   const scheduleContent = scheduleFilter === "makeupChange"
     ? renderCoachRequestTimeline(lessonsForWeek)
@@ -389,7 +393,8 @@ function renderFullSchedule() {
         <button class="small-button schedule-week-arrow" type="button" data-change-week="-1" ${weekIndex <= coachScheduleMinWeekOffset ? "disabled" : ""} aria-label="이전 주" title="이전 주">&lt;</button>
         <div class="schedule-period-summary">
           <strong>${week.label}</strong>
-          <span>${week.range} · ${fullScheduleFilterLabel(scheduleFilter)} · 관리자 근무시간 기준</span>
+          <span>${week.range} · ${fullScheduleFilterLabel(scheduleFilter)}</span>
+          <button class="small-button" type="button" data-coach-schedule-today>오늘</button>
         </div>
         <button class="small-button schedule-week-arrow" type="button" data-change-week="1" ${weekIndex >= coachScheduleMaxWeekOffset ? "disabled" : ""} aria-label="다음 주" title="다음 주">&gt;</button>
       </div>
@@ -406,6 +411,17 @@ function renderFullSchedule() {
     </div>
     <p class="coach-day-schedule-guide">${scheduleGuide}</p>
     ${scheduleContent}`;
+}
+
+function markCoachPendingChangeLessons(lessons) {
+  const pendingLessonIds = new Set(
+    (state.makeupRequests || [])
+      .filter((request) => request.originalLessonId && ["승인 대기", "pending"].includes(request.status))
+      .map((request) => String(request.originalLessonId)),
+  );
+  return lessons.map((lesson) => pendingLessonIds.has(String(lesson.serverLessonId || ""))
+    ? { ...lesson, changeNote: "승인 대기" }
+    : lesson);
 }
 
 function renderCoachRequestTimeline(scheduleLessons = []) {

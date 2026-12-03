@@ -558,6 +558,7 @@ async function syncLegacyCoachLessonsFromServer() {
         return {
           id: request.id,
           serverRequestId: request.id,
+          originalLessonId: String(request.lesson_id || ""),
           member: usersById.get(request.requester_user_id) || lesson.member || "회원",
           original: `${originalDate} ${originalTime}`.trim() || "기존 수업",
           requested: `${request.requested_lesson_date || ""} ${String(request.requested_start_time || "").slice(0, 5)}`.trim(),

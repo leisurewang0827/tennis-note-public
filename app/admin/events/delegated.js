@@ -217,6 +217,7 @@ function bindDelegatedEvents() {
       return;
     }
     setView(button.dataset.jump, { billingRepairContext: button.dataset.billingRepairContext === "1" });
+    if (button.hasAttribute("data-schedule-today")) goToAdminScheduleToday();
   });
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-settings-tab]");
@@ -1379,9 +1380,12 @@ function bindDelegatedEvents() {
 
     const cancelPaymentButton = event.target.closest("[data-cancel-payment]");
     if (cancelPaymentButton) {
-      const itemIndex = Number(cancelPaymentButton.dataset.cancelPayment);
-      const item = billings[itemIndex];
-      await cancelBillingPaymentItem(item, itemIndex);
+      const item = findBillingPaymentForCancellation(
+        cancelPaymentButton.dataset.cancelPayment,
+        cancelPaymentButton.dataset.cancelServerId,
+      );
+      if (item) await openPaymentCancelModal(item);
+      else showToast("이 결제 기록이 갱신되었습니다. 목록에서 다시 확인해 주세요.");
       return;
     }
 
@@ -1719,7 +1723,11 @@ function bindDelegatedEvents() {
 
     const recordActionButton = event.target.closest("[data-record-action-view]");
     if (recordActionButton) {
-      setView(recordActionButton.dataset.recordActionView);
+      const view = recordActionButton.dataset.recordActionView;
+      setView(view, {
+        billingRepairContext: view === "billing",
+        billingRepairPaymentKey: recordActionButton.dataset.recordPaymentKey,
+      });
       return;
     }
 

@@ -72,7 +72,7 @@ function renderCoachSettlement() {
   }
   if (compactMeta) {
     compactMeta.textContent = state.coachSettlementError
-      ? "정산 자료를 불러오지 못했습니다. 눌러서 다시 시도하세요."
+      ? state.coachSettlementError
       : state.coachSettlementLoading
         ? "정산 자료를 불러오는 중입니다."
         : `결제 ${Number(settlement.paymentCount) || 0}건 · ${settlement.sourceEvidenceLabel || rows.some(monthlyRow) ? countLabel : `수업 ${Number(settlement.settledSessions) || 0}회`}${Number(settlement.refundedAmount) ? ` · 환불 ${formatCoachWon(settlement.refundedAmount)}` : ""}`;

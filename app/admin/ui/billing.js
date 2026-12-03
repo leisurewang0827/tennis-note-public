@@ -263,7 +263,7 @@ function closePaymentCancelModal() {
   $("#paymentCancelModal")?.setAttribute("hidden", "");
   $("#paymentCancelForm")?.reset();
   Object.assign(paymentCancelFlowState, {
-    itemIndex: -1,
+    target: null,
     submitting: false,
     idempotencyKey: "",
     message: "",
@@ -271,7 +271,7 @@ function closePaymentCancelModal() {
   });
 }
 
-async function openPaymentCancelModal(item, itemIndex = billings.indexOf(item)) {
+async function openPaymentCancelModal(item) {
   const serverBacked = Boolean(item?.serverPaymentId);
   const localPending = item && ["check", "unverified", "failed"].includes(item.status) && !serverBacked;
   if (!item?.providerPaymentId) {
@@ -284,9 +284,21 @@ async function openPaymentCancelModal(item, itemIndex = billings.indexOf(item)) 
     showToast("취소 가능한 상태가 아닙니다");
     return;
   }
+  const target = {
+    operationBranchId: activeOperationBranchId(),
+    item: {
+      ...item,
+      providerPaymentId: String(item.providerPaymentId),
+      serverPaymentId: String(item.serverPaymentId || ""),
+    },
+  };
   if (!(await ensureAdminPaymentCancelReady(item))) return;
+  if (!currentPaymentCancelTarget(target)) {
+    showToast("결제 상태가 바뀌었습니다. 목록에서 새로 확인해 주세요.");
+    return;
+  }
   Object.assign(paymentCancelFlowState, {
-    itemIndex,
+    target,
     submitting: false,
     idempotencyKey: newPaymentCancelIdempotencyKey(),
     message: "대상과 금액을 확인하고 취소 사유와 최종 확인 문구를 입력하세요.",
@@ -302,8 +314,15 @@ async function openPaymentCancelModal(item, itemIndex = billings.indexOf(item)) 
 }
 
 async function confirmPaymentCancelFromModal() {
-  const item = billings[paymentCancelFlowState.itemIndex];
-  if (!item || paymentCancelFlowState.submitting) return;
+  const target = paymentCancelFlowState.target;
+  if (!target || paymentCancelFlowState.submitting) return;
+  const item = currentPaymentCancelTarget(target);
+  if (!item) {
+    paymentCancelFlowState.message = "결제 상태가 바뀌었습니다. 이 창을 닫고 결제 목록에서 다시 확인해 주세요.";
+    paymentCancelFlowState.tone = "danger";
+    renderPaymentCancelModal();
+    return;
+  }
   const reason = $("#paymentCancelReason")?.value.trim() || "";
   const confirmation = $("#paymentCancelConfirmationText")?.value.trim() || "";
   const expectedConfirmation = paymentCancelConfirmationPhrase(item);

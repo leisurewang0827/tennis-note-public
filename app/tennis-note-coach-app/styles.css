@@ -5363,9 +5363,13 @@ body {
 
 .coach-week-controls .schedule-period-summary span,
 .week-switcher .schedule-period-summary span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.coach-week-controls [data-coach-schedule-today] {
+  justify-self: center;
+  min-height: 44px;
 }
 
 @media (max-width: 720px) {
@@ -5458,7 +5462,7 @@ body {
 
 @media (max-width: 720px) {
   .lesson-edit-modal :is(input, select, textarea) {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 
   .coach-request-row,

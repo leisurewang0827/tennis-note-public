@@ -962,6 +962,7 @@ async function refreshMemberLiveSchedule(options = {}) {
   flight.promise = (async () => {
     await Promise.all([syncMemberTicketsFromServer(), syncMemberRefundRequests(), syncMemberPendingPurchaseSchedulesFromServer()]);
     if (String(state.member?.profileId || "") !== profileId || memberHomeScheduleEpoch !== epoch) return false;
+    showCompletedPreparedPaymentIfKnown(preparedPaymentContext);
     flight.key = `${memberHomeScheduleReadKey()}:${home ? "home" : memberScheduleV2Context().key}`;
     const [lessonsSynced, requestsSynced, notificationResult] = await Promise.all([
       syncMemberLessonsFromServer(null, { force }),

@@ -363,6 +363,12 @@ function buildAdminRecordContext() {
   };
 }
 
+function billingRecordPaymentKey(item = {}) {
+  if (item.serverPaymentId) return `server:${item.serverPaymentId}`;
+  if (item.providerPaymentId) return `provider:${item.providerPaymentId}`;
+  return "";
+}
+
 function urgentOperationsRecords() {
   const paymentRecords = billings
     .filter(paymentRequiresTicketRepair)
@@ -377,6 +383,7 @@ function urgentOperationsRecords() {
       statusLabel: "긴급",
       actionLabel: "결제 확인",
       actionView: "billing",
+      billingPaymentKey: billingRecordPaymentKey(item),
       priority: "urgent",
       urgentReason: "결제와 회원권의 연결 상태를 확인해야 합니다.",
       sortAt: item.verifiedAt || item.paidAt || item.requestedAt || "",

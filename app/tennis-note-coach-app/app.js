@@ -455,7 +455,7 @@ function coachCurriculumNotionUrl(step) {
 function coachCurriculumDetailLinkMarkup(step) {
   const notionUrl = coachCurriculumNotionUrl(step);
   if (!notionUrl) return "";
-  return `<a class="tn-curriculum-detail-link" href="${escapeHtml(notionUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${step.id} ${step.title} 자세히 보기`)}">자세히 보기</a>`;
+  return `<a class="tn-curriculum-detail-link" href="${escapeHtml(notionUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${step.id} ${step.title} 노션 원문 보기`)}">노션 원문</a>`;
 }
 
 function updateCoachCurriculumDetailLink(input) {
@@ -468,7 +468,7 @@ function updateCoachCurriculumDetailLink(input) {
     link.dataset.curriculumDetailLink = "";
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "자세히 보기";
+    link.textContent = "노션 원문";
     link.hidden = true;
     input.insertAdjacentElement("afterend", link);
   }
@@ -482,7 +482,7 @@ function updateCoachCurriculumDetailLink(input) {
     return;
   }
   link.href = notionUrl;
-  link.setAttribute("aria-label", `${step.id} ${step.title} 자세히 보기`);
+  link.setAttribute("aria-label", `${step.id} ${step.title} 노션 원문 보기`);
 }
 
 
@@ -560,7 +560,7 @@ async function initCoachApp() {
 }
 
 window.__TENNIS_NOTE_COACH_APP_RUNTIME__ = Object.freeze({
-  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.566",
+  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.568",
   loadedAt: new Date().toISOString(),
 });
 sessionStorage.setItem(

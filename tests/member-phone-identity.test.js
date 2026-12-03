@@ -122,7 +122,7 @@ test("Auth provider capability와 전화 인증 오류를 안전하게 구분한
 });
 
 test("이메일 인증 입력은 iOS 포커스 자동확대를 일으키지 않는다", () => {
-  const styles = readFileSync(join(root, "app/tennis-note-member-app/styles.css"), "utf8");
+  const styles = originalReadFileSync(join(root, "app/tennis-note-member-app/styles.css"), "utf8");
   assert.match(styles, /\.email-login-panel \.email-login-form :is\(/);
   assert.match(styles, /input\[type="email"\]/);
   assert.match(styles, /input\[type="password"\]/);

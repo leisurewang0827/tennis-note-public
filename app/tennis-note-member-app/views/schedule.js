@@ -52,7 +52,7 @@ function renderMemberScheduleTicketPicker() {
         ${tickets.map((ticket) => `
           <button class="member-ticket-picker-button ${String(ticket.id) === selectedTicketId ? "is-active" : ""}" type="button" data-member-ticket-filter="${escapeHtml(ticket.id)}">
             <span>${escapeHtml(memberTicketCompactLabel(ticket))}</span>
-            <small>잔여 ${Math.max(0, Number(ticket.remaining) || 0)}회</small>
+            <small>${escapeHtml(memberScheduleTicketAvailability(ticket))}</small>
           </button>`).join("")}
       </div>
     </section>`;
@@ -209,10 +209,11 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
 function renderMemberOwnSchedule() {
   const ownLessons = memberDisplayLessons(currentWeekMemberLessons());
   const pendingSchedules = currentWeekPendingPurchaseSchedules();
+  const week = activeMemberWeek();
   return `
-    <section class="member-own-schedule" aria-label="이번 주 내 일정">
+    <section class="member-own-schedule" aria-label="${escapeHtml(week.range)} 확정 수업">
       <div class="member-own-schedule-head">
-        <strong>이번 주 내 수업</strong>
+        <strong>확정 수업</strong>
         ${ownLessons.length ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
       </div>
       <div class="member-own-lesson-list">
@@ -235,9 +236,11 @@ function renderMemberOwnSchedule() {
           : pendingSchedules.length
             ? '<p class="member-mobile-empty">결제 확인 후 이곳에 정식 수업으로 표시됩니다.</p>'
             : memberEmptyState({
-              title: "이번 주 수업이 없습니다",
-              reason: "회원권이 있다면 시간표에서 예약 가능한 시간을 확인해 주세요.",
-              action: { label: "시간표 보기", homeAction: "makeup" },
+              title: "선택한 주에 확정 수업이 없어요",
+              ...(week.endDate >= localDateKey() ? {
+                reason: "예약할 수 있는 시간은 변경·보강·예약 화면에서 확인하세요.",
+                action: { label: "가능한 시간 보기", homeAction: "makeup" },
+              } : {}),
               compact: true,
             })}
       </div>

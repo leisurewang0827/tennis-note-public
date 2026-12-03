@@ -435,6 +435,7 @@
     const code = String(error?.payload?.message || error?.message || "");
     if (/lock timeout|lock_not_available|55P03/.test(code)) return "정산 근거가 변경 중입니다. 잠시 후 다시 확인해 주세요. 이번 계산은 확정하지 않았습니다.";
     if (code.includes("settlement_hold_substitute_")) return "대타 확인 필요: 배정·적용기간·지급 기준 또는 승인 근거를 확인해 주세요. 임의 금액은 계산하지 않았습니다.";
+    if (code.includes("settlement_hold_refund_adjustment_required")) return "환불 내역 확인이 필요해 정산 계산이 보류됐어요. 지점 관리자에게 확인해 주세요.";
     if (code.includes("settlement_hold_")) return "확인 필요: 구매·수업·적용기간 또는 환불 조정 근거를 확인해 주세요. 임의 금액은 계산하지 않았습니다.";
     if (/scope|forbidden|authentication/.test(code)) return "현재 지점과 코치 권한을 다시 확인해 주세요.";
     return "정산 자료를 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.";

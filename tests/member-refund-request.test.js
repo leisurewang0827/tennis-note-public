@@ -16,7 +16,9 @@ test("회원 환불 요청은 미리보기와 멱등 operation key를 거쳐 관
   assert.match(refunds, /portone-payment\/refund-request-submit/);
   assert.match(refunds, /operationKey: memberRefundRequestFlow\.operationKey/);
   assert.match(refunds, /if \(!ticket \|\| !preview \|\| memberRefundRequestFlow\.submitting\) return/);
-  assert.match(refunds, /요청 접수만으로 결제 취소나 계좌 송금, 회원권 변경은 실행되지 않습니다/);
+  assert.match(refunds, /요청을 접수하면 관리자가 이용 내역과 환불액을 확인합니다/);
+  assert.match(refunds, /처리 결과는 결제 내역에서 확인/);
+  assert.doesNotMatch(refunds, /invokeFunction\("portone-payment\/(?:cancel|refund|refund-manual-confirm)"\s*,/);
   assert.match(tickets, /data-open-member-refund-request/);
   assert.match(html, /id="memberRefundRequestSheet"/);
   assert.match(html, /actions\/refunds\.js/);

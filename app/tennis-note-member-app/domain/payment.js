@@ -25,11 +25,19 @@ function paymentRequestDisplay(request = {}) {
       tone: "alert",
     };
   }
+  if (text.includes("결제 완료") && text.includes("서버 검증")) {
+    return {
+      period: oneDayPurchase ? "결제 완료 · 원데이 예약 확인 중" : "결제 완료 · 회원권 발급 확인 중",
+      status: oneDayPurchase ? "예약 확인 중" : "발급 확인 중",
+      note: oneDayPurchase ? "원데이 예약 상태를 확인하고 있어요. 다시 결제하지 마세요." : "회원권 상태를 확인하고 있어요. 다시 결제하지 마세요.",
+      tone: "wait",
+    };
+  }
   if (text.includes("서버 검증") || text.includes("PortOne 결제창")) {
     return {
-      period: oneDayPurchase ? "결제 완료 접수 · 원데이 예약 확인 중" : "결제 완료 접수 · 이용권 충전 대기",
-      status: "검증 대기",
-      note: oneDayPurchase ? "서버 검증 후 선택한 원데이 일정이 예약됩니다." : "관리자 화면에 접수됐고, 서버 검증 후 이용권이 충전됩니다.",
+      period: "결제 결과 확인 중",
+      status: "확인 대기",
+      note: "결제 내역이 확인되면 상태가 갱신됩니다.",
       tone: "wait",
     };
   }

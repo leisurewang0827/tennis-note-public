@@ -10,20 +10,21 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   const ticket = tickets.find((item) => String(item.id) === selectedTicketId) || tickets[0];
   const title = ticket.title || ticket.productName || "회원권";
-  const remaining = Math.max(0, Number(ticket.remaining) || 0);
-  const status = window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel || "사용 중";
+  const status = window.TennisNoteTicketState?.classify(ticket);
+  const isHistorical = ["expired", "exhausted", "refunded", "cancelled", "voided"].includes(status?.state);
+  const sectionLabel = isHistorical ? "이전 회원권" : status?.canUse ? "현재 회원권" : "회원권";
   return `
-    <section class="member-ticket-summary" aria-label="현재 회원권">
+    <section class="member-ticket-summary" aria-label="${sectionLabel}">
       <div class="member-ticket-summary-copy">
-        <span>현재 회원권</span>
-        <strong>${escapeHtml(title)} · 잔여 ${remaining}회</strong>
-        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치 · ${escapeHtml(status)}</small>
+        <span>${sectionLabel}</span>
+        <strong>${escapeHtml(title)} · ${escapeHtml(memberScheduleTicketAvailability(ticket))}</strong>
+        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치</small>
       </div>
       ${tickets.length > 1 ? `
         <label class="member-ticket-summary-switch">
           <span>회원권 변경</span>
           <select id="memberScheduleTicketSelect" aria-label="확인할 회원권 변경">
-            ${tickets.map((option) => `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(option.title || option.productName || "회원권")} · 잔여 ${Math.max(0, Number(option.remaining) || 0)}회</option>`).join("")}
+            ${tickets.map((option) => `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(option.title || option.productName || "회원권")} · ${escapeHtml(memberScheduleTicketAvailability(option))}</option>`).join("")}
           </select>
         </label>` : ""}
     </section>`;
@@ -285,6 +286,7 @@ function renderDiscountCouponWallet() {
   }
   const target = $("#discountCouponWalletList");
   if (!target) return;
+  $("#discountCouponWalletSheet")?.toggleAttribute("data-coupon-wallet-empty", coupons.length === 0);
   target.innerHTML = coupons.length
     ? coupons.map((coupon) => {
       const status = discountCouponStatus(coupon);
@@ -295,5 +297,5 @@ function renderDiscountCouponWallet() {
         <small>${escapeHtml(coupon.targetLabel || "회원권")} · ${escapeHtml(expires)}</small>
       </article>`;
     }).join("")
-    : memberEmptyState({ title: "아직 발급된 할인 쿠폰이 없습니다", reason: "사용 가능한 쿠폰이 여기에 표시됩니다.", compact: true });
+    : '<p class="discount-coupon-wallet-empty" role="status">발급된 할인 쿠폰이 없어요.</p>';
 }

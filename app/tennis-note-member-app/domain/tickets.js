@@ -372,15 +372,33 @@ function memberTicketLessonCoach(ticketId = "") {
     || "담당 코치";
 }
 
+let explicitlySelectedMemberScheduleTicketId = "";
+
 function ensureMemberScheduleTicketSelection(preferredTicketId = "") {
   const options = memberScheduleTicketOptions();
-  const preferred = String(preferredTicketId || state.selectedMemberScheduleTicketId || "");
-  if (options.some((ticket) => String(ticket.id) === preferred)) {
-    state.selectedMemberScheduleTicketId = preferred;
-    return preferred;
+  const explicit = String(preferredTicketId || explicitlySelectedMemberScheduleTicketId);
+  if (explicit && options.some((ticket) => String(ticket.id) === explicit)) {
+    explicitlySelectedMemberScheduleTicketId = explicit;
+    state.selectedMemberScheduleTicketId = explicit;
+    return explicit;
   }
-  state.selectedMemberScheduleTicketId = String(options[0]?.id || "");
+  explicitlySelectedMemberScheduleTicketId = "";
+  const usable = options.filter((ticket) => window.TennisNoteTicketState?.classify(ticket).canUse);
+  const selected = (usable.length ? usable : options).find((ticket) => (
+    String(ticket.id) === state.selectedMemberScheduleTicketId
+  ));
+  state.selectedMemberScheduleTicketId = String(selected?.id || usable[0]?.id || options[0]?.id || "");
   return state.selectedMemberScheduleTicketId;
+}
+
+function memberScheduleTicketAvailability(ticket) {
+  const status = window.TennisNoteTicketState?.classify(ticket);
+  const label = window.TennisNoteTicketState?.label(ticket) || "상태 확인 필요";
+  if (status?.canUse) return `잔여 ${Math.max(0, Number(status.remaining) || 0)}회`;
+  if (["expired", "exhausted", "refunded", "cancelled", "voided"].includes(status?.state)) {
+    return `${label} · 사용 가능 0회`;
+  }
+  return label;
 }
 
 function memberBookingSourceTicket(source = {}) {

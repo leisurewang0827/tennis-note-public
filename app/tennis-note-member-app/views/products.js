@@ -190,12 +190,12 @@ function renderProducts() {
         (pass) => `
           <article class="history-card pass-history-card ${pass.tone || "done"}">
             <div>
-              <strong>${pass.title}</strong>
-              <span>${pass.period}</span>
-              <small>${pass.coach || "상담 후 배정"} · ${pass.unavailable ? `총 ${pass.total} / 소진 ${pass.used} / 사용 불가 · 잔여 0` : `총 ${pass.total} / 소진 ${pass.used} / 잔여 ${Math.max(0, Number(pass.remaining ?? (Number(pass.total || 0) - Number(pass.used || 0))))}`} · ${pass.paid}</small>
+              <strong>${escapeHtml(pass.title)}</strong>
+              <span>${escapeHtml(pass.period)}</span>
+              <small>${escapeHtml(pass.coach || "상담 후 배정")} · ${pass.isPaymentRequest ? "" : (pass.unavailable ? `총 ${pass.total} / 소진 ${pass.used} / 사용 불가 · 잔여 0 · ` : `총 ${pass.total} / 소진 ${pass.used} / 잔여 ${Math.max(0, Number(pass.remaining ?? (Number(pass.total || 0) - Number(pass.used || 0))))} · `)}${escapeHtml(pass.paid)}</small>
             </div>
-            <b>${pass.status}</b>
-            ${pass.note ? `<small>${pass.note}</small>` : ""}
+            <b>${escapeHtml(pass.status)}</b>
+            ${pass.note ? `<small>${escapeHtml(pass.note)}</small>` : ""}
             ${pass.cancellable ? `<button class="small-button danger-button" type="button" data-cancel-pending-purchase="${escapeHtml(pass.paymentId)}" data-pending-purchase-title="${escapeHtml(pass.title || "회원권")}" ${pendingPaymentCancelInFlight.has(pass.paymentId) ? "disabled" : ""}>${pendingPaymentCancelInFlight.has(pass.paymentId) ? "취소 중" : "대기 취소"}</button>` : ""}
           </article>`,
       )

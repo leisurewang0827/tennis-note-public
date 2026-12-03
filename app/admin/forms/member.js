@@ -590,7 +590,7 @@ function syncMemberManagementPaymentFields(form, options = {}) {
     if (values.paymentAmount <= 0) missing.push("결제금액");
   }
   const missingLabel = form.querySelector("[data-member-payment-missing]");
-  if (missingLabel) missingLabel.textContent = missing.length ? `${missing.join(" · ")} 입력 필요` : state === "complete" ? "입력 완료 · 결제 완료로 자동 처리" : "세 항목을 모두 비우면 미결제";
+  if (missingLabel) missingLabel.textContent = missing.length ? `${missing.join(" · ")} 입력 필요` : state === "complete" ? "입력 완료 · 결제 완료로 자동 처리" : "결제 기록을 비워두면 미결제로 등록됩니다.";
   syncMemberRegistrationSummary(form);
 }
 
