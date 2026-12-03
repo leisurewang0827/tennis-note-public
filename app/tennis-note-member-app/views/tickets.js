@@ -5,25 +5,61 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
+  const syncMessage = state.ticketSyncStatus?.text || "";
+  const checking = state.dataMode === "live" && /회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(syncMessage);
+  const checkFailed = state.dataMode === "live"
+    && /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(syncMessage);
+  if (checking || checkFailed) {
+    return `
+      <section class="member-ticket-summary" aria-label="회원권 상태">
+        <div class="member-ticket-summary-copy">
+          <span>회원권 상태</span>
+          <strong role="status">${escapeHtml(checkFailed ? "회원권 확인 필요" : "회원권 확인 중")}</strong>
+        </div>
+      </section>`;
+  }
   const tickets = memberScheduleTicketOptions();
   if (!tickets.length) return renderMemberAssignedCoachSummary(policy);
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   const ticket = tickets.find((item) => String(item.id) === selectedTicketId) || tickets[0];
+  const ticketState = window.TennisNoteTicketState;
+  const today = ticketState?.localDateKey?.();
+  const display = (option) => {
+    const classification = ticketState?.classify?.(option, today);
+    const heading = ({
+      current: "현재 회원권",
+      upcoming: "예정 회원권",
+      pending_payment: "다음 회원권",
+      expired: "이전 회원권",
+      exhausted: "이전 회원권",
+      cancelled: "이전 회원권",
+      refunded: "이전 회원권",
+      voided: "이전 회원권",
+    })[classification?.state] || "회원권";
+    const status = ticketState?.label?.(option, today) || "상태 확인 필요";
+    const balance = classification?.canUse && Number.isFinite(classification.remaining)
+      ? `잔여 ${classification.remaining}회`
+      : "";
+    return { heading, status, balance };
+  };
+  const { heading, status, balance } = display(ticket);
   const title = ticket.title || ticket.productName || "회원권";
-  const remaining = Math.max(0, Number(ticket.remaining) || 0);
-  const status = window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel || "사용 중";
   return `
-    <section class="member-ticket-summary" aria-label="현재 회원권">
+    <section class="member-ticket-summary" aria-label="${escapeHtml(heading)}">
       <div class="member-ticket-summary-copy">
-        <span>현재 회원권</span>
-        <strong>${escapeHtml(title)} · 잔여 ${remaining}회</strong>
+        <span>${escapeHtml(heading)}</span>
+        <strong>${escapeHtml(balance ? `${title} · ${balance}` : title)}</strong>
         <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치 · ${escapeHtml(status)}</small>
       </div>
       ${tickets.length > 1 ? `
         <label class="member-ticket-summary-switch">
           <span>회원권 변경</span>
           <select id="memberScheduleTicketSelect" aria-label="확인할 회원권 변경">
-            ${tickets.map((option) => `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(option.title || option.productName || "회원권")} · 잔여 ${Math.max(0, Number(option.remaining) || 0)}회</option>`).join("")}
+            ${tickets.map((option) => {
+              const details = display(option);
+              const label = option.title || option.productName || "회원권";
+              return `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(`${label} · ${details.balance || details.status}`)}</option>`;
+            }).join("")}
           </select>
         </label>` : ""}
     </section>`;

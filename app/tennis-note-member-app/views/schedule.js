@@ -207,12 +207,14 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
 }
 
 function renderMemberOwnSchedule() {
+  const week = activeMemberWeek();
+  const periodLabel = state.activeMemberWeekIndex === 0 ? "이번 주" : week.range;
   const ownLessons = memberDisplayLessons(currentWeekMemberLessons());
   const pendingSchedules = currentWeekPendingPurchaseSchedules();
   return `
-    <section class="member-own-schedule" aria-label="이번 주 내 일정">
+    <section class="member-own-schedule" aria-label="${escapeHtml(periodLabel)} 내 일정">
       <div class="member-own-schedule-head">
-        <strong>이번 주 내 수업</strong>
+        <strong>${escapeHtml(periodLabel)} 내 수업</strong>
         ${ownLessons.length ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
       </div>
       <div class="member-own-lesson-list">
@@ -235,7 +237,7 @@ function renderMemberOwnSchedule() {
           : pendingSchedules.length
             ? '<p class="member-mobile-empty">결제 확인 후 이곳에 정식 수업으로 표시됩니다.</p>'
             : memberEmptyState({
-              title: "이번 주 수업이 없습니다",
+              title: `${periodLabel} 수업이 없습니다`,
               reason: "회원권이 있다면 시간표에서 예약 가능한 시간을 확인해 주세요.",
               action: { label: "시간표 보기", homeAction: "makeup" },
               compact: true,
