@@ -318,7 +318,7 @@ function portOnePaymentRequest({ paymentId, productId, orderName, totalAmount, m
 function reconcileVerifiedPaymentRequests() {
   const completedPaymentIds = new Set();
   (state.liveTickets || [])
-    .filter((ticket) => String(ticket.status || "").toLowerCase() === "active")
+    .filter((ticket) => String(ticket.status || "").toLowerCase() === "active" && ticket.paymentStatus === "verified")
     .forEach((ticket) => {
       [ticket.paymentId, ticket.providerPaymentId, ticket.sourcePaymentId].filter(Boolean).forEach((id) => completedPaymentIds.add(String(id)));
     });

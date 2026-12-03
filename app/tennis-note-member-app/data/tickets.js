@@ -26,33 +26,41 @@ async function attachLiveTicketProducts(client, rows = []) {
 }
 
 async function attachLiveTicketPayments(client, rows = []) {
-  const ticketIds = rows.map((row) => row.id).filter(Boolean);
-  if (!ticketIds.length) return rows;
-  const paymentMap = {};
-  await Promise.all(ticketIds.map(async (ticketId) => {
-    try {
-      let paymentRows = [];
-      try {
-        paymentRows = await client.selectRows("tn_payments", {
-          select: "id,ticket_id,provider_payment_id,amount,final_amount,method,status,created_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at",
-          filters: { ticket_id: ticketId },
-          limit: 1,
-        });
-      } catch {
-        paymentRows = await client.selectRows("tn_payments", {
-          select: "id,ticket_id,provider_payment_id,amount,final_amount,method,status,created_at",
-          filters: { ticket_id: ticketId },
-          limit: 1,
-        });
-      }
-      if (paymentRows?.[0]) paymentMap[ticketId] = paymentRows[0];
-    } catch {
-      // A missing payment row should not block ticket display.
+  return Promise.all(rows.map(async row => {
+    if (!row.id) return row;
+    const sourceId = row.source_payment_id;
+    const existing = Array.isArray(row.tn_payments) ? row.tn_payments[0] : row.tn_payments;
+    const filters = sourceId ? { id: sourceId } : { ticket_id: row.id, revenue_attribution_status: { neq: "misconfirmation_excluded" } };
+    if (!sourceId && usable(existing)) filters.id = existing.id;
+    const core = "id,ticket_id,user_id,branch_id,provider_payment_id,amount,final_amount,method,status,created_at,revenue_attribution_status";
+    const refund = "refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at";
+    async function read(select) {
+      return client.selectRows("tn_payments", { select, filters, limit: 1 });
     }
-  }));
-  return rows.map((row) => ({
-    ...row,
-    tn_payments: row.tn_payments || paymentMap[row.id] || null,
+    function usable(payment) {
+      return Boolean(payment?.id
+        && (!sourceId || payment.id === sourceId)
+        && (payment.ticket_id === row.id || (sourceId && payment.ticket_id == null))
+        && (!row.branch_id || payment.branch_id === row.branch_id)
+        && (!row.user_id || payment.user_id === row.user_id)
+        && payment.revenue_attribution_status !== "misconfirmation_excluded");
+    }
+    try {
+      let payments;
+      try {
+        payments = await read(core + "," + refund);
+      } catch (error) {
+        if (error?.status !== 400 || !["42703","PGRST204"].includes(error?.payload?.code || error?.code)) throw error;
+        payments = await read(core);
+      }
+      const payment = payments?.[0];
+      const selected = !sourceId && usable(existing) && usable(payment) && existing.id === payment.id
+        ? { ...existing, ...payment }
+        : usable(payment) ? payment : null;
+      return { ...row, tn_payments: selected, sourcePaymentUnavailable: !selected };
+    } catch {
+      return { ...row, tn_payments: null, sourcePaymentUnavailable: true };
+    }
   }));
 }
 

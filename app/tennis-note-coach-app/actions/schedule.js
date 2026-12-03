@@ -84,7 +84,7 @@ function reconcileCoachPendingCacheAfterServerReadback(workspace = {}, mappedLes
   return true;
 }
 
-function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster = null, legacyChangeRequests = []) {
+function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster = null, legacyChangeRequests = [], pastAbsenceScope = null) {
   if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
   const previousLiveLessonsById = new Map((state.liveLessons || []).map((lesson) => [String(lesson.serverLessonId || ""), lesson]));
   const cancelledLessonIds = new Set(
@@ -132,14 +132,21 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
 
   const rawLessonsById = new Map((workspace.lessons || []).map((lesson) => [lesson.id, lesson]));
   const coachesByRoleId = new Map((workspace.coaches || []).map((coach) => [coach.roleId, coach]));
-  state.makeupEntitlements = (workspace.makeupEntitlements || []).map((entitlement) => {
+  const futureLegacyAbsences = coachFutureLegacyEntitlements(workspace, workspace.futureLegacyAbsenceRows, pastAbsenceScope);
+  state.makeupEntitlements = [...(workspace.makeupEntitlements || []), ...futureLegacyAbsences].map((entitlement) => {
     const sourceLesson = rawLessonsById.get(entitlement.sourceLessonId) || {};
     const bookedLesson = rawLessonsById.get(entitlement.bookedLessonId) || {};
+    const proof = coachPastAbsenceProof(pastAbsenceScope, workspace.branchId, entitlement.sourceLessonId,
+      entitlement.coachRoleId, entitlement.userId, entitlement.ticketId, workspace.lessons, sourceLesson.participants, entitlement.memberName);
     return {
       id: entitlement.id,
       sourceLessonId: entitlement.sourceLessonId,
       bookedLessonId: entitlement.bookedLessonId || "",
       ticketId: entitlement.ticketId,
+      userId: entitlement.userId || "",
+      branchId: proof?.branch || "",
+      pastAbsenceProof: proof,
+      ...(entitlement.futureLegacyAbsence === true ? { futureLegacyAbsence: true } : {}),
       coachRoleId: entitlement.coachRoleId,
       coach: coachesByRoleId.get(entitlement.coachRoleId)?.name || "담당 코치",
       member: entitlement.memberName || "회원",
@@ -155,6 +162,7 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
   });
   const todayIso = localDateKey();
   state.releasedMakeupSlots = state.makeupEntitlements.flatMap((entitlement) => {
+    if (!["open", "booked"].includes(entitlement.status)) return [];
     if (!entitlement.originalDate || !entitlement.originalTime) return [];
     const releasedStart = minutesFromTime(entitlement.originalTime);
     const releasedEnd = releasedStart + entitlement.durationMinutes;
@@ -183,6 +191,10 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
       releasedOriginalMember: entitlement.member,
       entitlementId: entitlement.id,
       sourceLessonId: entitlement.sourceLessonId,
+      userId: entitlement.userId,
+      ticketId: entitlement.ticketId,
+      pastAbsenceProof: entitlement.pastAbsenceProof,
+      ...(entitlement.futureLegacyAbsence === true ? { futureLegacyAbsence: true, branchId: entitlement.branchId } : {}),
       type: historicalReleasedSlot
         ? `정규 · 불참 · 차감 없음 ${entitlement.durationMinutes}분`
         : `정규 · 불참 · 보강·원데이 가능 ${entitlement.durationMinutes}분`,
@@ -191,6 +203,33 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
       status: "available",
       task: "보강 가능",
     }];
+  });
+
+  // Legacy 과거 불참은 조회 전용 상태로 분리해 기존 보강 예약 목록을 바꾸지 않는다.
+  state.pastLegacyAbsenceEntitlements = (workspace.pastLegacyAbsences || []).flatMap((entitlement) => {
+    const sourceLesson = rawLessonsById.get(entitlement.sourceLessonId) || {};
+    const proof = coachPastAbsenceProof(pastAbsenceScope, workspace.branchId, entitlement.sourceLessonId,
+      entitlement.coachRoleId, entitlement.userId, entitlement.ticketId, workspace.lessons, sourceLesson.participants, entitlement.memberName);
+    if (!proof) return [];
+    return [{ ...entitlement, pastAbsenceProof: proof, branchId: proof.branch,
+      originalDate: sourceLesson.lessonDate || "", originalTime: String(sourceLesson.startTime || "").slice(0, 5),
+      coach: coachesByRoleId.get(entitlement.coachRoleId)?.name || "담당 코치", member: proof.memberName }];
+  });
+  state.releasedMakeupSlots.push(...state.pastLegacyAbsenceEntitlements.map((entitlement) => {
+    const dayIndex = new Date(`${entitlement.originalDate}T00:00:00`).getDay();
+    return { id: `released-${entitlement.id}`, releasedMakeupSlot: true, historicalReleasedSlot: true,
+      lessonDate: entitlement.originalDate, day: scheduleDays[dayIndex === 0 ? 6 : dayIndex - 1],
+      time: entitlement.originalTime, coach: entitlement.coach, coachRoleId: entitlement.coachRoleId,
+      member: entitlement.member, releasedOriginalMember: entitlement.member, entitlementId: entitlement.id,
+      sourceLessonId: entitlement.sourceLessonId, userId: entitlement.userId, ticketId: entitlement.ticketId,
+      pastAbsenceProof: entitlement.pastAbsenceProof, pastAbsenceOnly: true, type: `정규 · 불참 ${entitlement.durationMinutes}분`,
+      lessonSource: "makeup", durationMinutes: entitlement.durationMinutes, status: "available", task: "보강 가능" };
+  }));
+
+  state.pastReadOnlyHistory = coachClosedAbsenceHistory(workspace, workspace.closedHistoryRows?.legacy, workspace.closedHistoryRows?.v2, pastAbsenceScope).map(item => {
+    const dayIndex = new Date(item.lessonDate + "T00:00:00").getDay();
+    return {...item,day:scheduleDays[dayIndex===0?6:dayIndex-1],coach:coachesByRoleId.get(item.coachRoleId)?.name || "담당 코치",
+      type:"불참 수업",task:"보강권 종료",lessonSource:"regular",status:"cancelled",serverStatus:"cancelled"};
   });
 
   const latestLessonByUserId = new Map();

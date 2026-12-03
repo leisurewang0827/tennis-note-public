@@ -44,17 +44,141 @@ async function hydrateCoachWorkspaceParticipantProcessingState(client, workspace
   return workspace;
 }
 
+function coachPastLegacyEntitlements(workspace, rows, scope) {
+  if (!scope || !scope.sameIdentity() || workspace?.branchId !== scope.branch || !Array.isArray(rows)) return [];
+  const lessons = Array.isArray(workspace.lessons) ? workspace.lessons : [];
+  const existing = Array.isArray(workspace.makeupEntitlements) ? workspace.makeupEntitlements : [];
+  const value = x => String(x || "");
+  return rows.flatMap((row) => {
+    const id = value(row.id), source = value(row.source_lesson_id), ticket = value(row.ticket_id);
+    if (!id || !source || !ticket || value(row.branch_id) !== scope.branch || value(row.coach_role_id) !== scope.role
+      || !["open", "booked"].includes(row.status)) return [];
+    if (rows.filter(x => value(x.id) === id || (value(x.source_lesson_id) === source && value(x.ticket_id) === ticket)).length !== 1
+      || existing.some(x => value(x.id) === id || (value(x.sourceLessonId) === source && value(x.ticketId) === ticket))) return [];
+    const matches = lessons.filter(x => value(x.id) === source);
+    if (matches.length !== 1) return [];
+    const lesson = matches[0], date = value(lesson.lessonDate), time = value(lesson.startTime).slice(0, 5);
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? Date.parse(`${date}T${time}:00+09:00`) : NaN;
+    if (lesson.status !== "cancelled" || value(lesson.coachRoleId) !== scope.role || !Number.isFinite(start) || start >= Date.now()) return [];
+    const sourceParticipants = Array.isArray(lesson.participants) ? lesson.participants : [];
+    if (sourceParticipants.some(x => !value(x?.userId) || !value(x?.ticketId))) return [];
+    const participants = sourceParticipants.filter(x => value(x.ticketId) === ticket);
+    if (participants.length !== 1 || !value(participants[0].userId) || !value(participants[0].name)) return [];
+    return [{ id, sourceLessonId: source, ticketId: ticket, userId: value(participants[0].userId),
+      memberName: value(participants[0].name), coachRoleId: scope.role, branchId: scope.branch,
+      durationMinutes: Number(row.duration_minutes) || 20, status: row.status,
+      reason: row.reason || "회원 사전 불참", bookedLessonId: row.booked_lesson_id || "", pastAbsenceOnly: true }];
+  });
+}
+
+function coachFutureLegacyEntitlements(workspace, rows, scope, now = Date.now()) {
+  if (!scope || !scope.sameIdentity() || workspace?.branchId !== scope.branch
+    || String(workspace.actor?.coachRoleId || "") !== scope.role
+    || String(workspace.actor?.userId || "") !== scope.profile || !Array.isArray(rows)) return [];
+  const lessons = Array.isArray(workspace.lessons) ? workspace.lessons : [];
+  const existing = Array.isArray(workspace.makeupEntitlements) ? workspace.makeupEntitlements : [];
+  const value = x => String(x || "");
+  return rows.flatMap(row => {
+    const id = value(row?.id), source = value(row?.source_lesson_id), ticket = value(row?.ticket_id);
+    if (!id || !source || !ticket || value(row.branch_id) !== scope.branch || value(row.coach_role_id) !== scope.role
+      || !["open", "booked"].includes(row.status)) return [];
+    if (rows.filter(x => value(x?.id) === id || (value(x?.source_lesson_id) === source && value(x?.ticket_id) === ticket)).length !== 1
+      || existing.some(x => value(x.id) === id || (value(x.sourceLessonId) === source && value(x.ticketId) === ticket))) return [];
+    const matches = lessons.filter(x => value(x.id) === source);
+    if (matches.length !== 1) return [];
+    const lesson = matches[0], date = value(lesson.lessonDate), time = value(lesson.startTime).slice(0, 5);
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? Date.parse(`${date}T${time}:00+09:00`) : NaN;
+    const duration = Number(row.duration_minutes);
+    if (lesson.status !== "cancelled" || value(lesson.coachRoleId) !== scope.role || !Number.isFinite(start) || start <= now
+      || new Date(start + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) !== `${date}T${time}`
+      || !Number.isSafeInteger(duration) || duration <= 0 || duration !== Number(lesson.durationMinutes)) return [];
+    const participants = Array.isArray(lesson.participants) ? lesson.participants : [];
+    if (participants.some(x => !value(x?.userId) || !value(x?.ticketId))) return [];
+    const matching = participants.filter(x => value(x.ticketId) === ticket);
+    if (matching.length !== 1 || !value(matching[0].userId) || !value(matching[0].name)) return [];
+    const proof = coachPastAbsenceProof(scope, workspace.branchId, source, scope.role,
+      value(matching[0].userId), ticket, lessons, participants, value(matching[0].name));
+    if (!proof) return [];
+    return [{ id, sourceLessonId: source, ticketId: ticket, userId: proof.userId,
+      memberName: proof.memberName, coachRoleId: scope.role, branchId: scope.branch,
+      durationMinutes: duration, status: row.status, reason: row.reason || "회원 사전 불참",
+      bookedLessonId: row.booked_lesson_id || "", futureLegacyAbsence: true }];
+  });
+}
+
+// Read-only projection: closed entitlements never enter booking/released-slot state.
+function coachClosedAbsenceHistory(workspace, legacyRows, v2Rows, scope, now = Date.now()) {
+  const value = x => String(x || "");
+  if (!scope || !scope.sameIdentity() || workspace?.branchId !== scope.branch
+    || value(workspace.actor?.coachRoleId) !== scope.role || value(workspace.actor?.userId) !== scope.profile
+    || !Array.isArray(legacyRows) || !Array.isArray(v2Rows) || legacyRows.length >= 300 || v2Rows.length >= 300) return [];
+  const lessons = Array.isArray(workspace.lessons) ? workspace.lessons : [];
+  const all = [...legacyRows.map(row => ({row, kind:"legacy"})), ...v2Rows.map(row => ({row, kind:"v2"}))];
+  const active = Array.isArray(workspace.makeupEntitlements) ? workspace.makeupEntitlements : [];
+  return all.flatMap(({row,kind}) => {
+    const id=value(row?.id), source=value(row?.source_lesson_id), ticket=value(row?.ticket_id), status=value(row?.status);
+    if (!id || !source || !ticket || !["cancelled","expired"].includes(status)
+      || value(row.branch_id)!==scope.branch || value(row.coach_role_id)!==scope.role) return [];
+    if (all.filter(x => value(x.row?.id)===id || (value(x.row?.source_lesson_id)===source && (
+      (kind==="v2" && x.kind==="v2" && value(row.user_id) && value(x.row?.user_id)===value(row.user_id))
+      || (value(x.row?.ticket_id)===ticket && (kind==="legacy" || x.kind==="legacy" || !value(row.user_id) || !value(x.row?.user_id)))))).length!==1
+      || active.some(x => value(x.sourceLessonId)===source && !["cancelled","expired"].includes(value(x.status)) && (
+        (kind==="v2" && value(row.user_id) && value(x.userId)===value(row.user_id))
+        || (value(x.ticketId)===ticket && (kind==="legacy" || !value(row.user_id) || !value(x.userId)))))) return [];
+    const matches=lessons.filter(x => value(x.id)===source);
+    if (matches.length!==1) return [];
+    const lesson=matches[0],date=value(lesson.lessonDate),time=value(lesson.startTime).slice(0,5),duration=Number(row.duration_minutes);
+    const start=/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? Date.parse(`${date}T${time}:00+09:00`) : NaN;
+    if (lesson.status!=="cancelled" || value(lesson.coachRoleId)!==scope.role || !Number.isFinite(start) || start>=now
+      || new Date(start+9*60*60*1000).toISOString().slice(0,16)!==`${date}T${time}`
+      || !Number.isSafeInteger(duration) || duration<=0 || duration!==Number(lesson.durationMinutes)) return [];
+    const participants=Array.isArray(lesson.participants) ? lesson.participants : [];
+    if (participants.some(p => !value(p?.userId) || !value(p?.ticketId))) return [];
+    const found=participants.filter(p => value(p.ticketId)===ticket && (kind!=="v2" || value(p.userId)===value(row.user_id)));
+    if (found.length!==1 || !value(found[0].name) || (kind==="v2" && !value(row.user_id))) return [];
+    const proof=coachPastAbsenceProof(scope,workspace.branchId,source,scope.role,value(found[0].userId),ticket,lessons,participants,value(found[0].name));
+    if (!proof) return [];
+    return [{id:`history:${kind}:${id}`,pastReadOnlyHistory:true,sourceLessonId:source,userId:proof.userId,ticketId:ticket,
+      coachRoleId:scope.role,branchId:scope.branch,pastAbsenceProof:proof,member:proof.memberName,
+      lessonDate:date,time,durationMinutes:duration,closedStatus:status}];
+  });
+}
+
+async function coachLoadClosedAbsenceHistory(client, workspace, scope) {
+  if (!scope || !scope.sameIdentity() || workspace?.branchId !== scope.branch) return null;
+  const ids=[...new Set((workspace.lessons || []).filter(x => x?.status==="cancelled"
+    && String(x.coachRoleId || "")===scope.role && x.id).map(x => String(x.id)))];
+  if (!ids.length || ids.length>300) return null;
+  const legacy=[],v2=[];
+  try {
+    for(let i=0;i<ids.length;i+=75) {
+      const filters={branch_id:scope.branch,source_lesson_id:{in:ids.slice(i,i+75)}};
+      const [a,b]=await Promise.all([
+        client.selectRows("tn_makeup_entitlements",{select:"id,source_lesson_id,ticket_id,branch_id,coach_role_id,duration_minutes,status",filters,limit:300}),
+        client.selectRows("tn_makeup_entitlements_v2",{select:"id,source_lesson_id,user_id,ticket_id,branch_id,coach_role_id,duration_minutes,status",filters,limit:300}),
+      ]);
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length>=300 || b.length>=300 || !scope.sameIdentity()) return null;
+      legacy.push(...a);v2.push(...b);
+    }
+    if (legacy.length>=300 || v2.length>=300) return null;
+    return {legacy,v2};
+  } catch (_) { return null; }
+}
+
 async function syncCoachScheduleV2(options = {}) {
   const client = window.TennisNoteDataClient;
   const requestId = ++coachScheduleV2RequestSequence;
   const branchId = state.coach?.branchId || "";
+  const pastAbsenceScope = beginCoachPastAbsenceScope(client);
   if (!client?.rpc || !client.getSession?.()?.access_token || !branchId) return false;
   const week = activeScheduleWeek();
   const syncRange = coachScheduleV2SyncRange(week);
   const cacheKey = `${branchId}:${syncRange.startDate}:${syncRange.endDate}`;
   const cached = coachScheduleV2WorkspaceCache;
   if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
-    return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests);
+    const verified = cached.pastAbsenceScope?.sameIdentity?.() && activateCoachPastAbsenceScope(pastAbsenceScope, cached.workspace?.branchId);
+    cached.pastAbsenceScope = verified ? pastAbsenceScope : null;
+    return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
     const [workspace, oneDayRows, roster, operationDays, legacyChangeRequests] = await Promise.all([
@@ -88,6 +212,22 @@ async function syncCoachScheduleV2(options = {}) {
     if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
     await hydrateCoachWorkspaceParticipantProcessingState(client, workspace);
     if (requestId !== coachScheduleV2RequestSequence) return false;
+    const verifiedPastScope = activateCoachPastAbsenceScope(pastAbsenceScope, workspace.branchId);
+    if (verifiedPastScope) {
+      const pastIds = (workspace.lessons || []).filter(lesson => lesson.status === "cancelled"
+        && String(lesson.coachRoleId || "") === pastAbsenceScope.role && lesson.id).map(lesson => lesson.id);
+      if (pastIds.length) {
+        const legacyRows = await client.selectRows("tn_makeup_entitlements", {
+          select: "id,source_lesson_id,ticket_id,branch_id,coach_role_id,duration_minutes,status,reason,booked_lesson_id",
+          filters: { branch_id: branchId, source_lesson_id: { in: pastIds } }, limit: 300,
+        }).catch(() => null);
+        if (requestId !== coachScheduleV2RequestSequence) return false;
+        workspace.pastLegacyAbsences = coachPastLegacyEntitlements(workspace, legacyRows, pastAbsenceScope);
+        workspace.futureLegacyAbsenceRows = Array.isArray(legacyRows) ? legacyRows : [];
+      }
+    }
+    workspace.closedHistoryRows = verifiedPastScope ? await coachLoadClosedAbsenceHistory(client, workspace, pastAbsenceScope) : null;
+    if (requestId !== coachScheduleV2RequestSequence) return false;
     workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
     coachScheduleV2WorkspaceCache = {
       key: cacheKey,
@@ -96,12 +236,14 @@ async function syncCoachScheduleV2(options = {}) {
       oneDayRows: Array.isArray(oneDayRows) ? oneDayRows : [],
       roster,
       legacyChangeRequests: Array.isArray(legacyChangeRequests) ? legacyChangeRequests : [],
+      pastAbsenceScope: verifiedPastScope ? pastAbsenceScope : null,
     };
     return applyScheduleV2CoachWorkspace(
       workspace,
       coachScheduleV2WorkspaceCache.oneDayRows,
       roster,
       coachScheduleV2WorkspaceCache.legacyChangeRequests,
+      coachScheduleV2WorkspaceCache.pastAbsenceScope,
     );
   } catch (error) {
     const text = `${error?.payload?.message || ""} ${error?.message || ""}`;
@@ -197,6 +339,7 @@ async function syncLegacyCoachLessonsFromServer() {
       ? await client.selectCurrentProfile().catch(() => null)
       : null;
     if (state.coach?.branchId && await syncCoachScheduleV2()) return true;
+    const legacyPastScope = beginCoachPastAbsenceScope(client);
     const scheduleRangeStart = new Date();
     scheduleRangeStart.setDate(scheduleRangeStart.getDate() - 31);
     const scheduleRangeEnd = new Date();
@@ -401,17 +544,27 @@ async function syncLegacyCoachLessonsFromServer() {
     state.liveLessons = [...mappedLessons, ...oneDayLessons];
 
     const lessonRowsById = new Map((lessonRows || []).map((lesson) => [lesson.id, lesson]));
+    activateCoachPastAbsenceScope(legacyPastScope, state.coach?.branchId);
     state.makeupEntitlements = (makeupEntitlementRows || []).map((entitlement) => {
       const sourceLesson = lessonRowsById.get(entitlement.source_lesson_id) || {};
       const participantIds = participantIdsByLesson.get(entitlement.source_lesson_id) || [];
       const memberNames = participantIds.map((userId) => usersById.get(userId)).filter(Boolean);
       const coach = coachesById.get(entitlement.coach_role_id) || {};
       const bookedLesson = lessonRowsById.get(entitlement.booked_lesson_id) || {};
+      const pairs = (participantRows || []).filter((p) => String(p.lesson_id || "") === String(entitlement.source_lesson_id || "")
+        && String(p.ticket_id || "") === String(entitlement.ticket_id || "") && p.user_id);
+      const matchedUser = pairs.length === 1 ? String(pairs[0].user_id) : "";
+      const proof = String(sourceLesson.branch_id || "") === String(entitlement.branch_id || "")
+        ? coachPastAbsenceProof(legacyPastScope, entitlement.branch_id, entitlement.source_lesson_id,
+          entitlement.coach_role_id, matchedUser, entitlement.ticket_id, lessonRows, pairs, usersById.get(matchedUser)) : null;
       return {
         id: entitlement.id,
         sourceLessonId: entitlement.source_lesson_id,
         bookedLessonId: entitlement.booked_lesson_id || "",
         ticketId: entitlement.ticket_id,
+        userId: proof?.userId || "",
+        branchId: entitlement.branch_id || "",
+        pastAbsenceProof: proof,
         coachRoleId: entitlement.coach_role_id,
         coach: coach.display_name || "담당 코치",
         member: memberNames.join("&") || "회원",
@@ -458,6 +611,9 @@ async function syncLegacyCoachLessonsFromServer() {
           releasedOriginalMember: entitlement.member,
           entitlementId: entitlement.id,
           sourceLessonId: entitlement.sourceLessonId,
+          userId: entitlement.userId,
+          ticketId: entitlement.ticketId,
+          pastAbsenceProof: entitlement.pastAbsenceProof,
           type: historicalReleasedSlot
             ? `정규 · 불참 · 차감 없음 ${entitlement.durationMinutes}분`
             : `정규 · 불참 · 보강·원데이 가능 ${entitlement.durationMinutes}분`,

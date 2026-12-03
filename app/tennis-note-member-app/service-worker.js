@@ -1,6 +1,7 @@
 const CACHE_NAME = "tennis-note-member-pwa-v600";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
+  "../shared/tennisnote-r4-coach-entry.js?v=4aced5016d566ea1",
   "./",
   "./index.html",
   "./styles.css?v=1.0.568",
@@ -18,9 +19,9 @@ const APP_SHELL = [
   "./domain/lessons.js?v=1.0.568",
   "./domain/changes.js?v=1.0.568",
   "./domain/schedule.js?v=1.0.568",
-  "./domain/coaches.js?v=1.0.568",
+  "./domain/coaches.js?v=r4-entry-4aced5016d566ea1",
   "./domain/shared-data.js?v=1.0.568",
-  "./domain/notices.js?v=1.0.568",
+  "./domain/notices.js?v=notifications-e69080eba94c69b7",
   "./domain/values.js?v=1.0.568",
   "./domain/onboarding.js?v=1.0.568",
   "./views/home.js?v=1.0.568",
@@ -39,12 +40,12 @@ const APP_SHELL = [
   "./events/profile.js?v=1.0.568",
   "./events/schedule.js?v=1.0.568",
   "./events/home.js?v=1.0.568",
-  "./data/auth.js?v=1.0.568",
+  "./data/auth.js?v=r4-entry-4aced5016d566ea1",
   "./data/sync.js?v=1.0.568",
   "./data/push.js?v=1.0.568",
   "./data/payment.js?v=1.0.568",
   "./data/journal.js?v=1.0.568",
-  "./data/tickets.js?v=1.0.568",
+  "./data/tickets.js?v=member-native-8b4bb196bba0",
   "./data/onboarding.js?v=1.0.568",
   "./ui/sheet.js?v=1.0.568",
   "./ui/screens.js?v=1.0.568",
@@ -55,7 +56,7 @@ const APP_SHELL = [
   "./actions/profile.js?v=1.0.568",
   "./actions/journal.js?v=1.0.568",
   "./actions/payment.js?v=1.0.568",
-  "./actions/session.js?v=1.0.568",
+  "./actions/session.js?v=r4-entry-4aced5016d566ea1",
   "./actions/onboarding.js?v=1.0.568",
   "./domain/common.js?v=1.0.568",
   "./domain/members.js?v=1.0.568",
@@ -85,7 +86,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.568",
+  "../shared/tennisnote-release.js?v=1.0.568&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.568",
   "../shared/tennisnote-issue-reporter.js?v=issue-reporter-4",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",
@@ -95,7 +96,7 @@ const APP_SHELL = [
   "../shared/tennisnote-bottom-sheet.js?v=bottom-sheet-2",
   "../shared/tennisnote-input-guard.js?v=1.0.568",
   "../shared/tennisnote-ui-foundation.css?v=1.0.568",
-  "../shared/tennisnote-bottom-sheet.css?v=bottom-sheet-2",
+  "../shared/tennisnote-bottom-sheet.css?v=1.0.568",
 ];
 
 function deleteOldCaches() {
