@@ -48,6 +48,20 @@
     return { ok: true, code: "", url: url.href };
   }
 
+  async function openBankTransferOrder(data) {
+    const paymentOrderId = String(data?.paymentOrderId || "");
+    if (data?.route !== "billing" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(paymentOrderId)) return false;
+    const portal = resolvePortal("admin");
+    const profile = await window.TennisNoteDataClient?.selectCurrentProfile?.().catch(() => null);
+    if (!portal.ok || profile?.profile?.role !== "admin" || profile.profile.status !== "active") return false;
+    const url = new URL(portal.url);
+    url.searchParams.set("paymentOrder", paymentOrderId);
+    const browser = window.Capacitor?.Plugins?.Browser;
+    if (browser?.open) await browser.open({ url: url.href });
+    else window.location.assign(url.href);
+    return true;
+  }
+
   function stableFingerprint(value) {
     let hash = 0x811c9dc5;
     for (const character of String(value || "").normalize("NFC")) {
@@ -111,6 +125,7 @@
     environment,
     features,
     resolvePortal,
+    openBankTransferOrder,
     noticeAcknowledgementKey,
     hasNoticeAcknowledgement,
     acknowledgeNotice,

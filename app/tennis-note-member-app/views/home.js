@@ -4,6 +4,18 @@
 // 일어나므로 이름은 호출 시점에 해석된다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+function isMemberRenewalNoticeTicket(ticket) {
+  return Number(ticket.remaining) > 0 && Number(ticket.remaining) <= 2
+    && String(ticket.productKind || "regular").toLowerCase() !== "coupon";
+}
+
+function openMemberRenewalNoticeTicket(ticketId) {
+  const ticket = currentLiveTickets().find((item) => item.id === ticketId && isMemberRenewalNoticeTicket(item));
+  if (!ticket || ticket.renewalNoticeState) return false;
+  if (document.body.dataset.activeMemberView !== "shopView") navigateMemberView("shopView");
+  return openMembershipPurchaseFlow(ticket.id, ticket.productId || "", "renew_same") !== false;
+}
+
 function renderMemberHomeOverview() {
   const grid = $("#homeSummaryGrid");
   const onboarding = $("#homeOnboarding");
@@ -11,20 +23,23 @@ function renderMemberHomeOverview() {
 
   const currentTickets = currentLiveTickets();
   const nextTickets = upcomingLiveTickets();
-  const ticket = currentTickets[0] || nextTickets[0] || null;
-  const hasLowTicket = currentTickets.some((item) => Number(item.remaining) <= 2);
+  const lowTickets = currentTickets.filter(isMemberRenewalNoticeTicket)
+    .sort((left, right) => Number(left.remaining) - Number(right.remaining)
+      || String(left.expiresOn || "").localeCompare(String(right.expiresOn || "")));
+  const renewalTicket = lowTickets.find((item) => !item.renewalNoticeState);
+  const ticket = renewalTicket || lowTickets[0] || currentTickets[0] || nextTickets[0] || null;
   const upcoming = upcomingMemberLessons(24);
   const latestFeedback = latestMemberFeedbackLog();
   const pendingFeedback = pendingMemberFeedbackLog();
   const hasNewFeedback = Boolean(latestFeedback && latestFeedback.id !== state.lastReadFeedbackId);
-  const paymentPending = !currentTickets.length && nextTickets.some((item) => item.status === "pending_payment");
+  const paymentPending = memberHasPendingPaymentOnly();
   const ticketRefreshing = state.dataMode === "live" && state.member && /확인 중/.test(state.ticketSyncStatus?.text || "");
   const lessonSyncFailed = state.dataMode === "live" && !memberHomeScheduleAuthority() && Boolean(state.scheduleV2SyncErrorCode);
   const lessonRefreshing = state.dataMode === "live" && state.member && !lessonSyncFailed && !memberHomeScheduleAuthority();
   const refreshing = Boolean(ticketRefreshing || lessonRefreshing);
   const ticketSyncFailed = state.ticketSyncStatus?.tone === "alert";
   const syncFailed = ticketSyncFailed || lessonSyncFailed;
-  const empty = !refreshing && !syncFailed && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
+  const empty = !refreshing && !syncFailed && !paymentPending && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
 
   grid.hidden = empty;
   onboarding.hidden = !empty;
@@ -36,7 +51,7 @@ function renderMemberHomeOverview() {
   const lessonCard = $("#homeNextLessonCard");
   const ticketCard = $("#homeTicketCard");
   const feedbackCard = $("#homeFeedbackCard");
-  const showLessonCard = refreshing || lessonSyncFailed || Boolean(ticket) || upcoming.length > 0;
+  const showLessonCard = refreshing || lessonSyncFailed || paymentPending || Boolean(ticket) || upcoming.length > 0;
   const showFeedbackCard = hasNewFeedback || Boolean(pendingFeedback);
 
   lessonCard.hidden = !showLessonCard;
@@ -57,7 +72,7 @@ function renderMemberHomeOverview() {
     const following = scheduleSummaryText(upcoming[1], "");
     $("#followingLessonDate").textContent = [upcoming[0]?.coach || "", following ? `다음 ${following}` : ""].filter(Boolean).join(" · ");
     $("#homeScheduleAction").textContent = "시간표";
-  } else if (ticket) {
+  } else if (ticket || paymentPending) {
     $("#nextLessonDate").textContent = paymentPending ? "결제 확인 중" : "다음 수업 예약";
     $("#followingLessonDate").textContent = paymentPending
       ? "결제가 확인되면 예약 가능한 시간이 열립니다."
@@ -70,13 +85,24 @@ function renderMemberHomeOverview() {
     $("#homeScheduleAction").dataset.summaryAction = paymentPending ? "shop" : "schedule";
   }
 
+  const ticketAction = $("#homeTicketAction");
+  ticketAction.dataset.renewalTicketId = "";
   if (ticket) {
-    $("#remainingCount").textContent = currentTickets.length > 1 ? `${currentTickets.length}개` : `${ticket.remaining}회`;
-    $("#ticketStatus").textContent = currentTickets.length > 1
+    const showTicketCount = currentTickets.length > 1 && !lowTickets.length;
+    const renewalState = ticket.renewalNoticeState === "pending" ? "결제 확인 중"
+      : ticket.renewalNoticeState === "confirmed" ? "연장 완료" : "";
+    $("#remainingCount").textContent = showTicketCount ? `${currentTickets.length}개` : `${ticket.remaining}회`;
+    $("#ticketStatus").textContent = showTicketCount
       ? "회원권마다 잔여횟수와 다음 수업을 따로 확인하세요."
-      : [ticket.title, ticket.expiresOn ? `${ticket.expiresOn}까지` : ticket.statusLabel].filter(Boolean).join(" · ");
-    $("#homeTicketAction").textContent = hasLowTicket ? "연장하기" : "회원권";
-    ticketCard.classList.toggle("alert", hasLowTicket);
+      : [ticket.title, renewalState || (ticket.expiresOn ? `${ticket.expiresOn}까지` : ticket.statusLabel)].filter(Boolean).join(" · ");
+    ticketAction.textContent = renewalTicket ? "회원권 연장" : "회원권";
+    ticketAction.dataset.renewalTicketId = renewalTicket?.id || "";
+    ticketCard.classList.toggle("alert", Boolean(renewalTicket));
+  } else if (paymentPending) {
+    $("#remainingCount").textContent = "결제 확인 중";
+    $("#ticketStatus").textContent = "수납이 확인되면 회원권을 사용할 수 있습니다.";
+    ticketAction.textContent = "결제 확인";
+    ticketCard.classList.remove("alert");
   } else if (ticketRefreshing) {
     $("#remainingCount").textContent = "확인 중";
     $("#ticketStatus").textContent = "서버에서 최신 회원권을 불러오고 있습니다.";

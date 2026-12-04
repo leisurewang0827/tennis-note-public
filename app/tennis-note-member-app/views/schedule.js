@@ -511,12 +511,16 @@ function renderDynamicMemberSchedule() {
     return;
   }
   if (!memberAssignedCoachRoleIds().size && !memberInitialCoachSelectionSource()) {
+    const hasTicket = currentLiveTickets().length > 0 || upcomingLiveTickets().length > 0;
+    const refreshFailed = state.ticketSyncStatus?.tone === "alert";
     $("#scheduleGrid").innerHTML = `
       ${memberEmptyState({
-        title: "시간표를 열 수 없습니다",
-        reason: "현재 로그인 계정에 담당 코치가 연결된 회원권이 없습니다. 관리자에게 계정 연결을 요청해 주세요.",
+        title: refreshFailed ? "회원권을 다시 확인해 주세요" : hasTicket ? "담당 코치 연결이 필요합니다" : "현재 이용 가능한 회원권이 없습니다",
+        reason: refreshFailed ? "회원권 정보를 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 열어 주세요."
+          : hasTicket ? "관리자에게 회원권의 담당 코치 연결을 요청해 주세요." : "회원권을 구매하면 수업 시간을 확인할 수 있습니다.",
         compact: true,
-      })}`;
+      })}
+      ${!refreshFailed && !hasTicket ? '<button class="small-button" type="button" data-view="shopView">회원권 보기</button>' : ""}`;
     return;
   }
   $("#scheduleGrid").innerHTML = `

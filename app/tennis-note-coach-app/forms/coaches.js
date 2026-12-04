@@ -83,6 +83,11 @@ async function bindNativeCoachPushListeners(plugin) {
   });
   await plugin.addListener("pushNotificationActionPerformed", async (action) => {
     const data = coachNotificationData(action);
+    if (data.route === "billing") {
+      const opened = await window.TennisNoteRuntimeEnvironment?.openBankTransferOrder?.(data).catch(() => false);
+      if (!opened) showToast("관리자 로그인 후 결제 주문을 확인해 주세요.");
+      return;
+    }
     if (!(await authorizeCoachNotificationAction(data))) return;
     const route = coachNotificationRoute(data);
     const viewId = route === "schedule"

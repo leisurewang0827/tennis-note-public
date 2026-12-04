@@ -213,7 +213,11 @@ function renderProfile() {
       ? Number(today.slice(0, 4)) - Number(started.slice(0, 4)) - (today.slice(5) < started.slice(5) ? 1 : 0)
       : null;
     const ntrp = state.profile.coachNtrp || state.profile.selfNtrp;
-    homeLevel.textContent = [years == null ? "" : years > 0 ? `구력 ${years}년` : "구력 1년 미만", ntrp ? `NTRP ${ntrp}` : ""].filter(Boolean).join(" · ");
+    homeLevel.textContent = [
+      years == null ? "" : `시작 ${started}`,
+      years == null ? "" : years > 0 ? `구력 ${years}년` : "구력 1년 미만",
+      ntrp ? `NTRP ${ntrp}` : "",
+    ].filter(Boolean).join(" · ");
     homeLevel.hidden = !homeLevel.textContent;
   }
   if ($("#homeMemberGreeting")) $("#homeMemberGreeting").textContent = `${memberName}님, 오늘 수업을 확인하세요`;

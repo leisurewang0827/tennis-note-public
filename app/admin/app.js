@@ -1,5 +1,8 @@
 const adminQuery = new URLSearchParams(window.location.search);
 const adminDemoMode = adminQuery.get("demoAdmin") === "1";
+const requestedBankTransferOrder = adminQuery.get("paymentOrder") || "";
+let adminBankTransferOrder = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestedBankTransferOrder)
+  ? requestedBankTransferOrder.toLowerCase() : "";
 const adminLocalPreviewMode = adminDemoMode && ["127.0.0.1", "localhost"].includes(window.location.hostname);
 const adminBrandSplashStartedAt = performance.now();
 let adminBrandSplashHideScheduled = false;

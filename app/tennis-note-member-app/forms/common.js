@@ -206,16 +206,8 @@ function setView(viewId, options = {}) {
     viewId === "shopView" && Boolean(purchaseFlowState().open),
   );
   $$(".view").forEach((view) => view.classList.toggle("is-active", view.id === viewId));
-  $$(".tab").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === viewId));
-  const screenTitles = {
-    homeView: "오늘",
-    scheduleView: "시간표",
-    lessonLogView: "운동일지",
-    curriculumView: "커리큘럼",
-    shopView: "회원권",
-    profileView: "내 정보",
-  };
-  if ($("#memberScreenTitle")) $("#memberScreenTitle").textContent = screenTitles[viewId] || "Tennis Note";
+  const activeTab = viewId === "profileView" ? "homeView" : viewId;
+  $$(".tab").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.view === activeTab));
   renderActiveMemberView(viewId);
   if (enteringHome && state.dataMode === "live") void refreshMemberLiveSchedule();
   jumpToTop();

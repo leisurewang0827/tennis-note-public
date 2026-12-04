@@ -891,6 +891,18 @@ async function syncMemberTicketsFromServer(profile = null) {
     state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
     const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const currentTickets = currentLiveTickets();
+    const lowTickets = currentTickets.filter(isMemberRenewalNoticeTicket);
+    if (lowTickets.length && client.rpc) {
+      try {
+        const renewalStates = await client.rpc("tn_member_renewal_notice_states", {
+          target_ticket_ids: lowTickets.slice(0, 100).map((ticket) => ticket.id),
+        });
+        const byTicket = new Map((renewalStates || []).map((row) => [row.ticket_id, row.renewal_state]));
+        lowTickets.forEach((ticket) => { ticket.renewalNoticeState = byTicket.get(ticket.id) || ""; });
+      } catch {
+        // 구버전 서버에서도 다른 회원권과 일정은 계속 표시한다.
+      }
+    }
     const ticket = currentTickets[0] || upcomingLiveTickets()[0] || null;
     if (!ticket) {
       state.remaining = 0;

@@ -6458,3 +6458,16 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
 #coachReleasedAbsenceActions summary {
   align-content: center;
 }
+
+.app-profile-help summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.app-profile-help[open] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 14px;
+}

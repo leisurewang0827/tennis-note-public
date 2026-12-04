@@ -200,7 +200,7 @@ function billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen) {
 
 function renderBilling() {
   syncSharedPaymentRequests();
-  state.billingFilter = ["action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
+  state.billingFilter = ["deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
   state.billingMonth = /^\d{4}-\d{2}$/.test(state.billingMonth)
     ? state.billingMonth
     : adminLocalDateKey(new Date()).slice(0, 7);
@@ -208,7 +208,15 @@ function renderBilling() {
   const operationalMonthBillings = branchBillings.filter((item) => billingOperationalMonthMatches(item, state.billingMonth));
   const revenueMonthBillings = branchBillings.filter((item) => billingMatchesMonth(item, state.billingMonth));
   const groupedOperationalBillings = groupedBillingAttempts(operationalMonthBillings);
-  const billingGroups = { action: [], verifying: [], done: [], refund: [] };
+  const billingGroups = {
+    deposit: groupedBillingAttempts(branchBillings.filter((item) =>
+      String(item.method || "").toLowerCase() === "bank_transfer"
+      && item.status === "server_ready"
+      && !item.approvalPending
+      && !["confirming", "confirmation_failed", "cancelled", "expired"].includes(String(item.bankTransferState || "")),
+    )),
+    action: [], verifying: [], done: [], refund: [],
+  };
   groupedOperationalBillings.forEach((entry) => billingGroups[billingFilterGroup(entry.primary)]?.push(entry));
   const rechargeTargets = operationBranchTickets().filter((ticket) => ticket.remaining <= 1);
   const monthPaidBillings = revenueMonthBillings.filter((item) => item.status === "paid");
@@ -264,7 +272,9 @@ function renderBilling() {
     ? groupedBillingAttempts(operationBranchBillings().filter((item) => billingRecordPaymentKey(item) === repairPaymentKey))
     : adminBillingRepairContext
       ? groupedBillingAttempts(operationBranchBillings()).filter((entry) => paymentRequiresTicketRepair(entry.primary))
-      : (billingGroups[state.billingFilter] || []);
+      : adminBankTransferOrder
+        ? groupedBillingAttempts(branchBillings.filter((item) => String(item.serverPaymentId || "") === adminBankTransferOrder))
+        : (billingGroups[state.billingFilter] || []);
   state.billingPage = normalizeDashboardPage(filteredBillings.length, state.billingPage, billingPageSize);
   const visibleBillings = filteredBillings.slice(
     state.billingPage * billingPageSize,
@@ -276,6 +286,8 @@ function renderBilling() {
         const item = entry.primary;
         const index = billings.indexOf(item);
         const approval = paymentApprovalDisplay(item);
+        const depositDeadline = String(item.method || "").toLowerCase() === "bank_transfer" && item.status === "server_ready" && item.depositDueAt
+          ? notificationDateTimeLabel(item.depositDueAt) : "";
         const inlineContext = billingMemberTicketContext(item);
         const inlineOpen = !adminBillingRepairContext && state.billingInlineIndex === index
           && Boolean(inlineContext.member && inlineContext.ticket);
@@ -288,7 +300,7 @@ function renderBilling() {
           <td><strong>${escapeHtml(item.member || "회원")}</strong><br><small>${paymentEnvironmentBadge(item)}</small></td>
           <td>${billingMembershipDetail(item)}${entry.attemptCount > 1 ? `<br><small>${escapeHtml(billingAttemptSummary(entry))}</small>` : ""}</td>
           <td><strong>${money.format(Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(billingEffectiveDate(item) || "일자 미입력")}</small>${item.discountTitle ? `<br><small>${escapeHtml(item.discountTitle)} · ${money.format(Number(item.discountAmount) || 0)}원 할인</small>` : ""}</td>
-          <td>${paymentConfirmationMarkup(item)}${paymentCancellationAuditDetail(item) ? `<br><small>${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
+          <td>${paymentConfirmationMarkup(item)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
           <td class="payment-sheet-approval">${adminBillingRepairContext ? "기존 목록에서 상세 확인" : `${paymentActionFor(item, index)}${billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen)}`}</td>
           <td class="billing-settlement-cell"><strong>${escapeHtml(billingCoachLabel(item))}</strong><br>${billingSettlementApprovalMarkup(item)}</td>
         </tr>

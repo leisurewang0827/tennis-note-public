@@ -629,7 +629,14 @@ async function bootstrapAdminOperationsSession() {
   renderOperationsLoginGate();
   try {
     const verified = await refreshAdminImportAuthState();
-    if (verified && operationsRole() === "admin") await refreshAdminPendingUsers();
+    if (verified && operationsRole() === "admin") {
+      await refreshAdminPendingUsers();
+      if (adminBankTransferOrder) {
+        state.billingFilter = "deposit";
+        state.billingPage = 0;
+        setView("billing");
+      }
+    }
   } finally {
     hideAdminBrandSplash();
   }

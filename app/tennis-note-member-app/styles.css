@@ -11142,3 +11142,21 @@ body.modal-open {
 .business-operator-info:not([open]) { padding-block: 8px; }
 .business-operator-heading { cursor: pointer; }
 .app-legal-links { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+.app-profile-help summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.app-profile-help[open] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 14px;
+}
+
+.tabbar,
+body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}

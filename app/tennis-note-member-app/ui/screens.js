@@ -42,6 +42,10 @@ function openMemberNotificationTarget(data = {}, route = "home") {
   }
   if (route === "membership") {
     const ticketId = String(data.ticketId || data.ticket_id || "").trim();
+    const renewalAlert = ["ticket_low_remaining", "ticket_low_remaining_final"].includes(
+      String(data.reminderType || data.reminder_type || ""),
+    );
+    if (renewalAlert && openMemberRenewalNoticeTicket(ticketId)) return true;
     const ticketCard = $$('[data-member-ticket-id]').find((item) => item.dataset.memberTicketId === ticketId);
     if (ticketCard) {
       window.setTimeout(() => ticketCard.scrollIntoView({ behavior: "smooth", block: "center" }), 40);

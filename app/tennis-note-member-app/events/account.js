@@ -47,6 +47,9 @@ function bindAccountEvents() {
   $("#homeAccountSummary")?.addEventListener("click", () => navigateMemberView("profileView"));
   $("#memberRefreshButton")?.addEventListener("click", () => window.location.reload());
   $$("[data-summary-action]").forEach((button) => {
-    button.addEventListener("click", () => handleSummaryAction(button.dataset.summaryAction));
+    button.addEventListener("click", () => {
+      if (button.dataset.renewalTicketId && openMemberRenewalNoticeTicket(button.dataset.renewalTicketId)) return;
+      handleSummaryAction(button.dataset.summaryAction);
+    });
   });
 }

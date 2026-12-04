@@ -586,6 +586,7 @@ function bindDelegatedEvents() {
     const billingFilterButton = event.target.closest("[data-billing-filter]");
     if (billingFilterButton) {
       clearAdminBillingRepairContext();
+      adminBankTransferOrder = "";
       state.billingFilter = billingFilterButton.dataset.billingFilter || "action";
       state.billingPage = 0;
       renderBilling();

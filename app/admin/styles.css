@@ -16578,3 +16578,13 @@ html[data-theme="dark"] #singleSheetPreviewModal {
 .admin-settlement-history dl[hidden] { display: none; }
 .admin-settlement-history dd { margin: 0; }
 @media (max-width: 600px) { .admin-settlement-history-controls { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 768px) {
+  .billing-status-tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .billing-status-tabs .segment {
+    min-height: 44px;
+  }
+}

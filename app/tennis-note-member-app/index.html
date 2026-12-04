@@ -212,8 +212,7 @@
           <div class="compact-app-heading">
             <span class="compact-app-mark" aria-hidden="true">TN</span>
             <div>
-              <p>Tennis Note</p>
-              <h1 id="memberScreenTitle">오늘</h1>
+              <h1 id="memberScreenTitle">테니스노트</h1>
             </div>
           </div>
           <div class="topbar-session-data" hidden aria-hidden="true">
@@ -232,17 +231,13 @@
           <button class="tab" type="button" data-view="scheduleView">시간표</button>
           <button class="tab" type="button" data-view="lessonLogView">운동일지</button>
           <button class="tab" type="button" data-view="shopView">회원권</button>
-          <button class="tab" type="button" data-view="profileView">내 정보</button>
         </nav>
 
         <section id="homeView" class="view home-view is-active" aria-label="오늘의 테니스">
-          <div class="section-title home-title">
-            <h2>오늘</h2>
-          </div>
           <button class="home-profile-shortcut" type="button" data-view="profileView">
             <span id="homeProfileAvatar" class="profile-avatar"></span>
             <span><strong id="homeProfileCardName">내 프로필</strong><small id="homeProfileCardLevel" hidden></small></span>
-            <span class="home-profile-link">내 정보 ›</span>
+            <span class="home-profile-link">상세 ›</span>
           </button>
           <section id="homeSummaryGrid" class="summary-grid" aria-label="오늘의 수업 요약">
             <article id="homeNextLessonCard" class="summary-card primary" data-home-summary="lesson">
@@ -557,6 +552,7 @@
         <section id="profileView" class="view" aria-label="내 정보">
           <div class="section-title">
             <h2>내 정보</h2>
+            <button class="small-button" type="button" data-view="homeView">홈으로</button>
           </div>
 
           <section class="profile-card" aria-label="프로필 사진">
@@ -808,9 +804,8 @@
               </div>
             </article>
           </section>
-        </section>
-
-        <footer class="app-legal-links" aria-label="앱 정책 안내">
+          <details class="form-card app-profile-help">
+            <summary>앱 안내</summary>
           <a href="../tennis-note-legal/terms.html">이용약관</a>
           <a href="../tennis-note-legal/privacy.html">개인정보 처리방침</a>
           <a href="../tennis-note-legal/support.html">고객지원</a>
@@ -827,7 +822,9 @@
             </div>
             <a class="terms-notice-link" href="../tennis-note-legal/commerce.html">결제·환불 정책 보기</a>
           </details>
-        </footer>
+          </details>
+        </section>
+
       </section>
     </main>
 
