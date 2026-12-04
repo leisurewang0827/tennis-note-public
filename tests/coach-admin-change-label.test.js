@@ -40,3 +40,14 @@ test("회원 요청 승인과 관리자 직접 이동은 최신 변경 기록을
     assert.equal(target.scheduleChange?.label, label);
   }
 });
+
+test("변경 요청 이력 중 현재 슬롯에 해당하는 확정 기록을 표시한다", () => {
+  const actual = move({ status: "auto_approved" });
+  const olderSlot = move({ status: "approved", requested_start_time: "09:40:00", decided_at: "2026-12-04T10:00:00+00:00" });
+  const pending = move({ status: "pending", decided_at: "2026-12-04T10:30:00+00:00" });
+  const target = lesson();
+  const coachMoved = lesson({ lessonSource: "coach_change" });
+  apply([target, coachMoved], [actual, olderSlot, pending]);
+  assert.equal(target.scheduleChange?.label, "회원 자동 변경");
+  assert.equal(coachMoved.scheduleChange, undefined);
+});

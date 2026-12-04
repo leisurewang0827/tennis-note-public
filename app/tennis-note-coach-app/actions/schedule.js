@@ -291,7 +291,8 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
 
   const membersById = new Map(members.map((member) => [member.id, member]));
   const coachesById = new Map((workspace.coaches || []).map((coach) => [coach.roleId, coach]));
-  applyCoachScheduleChangeLabels(state.liveLessons, legacyChangeRequests, workspace.adminMoves);
+  state.memberScheduleMoveOrigins = workspace.memberMoves || [];
+  applyCoachScheduleChangeLabels(state.liveLessons, workspace.memberMoves ?? legacyChangeRequests, workspace.adminMoves);
   const scheduleV2Requests = (workspace.requests || []).map((request) => {
     const participant = Array.isArray(request.participants) ? request.participants[0] : null;
     const member = membersById.get(participant?.userId || request.requester_user_id) || {};

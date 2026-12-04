@@ -352,16 +352,13 @@ function memberHasActiveLiveTicket() {
 }
 
 function memberScheduleTicketOptions() {
-  const byId = new Map();
-  [...currentLiveTickets(), ...upcomingLiveTickets()].forEach((ticket) => {
-    if (ticket?.id) byId.set(String(ticket.id), ticket);
-  });
-  (state.liveLessons || []).filter(isOwnMemberScheduleLesson).forEach((lesson) => {
-    const ticketId = memberLessonTicketId(lesson);
-    const ticket = (state.liveTickets || []).find((item) => String(item.id) === ticketId);
-    if (ticketId && ticket && !ticket.refundHoldId) byId.set(ticketId, ticket);
-  });
-  return [...byId.values()];
+  return distinctTicketsByExactId([...currentLiveTickets(), ...upcomingLiveTickets()]);
+}
+
+function memberLessonHasEndedTicket(lesson) {
+  const ticket = memberBookingSourceTicket(lesson);
+  const status = window.TennisNoteTicketState?.classify(ticket).state;
+  return ["expired", "exhausted", "cancelled", "refunded", "voided", "held"].includes(status);
 }
 
 function memberTicketLessonCoach(ticketId = "") {

@@ -28,6 +28,7 @@ function activateLiveCoachProfile(profileId) {
   state.coachSettlementError = "";
   state.coachSettlementLoading = false;
   state.liveLessons = [];
+  state.memberScheduleMoveOrigins = [];
   state.releasedMakeupSlots = [];
   state.scheduleOperationDays = [];
   state.liveLessonsLoaded = false;

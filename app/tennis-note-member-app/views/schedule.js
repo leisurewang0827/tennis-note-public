@@ -210,17 +210,20 @@ function renderMemberOwnSchedule() {
   const ownLessons = memberDisplayLessons(currentWeekMemberLessons());
   const pendingSchedules = currentWeekPendingPurchaseSchedules();
   const week = activeMemberWeek();
+  const today = localDateKey();
+  const canChange = ownLessons.some((lesson) => (!lesson.lessonDate || lesson.lessonDate >= today) && memberLessonCanRequestChange(lesson));
   return `
     <section class="member-own-schedule" aria-label="${escapeHtml(week.range)} 확정 수업">
       <div class="member-own-schedule-head">
         <strong>확정 수업</strong>
-        ${ownLessons.length ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
+        ${canChange ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
       </div>
       <div class="member-own-lesson-list">
         ${ownLessons.length
           ? ownLessons.map((lesson) => {
               const change = memberLessonChangeContext(lesson);
               const round = memberScheduleRoundLabel(lesson, true);
+              const action = lesson.lessonDate >= today && memberLessonCanRequestChange(lesson) ? "변경" : "상세";
               return `
               <button class="member-own-lesson" type="button" data-lesson="${lesson.id}"${memberDisplaySegmentAttrs(lesson)}>
                 <span class="member-own-lesson-date">${escapeHtml(lessonDateTimeLabel(lesson))}</span>
@@ -230,7 +233,7 @@ function renderMemberOwnSchedule() {
                     ? `<small class="member-lesson-change"><b>변경된 수업</b><i>변경 전 ${escapeHtml(change.original)}</i><i>현재 ${escapeHtml(change.current)}</i></small>`
                     : `<small>${escapeHtml(lesson.type || "레슨")}</small>`}
                 </span>
-                <span class="member-own-lesson-action">변경</span>
+                <span class="member-own-lesson-action">${(!lesson.lessonDate || lesson.lessonDate >= today) && memberLessonCanRequestChange(lesson) ? "변경" : "상세"}</span>
               </button>`;
             }).join("")
           : pendingSchedules.length

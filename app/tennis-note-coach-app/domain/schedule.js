@@ -223,20 +223,23 @@ function coachScheduleRoundLabel(lesson = {}) {
 
 function applyCoachScheduleChangeLabels(lessons, requests = [], adminMoves = []) {
   const byLesson = new Map();
-  const finishedRequests = requests.filter((request) => ["approved", "auto_approved"].includes(request.status));
+  const finishedRequests = requests.filter((request) => request.is_current_move !== false
+    && ["approved", "auto_approved"].includes(request.status));
   const confirmedMoves = adminMoves.map((move) => ({ ...move, status: "admin_moved" }));
   [...finishedRequests, ...confirmedMoves].sort((left, right) =>
     String(right.decided_at || right.created_at || "").localeCompare(String(left.decided_at || left.created_at || ""))
   ).forEach((request) => {
-    if (!byLesson.has(request.lesson_id)) byLesson.set(request.lesson_id, request);
+    if (!byLesson.has(request.lesson_id)) byLesson.set(request.lesson_id, []);
+    byLesson.get(request.lesson_id).push(request);
   });
   const labels = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", admin_moved: "관리자 변경" };
   (lessons || []).forEach((lesson) => {
-    const request = byLesson.get(lesson.serverLessonId);
-    if (!request || (lesson.lessonSource === "coach_change" && request.status !== "admin_moved")
-      || !lessonAssignedToCurrentCoachForTasks(lesson)
-      || request.requested_lesson_date !== lesson.lessonDate
-      || String(request.requested_start_time || "").slice(0, 5) !== lesson.time) return;
+    if (!lessonAssignedToCurrentCoachForTasks(lesson)) return;
+    const request = byLesson.get(lesson.serverLessonId)?.find((row) =>
+      (lesson.lessonSource !== "coach_change" || row.status === "admin_moved")
+      && row.requested_lesson_date === lesson.lessonDate
+      && String(row.requested_start_time || "").slice(0, 5) === lesson.time);
+    if (!request) return;
     lesson.scheduleChange = {
       label: labels[request.status],
       previous: [request.original_lesson_date, String(request.original_start_time || "").slice(0, 5)].filter(Boolean).join(" "),
@@ -332,10 +335,19 @@ function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "
   const lockedOverride = access.reason === "locked_time_override";
   const date = coachWeekDateForDay(day);
   const overrideClass = canAdd && lockedOverride ? " locked-override" : "";
-  const content = canAdd ? `<span aria-hidden="true">+</span><small>${lockedOverride ? "수동" : ""}</small>` : (label ? `<span>${escapeHtml(label)}</span>` : "");
+  const moved = (state.memberScheduleMoveOrigins || []).find((row) =>
+    row.coach_role_id === String(coach.roleId || coach.id)
+    && row.original_lesson_date === date
+    && String(row.original_start_time || "").slice(0, 5) === time);
+  const movedLabel = moved ? "회원 변경" : "";
+  const moveDetail = moved ? ` · 회원 변경 → ${moved.current_lesson_date || moved.requested_lesson_date} ${String(moved.current_start_time || moved.requested_start_time || "").slice(0, 5)}` : "";
+  const content = canAdd
+    ? `<span aria-hidden="true">+</span><small>${movedLabel || (lockedOverride ? "수동" : "")}</small>`
+    : (movedLabel || label) ? `<span>${escapeHtml(movedLabel || label)}</span>` : "";
   const styleAttr = style ? ` style="${style}"` : "";
-  if (!canAdd) return `<div class="${className}${overrideClass}"${styleAttr} aria-label="${day}요일 ${time} ${escapeHtml(shortCoachName(coach.name))} ${label || "빈 시간"}">${content}</div>`;
-  return `<button class="${className} coach-add-slot${overrideClass}"${styleAttr} type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${day}요일 ${time} ${escapeHtml(shortCoachName(coach.name))} ${lockedOverride ? "브레이크·상담 시간 수동 등록" : "수업 추가"}">${content}</button>`;
+  const slotLabel = `${day}요일 ${time} ${shortCoachName(coach.name)}`;
+  if (!canAdd) return `<div class="${className}${overrideClass}"${styleAttr} aria-label="${escapeHtml(`${slotLabel} ${label || "빈 시간"}${moveDetail}`)}">${content}</div>`;
+  return `<button class="${className} coach-add-slot${overrideClass}"${styleAttr} type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${escapeHtml(`${slotLabel} ${lockedOverride ? "브레이크·상담 시간 수동 등록" : "수업 추가"}${moveDetail}`)}">${content}</button>`;
 }
 
 function coachLockedTimesForDay(day, policy) {

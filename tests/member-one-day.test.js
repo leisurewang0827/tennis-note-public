@@ -13,6 +13,7 @@ const lessonSource = readFileSync(
 const L = new Function(
   "days",
   "currentMemberName",
+  "memberLessonHasEndedTicket",
   `${lessonSource}\nreturn {
     memberOneDayBookingIdsFromPayments,
     memberOneDayLessonFromSlot,
@@ -21,7 +22,7 @@ const L = new Function(
     memberLessonTitle,
     lessonDetailStatusInfo,
   };`,
-)(["월", "화", "수", "목", "금", "토", "일"], () => "박창준");
+)(["월", "화", "수", "목", "금", "토", "일"], () => "박창준", () => false);
 
 test("결제된 원데이 예약을 본인 일정으로 구분한다", () => {
   const ownIds = L.memberOneDayBookingIdsFromPayments([

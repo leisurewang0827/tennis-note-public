@@ -19,7 +19,17 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
       </section>`;
   }
   const tickets = memberScheduleTicketOptions();
-  if (!tickets.length) return renderMemberAssignedCoachSummary(policy);
+  if (!tickets.length) {
+    if (historicalLiveTickets().length) {
+      return `
+        <section class="member-ticket-summary" aria-label="회원권 상태">
+          <div class="member-ticket-summary-copy">
+            <strong>현재·예정 회원권이 없습니다</strong>
+          </div>
+        </section>`;
+    }
+    return renderMemberAssignedCoachSummary(policy);
+  }
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   const ticket = tickets.find((item) => String(item.id) === selectedTicketId) || tickets[0];
   const ticketState = window.TennisNoteTicketState;
@@ -30,11 +40,7 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
       current: "현재 회원권",
       upcoming: "예정 회원권",
       pending_payment: "다음 회원권",
-      expired: "이전 회원권",
-      exhausted: "이전 회원권",
-      cancelled: "이전 회원권",
-      refunded: "이전 회원권",
-      voided: "이전 회원권",
+      paused: "휴회 중 회원권",
     })[classification?.state] || "회원권";
     const availability = memberScheduleTicketAvailability(option);
     return { heading, availability };

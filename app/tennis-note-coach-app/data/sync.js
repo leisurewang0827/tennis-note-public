@@ -181,7 +181,7 @@ async function syncCoachScheduleV2(options = {}) {
     return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
-    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves] = await Promise.all([
+    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves, memberMoves] = await Promise.all([
       client.rpc("tn_schedule_v2_coach_workspace", {
         target_branch_id: branchId,
         target_from: syncRange.startDate,
@@ -212,11 +212,16 @@ async function syncCoachScheduleV2(options = {}) {
         target_from: syncRange.startDate,
         target_to: syncRange.endDate,
       }).catch(() => []),
+      client.rpc("tn_schedule_v2_member_lesson_moves", {
+        target_branch_id: branchId,
+        target_from: syncRange.startDate,
+        target_to: syncRange.endDate,
+      }).catch(() => null),
     ]);
     if (requestId !== coachScheduleV2RequestSequence) return false;
     if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
     const coachRoleId = workspace.actor?.coachRoleId;
-    const movingIds = [...new Set(workspace.lessons.filter((lesson) => lesson.id && coachRoleId
+    const movingIds = Array.isArray(memberMoves) ? [] : [...new Set(workspace.lessons.filter((lesson) => lesson.id && coachRoleId
       && (lesson.coachRoleId === coachRoleId || lesson.substitute?.coachRoleId === coachRoleId))
       .map((lesson) => String(lesson.id)))];
     const finishedChangeRows = [];
@@ -251,6 +256,7 @@ async function syncCoachScheduleV2(options = {}) {
     if (requestId !== coachScheduleV2RequestSequence) return false;
     workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
     workspace.adminMoves = Array.isArray(adminMoves) ? adminMoves : [];
+    workspace.memberMoves = Array.isArray(memberMoves) ? memberMoves : null;
     coachScheduleV2WorkspaceCache = {
       key: cacheKey,
       loadedAt: Date.now(),
@@ -725,6 +731,7 @@ async function syncLegacyCoachLessonsFromServer() {
       auto_approved: "자동 변경 완료",
       cancelled: "회원 취소",
     };
+    state.memberScheduleMoveOrigins = [];
     applyCoachScheduleChangeLabels(state.liveLessons, changeRequestRows);
     state.makeupRequests = (changeRequestRows || [])
       .filter((request) => request.status === "pending")

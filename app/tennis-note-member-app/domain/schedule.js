@@ -339,10 +339,15 @@ function memberScheduleDateLabel(day) {
 
 function currentWeekMemberLessons() {
   const week = activeMemberWeek();
+  const today = localDateKey();
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   return memberScheduleLessons()
     .filter((lesson) => isOwnMemberScheduleLesson(lesson) && ["scheduled", "requested", "makeup_due"].includes(lesson.status))
-    .filter((lesson) => !selectedTicketId || memberLessonTicketId(lesson) === selectedTicketId)
+    .filter((lesson) => {
+      if (lesson.lessonDate && lesson.lessonDate < today) return true;
+      if (lesson.status !== "makeup_due" && memberLessonHasEndedTicket(lesson)) return false;
+      return !selectedTicketId || memberLessonTicketId(lesson) === selectedTicketId;
+    })
     .filter((lesson) => !lesson.lessonDate || (lesson.lessonDate >= week.startDate && lesson.lessonDate <= week.endDate))
     .sort((a, b) => `${a.lessonDate || ""} ${a.time || ""}`.localeCompare(`${b.lessonDate || ""} ${b.time || ""}`));
 }
@@ -655,7 +660,9 @@ function memberApprovedChangeForLesson(lesson = {}) {
     String(request.lessonId || "") === lessonId
     && ["approved", "auto_approved"].includes(request.rawStatus)
     && request.originalDate
-    && request.targetDate
+    && request.originalTime
+    && request.targetDate === lesson.lessonDate
+    && String(request.targetTime || "").slice(0, 5) === String(lesson.time || "").slice(0, 5)
   )) || null;
 }
 
