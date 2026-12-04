@@ -238,12 +238,19 @@ function memberScheduleVisibleLesson(lesson, policy = loadAdminSchedulePolicy())
   return isOwnMemberScheduleLesson(lesson);
 }
 
+function memberScheduleToday() {
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  return new Date(`${day}T12:00:00`);
+}
+
 function memberScheduleWeekForOffset(rawOffset = 0) {
   const offset = Math.min(
     Math.max(Number(rawOffset) || 0, memberScheduleMinWeekOffset),
     memberScheduleMaxWeekOffset,
   );
-  const today = new Date();
+  const today = memberScheduleToday();
   const mondayOffset = today.getDay() === 0 ? -6 : 1 - today.getDay();
   const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + mondayOffset);
   const start = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + offset * 7);
@@ -310,7 +317,7 @@ function memberScheduleExceptionLabel(lesson = {}) {
 }
 
 function currentMemberScheduleDay() {
-  const dayIndex = new Date().getDay();
+  const dayIndex = memberScheduleToday().getDay();
   return days[dayIndex === 0 ? 6 : dayIndex - 1];
 }
 
@@ -492,7 +499,7 @@ function memberWeekOffsetForDate(value) {
   const date = value instanceof Date ? value : new Date(`${value}T12:00:00`);
   const targetDayOffset = date.getDay() === 0 ? -6 : 1 - date.getDay();
   const targetMonday = new Date(date.getFullYear(), date.getMonth(), date.getDate() + targetDayOffset);
-  const today = new Date();
+  const today = memberScheduleToday();
   const currentDayOffset = today.getDay() === 0 ? -6 : 1 - today.getDay();
   const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + currentDayOffset);
   return Math.round((targetMonday - currentMonday) / 604800000);

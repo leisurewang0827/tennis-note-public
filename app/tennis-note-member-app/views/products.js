@@ -79,7 +79,7 @@ function renderMemberPaymentAlerts() {
     return;
   }
   target.innerHTML = `
-    <section class="member-alert-list" aria-label="최근 결제 알림">
+    <details class="member-alert-list"><summary>최근 결제 알림 ${alerts.length}건</summary>
       ${alerts
         .map((alert) => `
           <article class="member-alert-card ${alert.tone || "wait"}">
@@ -91,7 +91,7 @@ function renderMemberPaymentAlerts() {
             <b>${alert.status === "sent" ? "확인 가능" : "처리중"}</b>
           </article>`)
         .join("")}
-    </section>`;
+    </details>`;
 }
 
 function renderRegistrationFlow() {
@@ -181,7 +181,7 @@ function renderProducts() {
   renderMemberPaymentAlerts();
   renderRegistrationFlow();
 
-  const passItems = membershipPassRecords().filter((pass) => ["wait", "alert"].includes(pass.tone));
+  const passItems = membershipPassRecords();
   const passPage = normalizePage("expired", passItems.length);
   const visiblePassItems = paginateItems(passItems, passPage);
   $("#paymentRequests").innerHTML =
@@ -192,10 +192,16 @@ function renderProducts() {
             <div>
               <strong>${escapeHtml(pass.title)}</strong>
               <span>${escapeHtml(pass.period)}</span>
-              <small>${escapeHtml(pass.coach || "상담 후 배정")} · ${pass.isPaymentRequest ? "" : (pass.unavailable ? `총 ${pass.total} / 소진 ${pass.used} / 사용 불가 · 잔여 0 · ` : `총 ${pass.total} / 소진 ${pass.used} / 잔여 ${Math.max(0, Number(pass.remaining ?? (Number(pass.total || 0) - Number(pass.used || 0))))} · `)}${escapeHtml(pass.paid)}</small>
+              <small>${escapeHtml(pass.paid)}</small>
             </div>
             <b>${escapeHtml(pass.status)}</b>
-            ${pass.note ? `<small>${escapeHtml(pass.note)}</small>` : ""}
+            ${pass.note || pass.coach || !pass.isPaymentRequest ? `<details class="payment-history-detail">
+              <summary>상세 이력</summary>
+              ${pass.coach ? `<small>${escapeHtml(pass.coach)}</small>` : ""}
+              ${!pass.isPaymentRequest ? `<small>총 ${Number(pass.total) || 0}회 · 사용 ${Number(pass.used) || 0}회 · 잔여 ${pass.unavailable ? 0 : Number(pass.remaining) || 0}회</small>` : ""}
+              ${pass.note ? `<small>${escapeHtml(pass.note)}</small>` : ""}
+              ${pass.receiptPaymentId ? `<button class="small-button" type="button" data-member-receipt="${escapeHtml(pass.receiptPaymentId)}">영수증 확인</button><small role="status"></small>` : ""}
+            </details>` : ""}
             ${pass.cancellable ? `<button class="small-button danger-button" type="button" data-cancel-pending-purchase="${escapeHtml(pass.paymentId)}" data-pending-purchase-title="${escapeHtml(pass.title || "회원권")}" ${pendingPaymentCancelInFlight.has(pass.paymentId) ? "disabled" : ""}>${pendingPaymentCancelInFlight.has(pass.paymentId) ? "취소 중" : "대기 취소"}</button>` : ""}
           </article>`,
       )

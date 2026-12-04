@@ -141,9 +141,8 @@ function renderScheduleEditPanel() {
       </section>`;
   }).join("");
   const scheduleEditDraft = lesson.scheduleEditDraft || {};
-  const selectedEditDay = scheduleEditDraft.day || lesson.day;
+  const selectedEditDate = coachScheduleEditDate(lesson);
   const selectedEditTime = scheduleEditDraft.time || lesson.time;
-  const dayOptions = ["월", "화", "수", "목", "금", "토", "일"].map((day) => `<option value="${day}" ${selectedEditDay === day ? "selected" : ""}>${day}요일</option>`).join("");
   const schedulePolicy = loadCoachSchedulePolicy();
   const latestStartMinutes = Math.max(
     minutesFromTime(schedulePolicy.openStart),
@@ -185,6 +184,7 @@ function renderScheduleEditPanel() {
       ${participantTabs}
       <div class="lesson-participant-completion-list wide">${participantCompletionFields}</div>
       </fieldset>
+      ${lesson.scheduleChange ? `<p class="permission-note wide">${escapeHtml([lesson.scheduleChange.label, lesson.scheduleChange.previous ? `${lesson.scheduleChange.previous} → ${lesson.lessonDate} ${lesson.time}` : ""].filter(Boolean).join(" · "))}</p>` : ""}
       ${lesson.validationMessage || needsStateRefresh ? `<div class="wide"><p class="validation-text">${escapeHtml(lesson.validationMessage || "피드백 기록과 회원권 차감 결과가 일치하지 않습니다.")}</p><button class="small-button" type="button" data-refresh-lesson-completion="${escapeHtml(lesson.id)}">최신 상태 다시 확인</button></div>` : ""}
       <fieldset class="lesson-detail-tab-panel wide" data-lesson-tab-panel="processing" ${activeLessonTab === "processing" ? "" : "hidden disabled"}>
       ${!finalized && (canReschedule || (canProcess && lesson.serverLessonId))
@@ -196,10 +196,11 @@ function renderScheduleEditPanel() {
             ${selectedLessonAction === "schedule" && canReschedule ? `
             <div class="lesson-edit-mini" data-lesson-action-form="schedule">
               <strong>일정 변경</strong>
+              <p class="permission-note">현재 수업 ${escapeHtml(lesson.lessonDate || coachWeekDateForDay(lesson.day))} ${escapeHtml(lesson.time)}</p>
               <div class="lesson-edit-grid">
                 <label>
-                  <span>요일</span>
-                  <select id="editLessonDay">${dayOptions}</select>
+                  <span>변경할 날짜</span>
+                  <input id="editLessonDate" type="date" min="${escapeHtml(localDateKey())}" value="${escapeHtml(selectedEditDate)}" required />
                 </label>
                 <label>
                   <span>시간</span>
@@ -211,8 +212,9 @@ function renderScheduleEditPanel() {
                 </label>
               </div>
               <p class="permission-note">근무시간 안의 브레이크 시간은 코치가 직접 변경할 수 있습니다. 회원 직접 신청은 계속 제한됩니다.</p>
-              <p class="validation-text" data-lesson-action-result>이 수업의 날짜와 시간만 변경됩니다.</p>
-              <div class="actions"><button class="small-button" type="button" data-back-lesson-actions="${escapeHtml(lesson.id)}" ${lesson.scheduleEditInFlight ? "disabled" : ""}>돌아가기</button><button class="approve-button" type="button" data-save-schedule-edit="${lesson.id}" ${lesson.scheduleEditInFlight ? "disabled" : ""}>${lesson.scheduleEditInFlight ? "변경 중" : "일정 변경 확인"}</button></div>
+              ${lesson.scheduleEditReview ? `<p class="permission-note" role="status">변경할 수업 ${escapeHtml(lesson.scheduleEditReview.date)} ${escapeHtml(lesson.scheduleEditReview.time)}</p>` : ""}
+              <p class="permission-note" data-lesson-action-result>선택한 날짜와 시간의 가능 여부는 저장할 때 확인합니다.</p>
+              <div class="actions"><button class="small-button" type="button" data-back-lesson-actions="${escapeHtml(lesson.id)}" ${lesson.scheduleEditInFlight ? "disabled" : ""}>돌아가기</button><button class="approve-button" type="button" data-save-schedule-edit="${escapeHtml(lesson.id)}" ${lesson.scheduleEditInFlight ? "disabled" : ""}>${lesson.scheduleEditInFlight ? "변경 중" : lesson.scheduleEditReview ? "일정 변경 저장" : "변경 내용 확인"}</button></div>
             </div>
             ` : ""}
             ${selectedLessonAction === "attendance" && canProcess && lesson.serverLessonId ? coachAttendanceChoiceMarkup(lesson) : ""}
@@ -313,7 +315,14 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const note = coachScheduleExceptionLabel(lesson);
                 const laneCoach = coachFromLesson(lesson, policy);
                 const releasedLabel = lesson.historicalReleasedSlot ? "과거 빈자리" : "예약 가능한 빈자리";
-                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(releasedLabel) : memberMarkup;
+                const participantRows = lessonAssignedToCurrentCoachForTasks(lesson)
+                  ? (lesson.v2Participants || []).filter((participant) => participant.userId && participant.name)
+                  : [];
+                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(releasedLabel)
+                  : participantRows.length ? participantRows.map((participant) => {
+                    const balance = coachScheduleParticipantBalance(participant);
+                    return `<span class="coach-slot-participant"><b>${escapeHtml(participant.name)}</b>${balance ? `<em>${escapeHtml(balance)}</em>` : ""}</span>`;
+                  }).join("") : memberMarkup;
                 const roundOrState = lesson.releasedMakeupSlot
                   ? `${memberName} 불참으로 발생`
                   : coachScheduleRoundLabel(lesson);

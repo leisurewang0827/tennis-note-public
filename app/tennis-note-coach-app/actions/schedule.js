@@ -147,6 +147,7 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
       branchId: proof?.branch || "",
       pastAbsenceProof: proof,
       ...(entitlement.futureLegacyAbsence === true ? { futureLegacyAbsence: true } : {}),
+      individualMoveProven: !!proof && sourceLesson.participants?.length === 1,
       coachRoleId: entitlement.coachRoleId,
       coach: coachesByRoleId.get(entitlement.coachRoleId)?.name || "담당 코치",
       member: entitlement.memberName || "회원",
@@ -290,6 +291,7 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
 
   const membersById = new Map(members.map((member) => [member.id, member]));
   const coachesById = new Map((workspace.coaches || []).map((coach) => [coach.roleId, coach]));
+  applyCoachScheduleChangeLabels(state.liveLessons, legacyChangeRequests, workspace.adminMoves);
   const scheduleV2Requests = (workspace.requests || []).map((request) => {
     const participant = Array.isArray(request.participants) ? request.participants[0] : null;
     const member = membersById.get(participant?.userId || request.requester_user_id) || {};
@@ -317,6 +319,7 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
     cancelled: "회원 취소",
   };
   const legacyRequests = (legacyChangeRequests || [])
+    .filter((request) => request.status === "pending")
     .map((request) => {
       const lesson = state.liveLessons.find((item) => String(item.serverLessonId || "") === String(request.lesson_id || ""));
       if (!lesson || !lessonAssignedToCurrentCoachForTasks(lesson)) return null;
@@ -591,23 +594,33 @@ async function saveLessonEdit(id) {
   if (!lesson) return;
   if (lesson.scheduleEditInFlight) return;
   if (!canRescheduleLesson(lesson)) return;
-  const targetDay = $("#editLessonDay")?.value || lesson.day;
+  const targetDate = $("#editLessonDate")?.value || "";
   const targetTime = $("#editLessonTime")?.value || lesson.time;
-  const targetDate = coachWeekDateForDay(targetDay);
   const reason = $("#editLessonReason")?.value.trim() || "";
-  lesson.scheduleEditDraft = { day: targetDay, time: targetTime, reason };
-  if (!reason) {
-    lesson.validationMessage = "일정 변경 사유를 입력해 주세요.";
+  lesson.scheduleEditDraft = { date: targetDate, time: targetTime, reason };
+  if (reason.length < 2) {
+    lesson.validationMessage = "일정 변경 사유를 2자 이상 입력해 주세요.";
     renderLessonEditModal();
     return;
   }
-  if (!targetDate) {
-    lesson.validationMessage = "변경할 주차와 날짜를 확인해 주세요.";
+  const parsedDate = new Date(`${targetDate}T12:00:00`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || !Number.isFinite(parsedDate.getTime())
+    || localDateKey(parsedDate) !== targetDate || targetDate < localDateKey()) {
+    lesson.validationMessage = "변경할 날짜를 다시 선택해 주세요.";
     renderLessonEditModal();
     return;
   }
-  if ((lesson.lessonDate ? lesson.lessonDate === targetDate : lesson.day === targetDay) && lesson.time === targetTime) {
+  const targetDay = scheduleDays[(parsedDate.getDay() + 6) % 7];
+  const originalDate = lesson.lessonDate || coachWeekDateForDay(lesson.day);
+  if (originalDate === targetDate && lesson.time === targetTime) {
     lesson.validationMessage = "현재 수업과 다른 날짜 또는 시간을 선택해 주세요.";
+    renderLessonEditModal();
+    return;
+  }
+  const review = lesson.scheduleEditReview;
+  if (review?.date !== targetDate || review?.time !== targetTime || review?.reason !== reason) {
+    lesson.scheduleEditReview = { date: targetDate, time: targetTime, reason };
+    lesson.validationMessage = "";
     renderLessonEditModal();
     return;
   }
@@ -664,11 +677,13 @@ async function saveLessonEdit(id) {
     time: targetTime,
     type: String(lesson.type || "").replace(/^정규/, "코치변경"),
     source: "coach_change",
+    scheduleChange: { label: "코치 변경", previous: [originalDate, lesson.time].filter(Boolean).join(" ") },
     task: "변경된 일정 수업 후 기록",
     validationMessage: "",
     scheduleEditInFlight: false,
   };
   delete lesson.scheduleEditDraft;
+  delete lesson.scheduleEditReview;
   Object.assign(lesson, lessonUpdates);
   const liveLesson = state.liveLessons.find((item) => item.serverLessonId && item.serverLessonId === lesson.serverLessonId);
   if (liveLesson) Object.assign(liveLesson, lessonUpdates);
@@ -683,8 +698,8 @@ function captureLessonTabInputs(lesson) {
     lesson.feedbackTabInputs = [...panel.querySelectorAll("input,textarea,select")].map((node) => ({ value: node.value, checked: node.checked }));
     if (!lessonChartFinalized(lesson)) captureLessonChartDraft(lesson.id);
   }
-  if (lesson.selectedSecondaryAction === "schedule" && $("#editLessonDay")) {
-    lesson.scheduleEditDraft = { day: $("#editLessonDay").value, time: $("#editLessonTime").value, reason: $("#editLessonReason").value };
+  if (lesson.selectedSecondaryAction === "schedule" && $("#editLessonDate")) {
+    lesson.scheduleEditDraft = { date: $("#editLessonDate").value, time: $("#editLessonTime").value, reason: $("#editLessonReason").value };
   }
   if ($("#coachAttendanceReason")) lesson.attendanceChoice = { ...(lesson.attendanceChoice || {}), reason: $("#coachAttendanceReason").value };
 }

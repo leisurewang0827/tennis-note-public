@@ -94,6 +94,8 @@
     searchScrollTimer: null,
     lastSearchScrollKey: "",
     renderMode: "",
+    preferredViewMode: "",
+    dailyCoachRoleId: "",
     showArchivedHistory: false,
     feedbackOnly: false,
     feedbackRevisionUserId: "",
@@ -1475,8 +1477,10 @@
     const dayOfWeek = date.getDay();
     const lessons = timetableLessons(payload).filter((lesson) => (
       lesson.lessonDate === state.selectedDate && lessonVisibleOnTimetable(lesson)
+      && (!state.dailyCoachRoleId || String(lesson.coachRoleId) === state.dailyCoachRoleId)
     ));
-    const coaches = payload.coaches.filter((coach) => coach.roleId);
+    const coaches = payload.coaches.filter((coach) => coach.roleId
+      && (!state.dailyCoachRoleId || String(coach.roleId) === state.dailyCoachRoleId));
     const availableRows = coaches.flatMap((coach) => availabilityRows(coach).filter((row) => (
       Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek
       && (row.type || row.availability_type) === "available"
@@ -1713,7 +1717,7 @@
   }
 
   function usesDesktopWeeklyView() {
-    return desktopWeeklyMedia.matches;
+    return state.preferredViewMode ? state.preferredViewMode === "weekly" : desktopWeeklyMedia.matches;
   }
 
   function weeklyTimeRange() {
@@ -2178,6 +2182,25 @@
     const desktopWeekly = usesDesktopWeeklyView();
     state.renderMode = desktopWeekly ? "weekly" : "daily";
     workspace.dataset.v2ViewMode = state.renderMode;
+    workspace.querySelectorAll("[data-v2-view-mode]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.v2ViewMode === state.renderMode));
+    });
+    const coachSelector = $("#scheduleV2DailyCoach");
+    const coachField = $("#scheduleV2DailyCoachField");
+    coachField.hidden = desktopWeekly;
+    if (!desktopWeekly) {
+      const coaches = (state.payload.coaches || []).filter((coach) => coach.roleId);
+      if (!coaches.some((coach) => String(coach.roleId) === state.dailyCoachRoleId)) {
+        const dayOfWeek = new Date(`${state.selectedDate}T12:00:00`).getDay();
+        const coach = coaches.find((item) => availabilityRows(item).some((row) =>
+          Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek && (row.type || row.availability_type) === "available"))
+          || coaches[0];
+        state.dailyCoachRoleId = String(coach?.roleId || "");
+      }
+      coachSelector.innerHTML = coaches.map((coach) =>
+        `<option value="${escapeHtml(coach.roleId)}">${escapeHtml(coach.name)}</option>`).join("");
+      coachSelector.value = state.dailyCoachRoleId;
+    }
     if (desktopWeekly) {
       $("#scheduleV2Grid").innerHTML = renderWeeklySheet();
     } else {
@@ -4861,7 +4884,29 @@
     return true;
   }
 
+  function goToToday() {
+    if (state.engine !== "v2" || !scheduleWorkspaceIsActive()) return false;
+    const today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+    state.weekStart = mondayOf(new Date(`${today}T12:00:00`));
+    state.selectedDate = today;
+    state.payload = null;
+    void loadWorkspace();
+    return true;
+  }
+
   function initializeEvents() {
+    workspace.querySelectorAll("[data-v2-view-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.preferredViewMode = button.dataset.v2ViewMode;
+        renderWorkspace();
+      });
+    });
+    $("#scheduleV2DailyCoach").addEventListener("change", (event) => {
+      state.dailyCoachRoleId = event.currentTarget.value;
+      renderWorkspace();
+    });
     $("#scheduleV2DayTabs").addEventListener("click", (event) => {
       const button = event.target.closest("[data-v2-date]");
       if (!button) return;
@@ -5079,12 +5124,7 @@
       state.payload = null;
       void loadWorkspace();
     }));
-    $("#scheduleV2TodayButton").addEventListener("click", () => {
-      state.weekStart = mondayOf(new Date());
-      state.selectedDate = localDateKey(new Date());
-      state.payload = null;
-      void loadWorkspace();
-    });
+    $("#scheduleV2TodayButton").addEventListener("click", goToToday);
     $("#scheduleV2RefreshButton").addEventListener("click", () => {
       state.payload = null;
       invalidateCurrentWorkspaceCache();
@@ -5223,6 +5263,7 @@
 
   window.TennisNoteScheduleV2Admin = Object.freeze({
     openLesson: openLessonFromExternal,
+    goToToday,
   });
   initializeEvents();
   installScheduleRevisionWatcher();

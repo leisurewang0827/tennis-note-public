@@ -11114,3 +11114,31 @@ body.modal-open {
     font-size: 9px;
   }
 }
+
+.home-profile-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--paper, white);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.home-profile-shortcut > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-profile-shortcut small:not([hidden]) {
+  display: block;
+  color: var(--muted);
+}
+.home-profile-link { flex: none; }
+.business-operator-info:not([open]) { padding-block: 8px; }
+.business-operator-heading { cursor: pointer; }
+.app-legal-links { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }

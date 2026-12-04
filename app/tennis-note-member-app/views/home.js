@@ -74,7 +74,7 @@ function renderMemberHomeOverview() {
     $("#remainingCount").textContent = currentTickets.length > 1 ? `${currentTickets.length}개` : `${ticket.remaining}회`;
     $("#ticketStatus").textContent = currentTickets.length > 1
       ? "회원권마다 잔여횟수와 다음 수업을 따로 확인하세요."
-      : `${ticket.title} · ${ticket.statusLabel}`;
+      : [ticket.title, ticket.expiresOn ? `${ticket.expiresOn}까지` : ticket.statusLabel].filter(Boolean).join(" · ");
     $("#homeTicketAction").textContent = hasLowTicket ? "연장하기" : "회원권";
     ticketCard.classList.toggle("alert", hasLowTicket);
   } else if (ticketRefreshing) {

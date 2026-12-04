@@ -527,8 +527,9 @@ function bindDelegatedEvents() {
       if (!lesson) return;
       captureLessonTabInputs(lesson);
       if (lesson.selectedSecondaryAction === "schedule") {
+        delete lesson.scheduleEditReview;
         lesson.scheduleEditDraft = {
-          day: $("#editLessonDay")?.value || lesson.day,
+          date: $("#editLessonDate")?.value || coachScheduleEditDate(lesson),
           time: $("#editLessonTime")?.value || lesson.time,
           reason: $("#editLessonReason")?.value || "",
         };

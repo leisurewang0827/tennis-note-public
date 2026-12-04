@@ -221,10 +221,52 @@ function coachScheduleRoundLabel(lesson = {}) {
   return coachFutureRoundLabel(lesson);
 }
 
+function applyCoachScheduleChangeLabels(lessons, requests = [], adminMoves = []) {
+  const byLesson = new Map();
+  const finishedRequests = requests.filter((request) => ["approved", "auto_approved"].includes(request.status));
+  const confirmedMoves = adminMoves.map((move) => ({ ...move, status: "admin_moved" }));
+  [...finishedRequests, ...confirmedMoves].sort((left, right) =>
+    String(right.decided_at || right.created_at || "").localeCompare(String(left.decided_at || left.created_at || ""))
+  ).forEach((request) => {
+    if (!byLesson.has(request.lesson_id)) byLesson.set(request.lesson_id, request);
+  });
+  const labels = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", admin_moved: "관리자 변경" };
+  (lessons || []).forEach((lesson) => {
+    const request = byLesson.get(lesson.serverLessonId);
+    if (!request || (lesson.lessonSource === "coach_change" && request.status !== "admin_moved")
+      || !lessonAssignedToCurrentCoachForTasks(lesson)
+      || request.requested_lesson_date !== lesson.lessonDate
+      || String(request.requested_start_time || "").slice(0, 5) !== lesson.time) return;
+    lesson.scheduleChange = {
+      label: labels[request.status],
+      previous: [request.original_lesson_date, String(request.original_start_time || "").slice(0, 5)].filter(Boolean).join(" "),
+    };
+  });
+}
+
+function coachScheduleEditDate(lesson) {
+  return lesson.scheduleEditDraft?.date || lesson.lessonDate || coachWeekDateForDay(lesson.day);
+}
+
+function coachScheduleParticipantBalance(participant, today = localDateKey()) {
+  const { totalSessions: total, usedSessions: used, remainingSessions: remaining } = participant;
+  if (!participant.userId || !participant.ticketId || !participant.ticketStatus
+    || ![total, used, remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
+    || total <= 0 || used + remaining !== total) return "";
+  const usable = participant.ticketStatus === "active" && !participant.ticketRefundHeld
+    && (!participant.ticketStartsOn || participant.ticketStartsOn <= today)
+    && (!participant.ticketExpiresOn || participant.ticketExpiresOn >= today);
+  return `사용 ${used}/${total} · 잔여 ${usable ? remaining : 0}회`;
+}
+
 function coachScheduleExceptionLabel(lesson = {}) {
   if (lesson.pastAbsenceGroup === true) return "회원별 보강 상태";
   if (lesson.pastReadOnlyHistory === true) return "보강권 종료";
   if (lesson.releasedOriginLabel) return lesson.releasedOriginLabel;
+  if (coachLessonCardState(lesson).id === "scheduled") {
+    if (lesson.scheduleChange?.label) return lesson.scheduleChange.label;
+    if (lesson.lessonSource === "coach_change") return "코치 변경";
+  }
   const context = `${lesson.lessonSource || ""} ${lesson.type || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
   let detail = "";
   if ((lesson.originalCoachRoleId && lesson.coachRoleId && lesson.originalCoachRoleId !== lesson.coachRoleId) || /대타/.test(context)) detail = "대타";
@@ -338,17 +380,17 @@ function filterFullScheduleLessons(lessons, filter) {
   ));
   if (filter === "makeupChange") return lessons.filter((lesson) => {
     if (!lessonBelongsToCurrentCoach(lesson)) return false;
-    const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
+    const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""} ${lesson.scheduleChange?.label || ""}`;
     return context.includes("보강") || context.includes("변경") || context.includes("승인 대기");
   });
   return lessons;
 }
 
 function coachRequestTimelineState(lesson = {}) {
-  const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
+  const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""} ${lesson.scheduleChange?.label || ""}`;
   if (/승인 대기|승인 필요|pending_change/.test(context)) return { id: "approval", label: "승인 필요", order: 0 };
   if (lesson.releasedMakeupSlot || /시간 선택 대기|보강 가능/.test(context)) return { id: "slot", label: "시간 선택", order: 1 };
-  if (/변경/.test(context)) return { id: "changed", label: "변경 완료", order: 2 };
+  if (/변경/.test(context)) return { id: "changed", label: lesson.scheduleChange?.label || "변경 완료", order: 2 };
   return { id: "booked", label: "보강 확정", order: 3 };
 }
 

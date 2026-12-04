@@ -16,7 +16,7 @@ test("display labels preserve internal category, priority and action", () => {
   assert.equal(label({ type: "결제오류", view: "billing" }), "회원권 연결 확인");
   assert.equal(label({ type: "긴급", view: "schedule" }), "시간표 배정");
   assert.equal(label({ type: "긴급", view: "billing" }), "긴급");
-  const current = between(record, "function getAdminTasks()", "function urgentOperationsRecords()");
+  const current = between(record, "function getAdminTasks()", "function billingRecordPaymentKey(");
   const normalized = current.replace("회원권 연결 확인 필요", "회원권 연결 누락").replaceAll("\r\n", "\n");
   assert.equal(createHash("sha256").update(normalized).digest("hex"), baselineSha256);
   assert.match(settings, /escapeHtml\(dashboardTaskLabel\(task\)\)/g);

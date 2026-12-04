@@ -274,6 +274,47 @@ async function syncMemberPendingPaymentsFromServer() {
   }
 }
 
+async function loadMemberPaymentReceipt(button) {
+  const client = window.TennisNoteDataClient;
+  const token = client?.getSession?.()?.access_token;
+  const status = button.nextElementSibling;
+  if (!status || button.disabled) return;
+  if (!token) {
+    status.textContent = "로그인 후 다시 확인해 주세요.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "영수증을 확인하고 있습니다.";
+  try {
+    const result = await client.invokeFunction("portone-payment/member-receipt", {
+      body: { paymentId: button.dataset.memberReceipt },
+    });
+    if (!button.isConnected) return;
+    if (client.getSession?.()?.access_token !== token) {
+      status.textContent = "로그인 상태가 바뀌었습니다. 다시 확인해 주세요.";
+      return;
+    }
+    if (!result?.receiptUrl) {
+      status.textContent = "온라인 영수증이 제공되지 않는 결제입니다.";
+      return;
+    }
+    const url = new URL(result.receiptUrl);
+    if (url.protocol !== "https:" || url.username || url.password) throw new Error("invalid_receipt_url");
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "영수증 열기";
+    status.replaceChildren(link);
+    if (button === document.activeElement) link.focus();
+    button.hidden = true;
+  } catch {
+    if (button.isConnected) status.textContent = "영수증을 불러오지 못했습니다. 다시 확인해 주세요.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function cancelPendingPurchasePayment(paymentId = "", productTitle = "회원권") {
   if (!paymentId || pendingPaymentCancelInFlight.has(paymentId)) return;
   if (!window.confirm(`${productTitle} 결제 대기를 취소할까요?\n실제 결제가 완료된 건은 취소되지 않으며, 보관 중인 시간은 다시 예약 가능 상태로 돌아갑니다.`)) return;

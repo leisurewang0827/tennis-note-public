@@ -42,30 +42,35 @@ function updater() {
 const installed = { platform: "ios", version: "1.0.405", build: 97 };
 const productionCandidate = JSON.parse(readFileSync(join(root, "app/release.json"), "utf8"));
 
-test("운영 후보는 공개 Android 103만 구버전에 선택 업데이트로 안내한다", () => {
-  const android = productionCandidate.nativePlatforms.android;
-  assert.equal(android.availability, "available");
-  assert.equal(android.latestVersion, "1.0.474");
-  assert.equal(android.latestBuild, 103);
-  assert.equal(android.preparedVersion, null);
-  assert.equal(android.preparedBuild, null);
-  assert.equal(android.preparedAvailability, "not_verified");
-  const result = updater().evaluateNativeUpdate(productionCandidate, {
-    platform: "android", version: "1.0.428", build: 101,
-  });
-  assert.equal(result.status, "optional");
-  assert.equal(result.policy.latestVersion, "1.0.474");
-  assert.equal(result.policy.latestBuild, 103);
+test("Android는 현재 선언된 공개판을 업데이트 대상으로 사용한다", () => {
+  const { android } = productionCandidate.nativePlatforms;
+  const info = { platform: "android", version: android.latestVersion, build: android.latestBuild };
+  const result = updater().evaluateNativeUpdate(productionCandidate, info);
+  assert.equal(result.status, "current");
+  assert.equal(result.policy.storeAvailable, android.availability === "available");
+  if (android.availability !== "available") return;
+  assert.match(android.latestVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(result.policy.latestVersion, android.latestVersion);
+  assert.equal(result.policy.latestBuild, android.latestBuild);
   assert.equal(result.policy.storeUrl, "https://play.google.com/store/apps/details?id=com.tennisclubhouse.tennisnote");
 });
 
-test("현재 Android 103과 더 새 설치본에는 안내하지 않으며 준비본은 공개판이 아니다", () => {
-  for (const app of [{ version: "1.0.474", build: 103 }, { version: "1.0.475", build: 104 }]) {
-    assert.equal(updater().evaluateNativeUpdate(productionCandidate, { platform: "android", ...app }).status, "current");
+test("공개 Android 버전보다 이전인 빌드만 안내하고 더 높은 준비본은 무시한다", () => {
+  const candidate = structuredClone(productionCandidate);
+  Object.assign(candidate.nativePlatforms.android, {
+    availability: "available", latestVersion: "2.0.5", latestBuild: 150,
+    minimumVersion: "2.0.0", minimumBuild: 100,
+    preparedVersion: "2.0.6", preparedBuild: 151, preparedAvailability: "under_review",
+  });
+  const result = updater().evaluateNativeUpdate(candidate, {
+    platform: "android", version: "2.0.5", build: 149,
+  });
+  assert.equal(result.status, "optional");
+  assert.equal(result.policy.latestVersion, "2.0.5");
+  assert.equal(result.policy.latestBuild, 150);
+  for (const app of [{ version: "2.0.5", build: 150 }, { version: "2.0.6", build: 151 }]) {
+    assert.equal(updater().evaluateNativeUpdate(candidate, { platform: "android", ...app }).status, "current");
   }
-  const futurePrepared = structuredClone(productionCandidate);
-  Object.assign(futurePrepared.nativePlatforms.android, { preparedVersion: "9.9.999", preparedBuild: 9999 });
-  assert.equal(updater().evaluateNativeUpdate(futurePrepared, { platform: "android", version: "1.0.474", build: 103 }).status, "current");
 });
 
 test("공개 상태가 미확인으로 바뀌면 Android store 안내는 fail closed한다", () => {

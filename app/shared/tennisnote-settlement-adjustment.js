@@ -250,6 +250,7 @@
           lineKind: line.lineKind, sourceLessonId: line.sourceLessonId,
           sourceSessionId: line.sourceSessionId, sourceSubstituteAssignmentId: line.sourceSubstituteAssignmentId,
           sourceIds: line.sourceIds,
+          sourcePaymentId: line.lineKind === "own_payment" ? line.sourcePaymentId || "" : "",
           estimatedSettlement: line.settlementAmount, settledSessions: line.settledSessions,
           settledMinutes: line.settledMinutes, totalSessions: line.totalSessions,
           amount: line.netAmount, memberName: "회원권별 계산 근거", productName: "적용일별 정산",

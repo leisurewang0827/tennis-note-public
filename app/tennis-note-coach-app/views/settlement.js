@@ -108,18 +108,30 @@ function renderCoachSettlement() {
   };
   const rowsTarget = $("#coachSettlementRows");
   if (rowsTarget) {
-    rowsTarget.innerHTML = rows.length
-      ? rows.map((row) => `
+    const renderRow = (row) => {
+      const payment = row.sourcePaymentId && (settlement.sourceManifest?.payments || []).find((item) =>
+        item.id === row.sourcePaymentId && item.ticketId === row.ticketId);
+      const member = payment ? [...(state.members || []), ...(state.expiredMembers || [])].find((item) =>
+        item.serverUserId === row.userId && item.memberTickets?.some((ticket) =>
+          ticket.id === row.ticketId && (ticket.ownerUserId || ticket.userId) === row.userId && ticket.coachRoleId === settlement.coachRoleId)) : null;
+      const ticket = member?.memberTickets.find((item) => item.id === row.ticketId);
+      return `
         <article>
           <div>
-            <strong>${escapeHtml(row.memberName || "회원")}</strong>
-            <span>${escapeHtml(row.productName || "회원권")} · ${escapeHtml(String(row.method || "결제수단 미입력"))}${Number(row.refundedAmount) ? ` · 환불 ${formatCoachWon(row.refundedAmount)} 조정` : ""}</span>
+            <strong>${escapeHtml(member?.name || (payment ? "관리자 확인 필요" : row.memberName || "회원"))}</strong>
+            <span>${escapeHtml([ticket?.productName || row.productName, payment?.paidDate ? `${payment.paidDate} 수납` : row.method].filter(Boolean).join(" · "))}${Number(row.refundedAmount) ? ` · 환불 ${formatCoachWon(row.refundedAmount)} 조정` : ""}</span>
           </div>
           <div>
             <b>${formatCoachWon(row.estimatedSettlement)}</b>
             <small>${row.lineKind === "substitute_session" ? escapeHtml(substituteDetail(row)) : `매출 ${formatCoachWon(row.amount)}${Number(row.grossAmount) > Number(row.amount) ? ` (원결제 ${formatCoachWon(row.grossAmount)})` : ""} · ${monthlyRow(row) ? "월 결제 기준 · 횟수 미사용" : `정산 ${Number(row.settledSessions) || 0}/${Number(row.totalSessions) || 0}회`}`}</small>
           </div>
-        </article>`).join("")
+        </article>`;
+    };
+    const isCalculationOnly = (row) => Number(row.amount) === 0 && Number(row.estimatedSettlement) === 0;
+    const calculationOnly = rows.filter(isCalculationOnly);
+    rowsTarget.innerHTML = rows.length
+      ? rows.filter((row) => !isCalculationOnly(row)).map(renderRow).join("")
+        + (calculationOnly.length ? `<details class="settlement-calculation-only"><summary>기타 계산 근거 ${calculationOnly.length}건</summary>${calculationOnly.map(renderRow).join("")}</details>` : "")
       : coachEmptyState({
         title: state.coachSettlementLoading ? "정산 자료를 확인하고 있습니다." : state.coachSettlementError ? "계산 근거 확인이 필요합니다." : "선택한 달의 정산 대상이 없습니다.",
         description: state.coachSettlementError || "관리자 결제 귀속과 수업 완료·적용기간을 확인해 주세요.",

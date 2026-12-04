@@ -6414,3 +6414,47 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
     font-size: max(16px, 1rem);
   }
 }
+
+.coach-mobile-lesson .coach-slot-participant {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.coach-slot-participant b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.coach-slot-participant em {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+}
+.coach-mobile-lesson:has(.coach-slot-participant) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.settlement-calculation-only > summary {
+  cursor: pointer;
+  padding: 10px;
+}
+.lesson-edit-grid input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+
+#coachReleasedAbsenceActions .lesson-edit-grid input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+#coachReleasedAbsenceActions button,
+#coachReleasedAbsenceActions summary {
+  min-height: 44px;
+}
+#coachReleasedAbsenceActions summary {
+  align-content: center;
+}

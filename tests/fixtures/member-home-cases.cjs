@@ -8,6 +8,9 @@ var memberHomeScheduleInFlight = null, memberHomeScheduleEpoch = 0, today = "202
 var memberLiveScheduleRefreshInFlight = null, memberLiveScheduleLastRefreshKey = "", memberLiveScheduleLastRefreshAt = 0;
 var MEMBER_LIVE_REFRESH_STALE_MS = 20000, ticketReads = 0;
 var memberLiveScheduleRefreshTimer = 0;
+var preparedPaymentContext = null;
+
+function showCompletedPreparedPaymentIfKnown(context) { if (context) throw Error("Unexpected payment context"); }
 function enterMemberCurriculum() {}
 function renderMemberConnectivityStatus() {}
 function memberRevisionBranchId() { return "synthetic-branch"; }

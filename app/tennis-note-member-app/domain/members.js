@@ -277,6 +277,7 @@ function selectMemberWeekOffset(offset) {
     Math.max(Number(offset) || 0, memberScheduleMinWeekOffset),
     memberScheduleMaxWeekOffset,
   );
+  if (state.activeMemberWeekIndex === 0) state.selectedScheduleDay = currentMemberScheduleDay();
   saveSnapshot();
   refreshSelectedMemberScheduleWeek();
 }

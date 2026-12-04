@@ -247,44 +247,28 @@ function coachReleasedAbsenceStatus(entitlementId, now = Date.now()) {
   const policy = loadCoachSchedulePolicy();
   const coach = policy.coaches.find(c => String(c.roleId || c.id) === String(slot.coachRoleId));
   const canAdd = coach && coachSlotAccess(coach, slot.day, time, duration, policy).allowed;
-  return { slot, entitlement, canAdd, date, time, duration };
+  const canMove = slot.futureLegacyAbsence === true && entitlement.individualMoveProven === true
+    && entitlement.status === "open" && !entitlement.bookedLessonId;
+  return { slot, entitlement, canAdd, canMove, date, time, duration };
 }
 
 function openCoachReleasedAbsenceActions(id, trigger) {
-  const start = coachReleasedAbsenceStatus(id);
-  if (start.message) { showToast(start.message); return; }
-  if (document.querySelector("#coachReleasedAbsenceActions")?.open) return;
-  const dialog = document.createElement("dialog");
-  if (typeof dialog.showModal !== "function") { showToast("이 앱에서 불참 상세를 열 수 없습니다."); return; }
-  dialog.id = "coachReleasedAbsenceActions";
-  dialog.setAttribute("aria-labelledby", "coachReleasedAbsenceTitle");
-  dialog.style.cssText = "width:min(100%,28rem);border:1px solid var(--line,GrayText);box-sizing:border-box;padding:16px 16px calc(12px + env(safe-area-inset-bottom));margin:auto auto 0;border-radius:16px 16px 0 0;color:var(--ink,CanvasText);background:var(--paper,Canvas);color-scheme:inherit;max-height:85vh";
-  dialog.innerHTML = `<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="coachReleasedAbsenceTitle" style="margin:0;font-size:1.2rem">불참 수업 상세</h2><button type="button" data-absence-close>닫기</button></header>
-    <p><strong>${escapeHtml(start.slot.member || "회원")}</strong><br>${escapeHtml(start.date)} · ${escapeHtml(start.time)} · 불참</p>
-    ${start.canAdd ? '<button type="button" class="approve-button" data-absence-new aria-describedby="coachReleasedAbsenceReason" style="min-height:44px;width:100%">다른 회원 수업 등록</button>' : '<p id="coachReleasedAbsenceReason" role="status">이 시간에는 다른 회원의 수업을 등록할 수 없습니다.</p>'}
-    ${start.canAdd ? '<span id="coachReleasedAbsenceReason" hidden></span>' : ''}
-    <details class="coach-absence-manage"><summary>원래 수업 변경</summary>
-      <p class="coach-absence-restore-note">수업 시작 전입니다.</p>
-      <button type="button" class="approve-button" data-absence-restore style="min-height:44px;width:100%">다시 참석으로 변경</button></details><p data-absence-status role="status"></p>`;
-  const message = dialog.querySelector("[data-absence-status]");
-  dialog.addEventListener("close",()=>{dialog.remove();refreshCoachModalState();if (trigger?.isConnected) trigger.focus();},{once:true});
-  dialog.querySelector("[data-absence-close]").onclick=()=>dialog.close();
-  dialog.querySelector("[data-absence-restore]").onclick=()=>{
-    const current=coachReleasedAbsenceStatus(id);
-    if (current.message) { message.textContent=current.message; return; }
-    dialog.close();
-    void restoreCoachLessonAbsence(id);
-  };
-  const add=dialog.querySelector("[data-absence-new]");
-  if (add) add.onclick=()=>{
-    const current=coachReleasedAbsenceStatus(id);
-    if (current.message || !current.canAdd) { message.textContent=current.message || "이 시간에는 수업을 등록할 수 없습니다."; return; }
-    dialog.close();
-    openCoachQuickAdd({dataset:{date:current.date,day:current.slot.day,time:current.time,coachRoleId:current.slot.coachRoleId}});
-  };
-  (trigger?.closest?.("#r4ScopedCoachApp, .coach-shell") || document.body).append(dialog);
-  dialog.showModal();
-  refreshCoachModalState();
+  window.TennisNoteCoachAbsenceDialog?.open({
+    trigger,
+    read: () => coachReleasedAbsenceStatus(id),
+    add: ({ date, slot, time }) => openCoachQuickAdd({ dataset: { date, day: slot.day, time, coachRoleId: slot.coachRoleId } }),
+    restore: () => restoreCoachLessonAbsence(id),
+    move: async (args) => {
+      const response = await window.TennisNoteDataClient.rpc("tn_coach_move_open_absence", args);
+      if (response?.ok !== true) return response;
+      const refreshed = await syncCoachLessonsFromServer().catch(() => false);
+      renderAll();
+      return { ok: true, refreshed };
+    },
+    notify: showToast,
+    refreshModal: refreshCoachModalState,
+    minDate: localDateKey(),
+  });
 }
 
 function openCoachPastAbsenceDetail(id, trigger) {

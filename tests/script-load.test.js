@@ -181,6 +181,7 @@ const PAGES = [
       "app/shared/tennisnote-escape-html.js",
       "app/shared/tennisnote-app-common.js",
       "app/tennis-note-coach-app/settings.js",
+      "app/shared/tennisnote-coach-absence-dialog.js",
       "app/tennis-note-coach-app/catalog.js",
       "app/tennis-note-coach-app/domain/values.js",
       "app/tennis-note-coach-app/domain/schedule.js",

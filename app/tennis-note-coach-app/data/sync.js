@@ -181,7 +181,7 @@ async function syncCoachScheduleV2(options = {}) {
     return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
-    const [workspace, oneDayRows, roster, operationDays, legacyChangeRequests] = await Promise.all([
+    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves] = await Promise.all([
       client.rpc("tn_schedule_v2_coach_workspace", {
         target_branch_id: branchId,
         target_from: syncRange.startDate,
@@ -207,9 +207,30 @@ async function syncCoachScheduleV2(options = {}) {
         order: "created_at.desc",
         limit: 300,
       }).catch(() => [])),
+      client.rpc("tn_coach_admin_lesson_moves", {
+        target_branch_id: branchId,
+        target_from: syncRange.startDate,
+        target_to: syncRange.endDate,
+      }).catch(() => []),
     ]);
     if (requestId !== coachScheduleV2RequestSequence) return false;
     if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
+    const coachRoleId = workspace.actor?.coachRoleId;
+    const movingIds = [...new Set(workspace.lessons.filter((lesson) => lesson.id && coachRoleId
+      && (lesson.coachRoleId === coachRoleId || lesson.substitute?.coachRoleId === coachRoleId))
+      .map((lesson) => String(lesson.id)))];
+    const finishedChangeRows = [];
+    for (let index = 0; index < movingIds.length; index += 60) {
+      const batch = await client.selectRows("tn_lesson_change_requests", {
+        select: "id,lesson_id,status,requested_lesson_date,requested_start_time,original_lesson_date,original_start_time,decided_at,created_at",
+        filters: { lesson_id: { in: movingIds.slice(index, index + 60) }, status: { in: ["approved", "auto_approved"] } },
+        order: "decided_at.desc,created_at.desc",
+        limit: 300,
+      }).catch(() => []);
+      if (requestId !== coachScheduleV2RequestSequence) return false;
+      if (Array.isArray(batch)) finishedChangeRows.push(...batch);
+    }
+    const legacyChangeRequests = [...(Array.isArray(pendingChangeRequests) ? pendingChangeRequests : []), ...finishedChangeRows];
     await hydrateCoachWorkspaceParticipantProcessingState(client, workspace);
     if (requestId !== coachScheduleV2RequestSequence) return false;
     const verifiedPastScope = activateCoachPastAbsenceScope(pastAbsenceScope, workspace.branchId);
@@ -229,6 +250,7 @@ async function syncCoachScheduleV2(options = {}) {
     workspace.closedHistoryRows = verifiedPastScope ? await coachLoadClosedAbsenceHistory(client, workspace, pastAbsenceScope) : null;
     if (requestId !== coachScheduleV2RequestSequence) return false;
     workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
+    workspace.adminMoves = Array.isArray(adminMoves) ? adminMoves : [];
     coachScheduleV2WorkspaceCache = {
       key: cacheKey,
       loadedAt: Date.now(),
@@ -703,6 +725,7 @@ async function syncLegacyCoachLessonsFromServer() {
       auto_approved: "자동 변경 완료",
       cancelled: "회원 취소",
     };
+    applyCoachScheduleChangeLabels(state.liveLessons, changeRequestRows);
     state.makeupRequests = (changeRequestRows || [])
       .filter((request) => request.status === "pending")
       .sort((left, right) => String(right.created_at || "").localeCompare(String(left.created_at || "")))

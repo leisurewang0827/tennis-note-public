@@ -514,6 +514,11 @@
               </div>
             </details>
             <div class="schedule-v2-toolbar">
+              <div class="schedule-v2-view-controls" role="group" aria-label="시간표 보기">
+                <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
+                <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
+                <label id="scheduleV2DailyCoachField" hidden><span>코치</span><select id="scheduleV2DailyCoach"></select></label>
+              </div>
               <div id="scheduleV2DayTabs" class="schedule-v2-day-tabs" role="tablist" aria-label="날짜 선택"></div>
               <label class="schedule-v2-search">
                 <span>회원 찾기</span>

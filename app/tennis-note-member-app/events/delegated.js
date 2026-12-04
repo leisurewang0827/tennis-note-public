@@ -124,6 +124,11 @@ function bindDelegatedEvents() {
       void openOneDayPurchaseFlow(oneDayPurchaseButton);
       return;
     }
+    const receiptButton = event.target.closest("[data-member-receipt]");
+    if (receiptButton) {
+      void loadMemberPaymentReceipt(receiptButton);
+      return;
+    }
     const pendingPurchaseCancelButton = event.target.closest("[data-cancel-pending-purchase]");
     if (pendingPurchaseCancelButton) {
       void cancelPendingPurchasePayment(
