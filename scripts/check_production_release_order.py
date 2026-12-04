@@ -30,6 +30,15 @@ PAGES_WORKFLOW_REF = f"{REPOSITORY}/.github/workflows/deploy-pages.yml@refs/head
 PRODUCTION_PROJECT_FINGERPRINT = "3b5646933760625e785b2bffbb463032add55c53f7ae85a98eb58ba9550e0a9a"
 
 
+RECONCILE_573_PARENT = "de064a0995fbf87740d02f6088eb39b5666cd737"
+RECONCILE_573_SUBJECT = "release(tennisnote): reconcile Cloudflare 573 baseline"
+RECONCILE_573_APP_TREE = "6e626a68cc624453cb14fa00aaa287f58391d3f0"
+RECONCILE_573_BASELINE = (
+    "5930d708ea96203ffe8ce2a5bb34e2dc81671b6cdffb03b8fc1f895e541d6f82",
+    "2bffde053aea53967724b507bd51425dc6322cd039cd1f1da89444888c99356b",
+)
+
+
 class ReleaseOrderError(RuntimeError):
     pass
 
@@ -105,11 +114,25 @@ def pair(member: object, admin: object, code: str):
     return member_key
 
 
+def release_digest(value: object) -> str:
+    canonical = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def validate_order(built_member: object, built_admin: object, dev_member: object, dev_admin: object,
-                   prod_member: object, prod_admin: object) -> None:
+                   prod_member: object, prod_admin: object, *, reconcile_573: bool = False) -> None:
     candidate = pair(built_member, built_admin, "built_pair_mismatch")
     dev = pair(dev_member, dev_admin, "dev_pair_mismatch")
-    prod = pair(prod_member, prod_admin, "production_pair_mismatch_or_partial_deploy")
+    if reconcile_573:
+        require(candidate[:2] == ((1, 0, 573), (2026, 12, 5, 2)), "reconcile_candidate_mismatch")
+        require((release_digest(prod_member), release_digest(prod_admin)) == RECONCILE_573_BASELINE,
+                "reconcile_baseline_drift")
+        # Both baselines report the same deployed web release. Their exact hashes
+        # differ only in Android store-version metadata.
+        prod = release_key(prod_member)
+        require(prod == release_key(prod_admin), "reconcile_release_mismatch")
+    else:
+        prod = pair(prod_member, prod_admin, "production_pair_mismatch_or_partial_deploy")
     require(dev[0] > candidate[0], "development_must_be_strictly_ahead")
     require(candidate[0] > prod[0], "production_already_deployed_or_regressed")
     require(candidate[1] > prod[1] and candidate[2] >= prod[2], "production_metadata_not_forward")
@@ -144,7 +167,14 @@ def run_preflight(pages: bool = False) -> None:
     # Cloudflare가 먼저 끝나도 equality 허용이나 재실행 없이 전진성을 보존한다.
     prod_member = _http_read("production_pages_release" if pages else "production_member_release", sha)
     prod_admin = prod_member if pages else _http_read("production_admin_release", sha)
-    validate_order(member, admin, dev_member, dev_admin, prod_member, prod_admin)
+    reconcile_573 = (
+        not pages and os.environ.get("GITHUB_EVENT_NAME") == "push"
+        and run_git("show", "-s", "--format=%s", "HEAD") == RECONCILE_573_SUBJECT
+    )
+    if reconcile_573:
+        require(run_git("rev-parse", "HEAD^") == RECONCILE_573_PARENT, "reconcile_parent_mismatch")
+        require(run_git("rev-parse", "HEAD:app") == RECONCILE_573_APP_TREE, "reconcile_app_tree_mismatch")
+    validate_order(member, admin, dev_member, dev_admin, prod_member, prod_admin, reconcile_573=reconcile_573)
 
 
 def main() -> int:

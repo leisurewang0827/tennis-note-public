@@ -125,6 +125,21 @@ class RuntimeOrderDelta(unittest.TestCase):
         for versions in [(559,559,559,559,558,558), (559,559,566,566,559,559), (559,559,566,566,559,558), (559,559,566,565,558,558), (559,558,566,566,558,558), (557,557,566,566,558,558)]:
             with self.assertRaises(guard.ReleaseOrderError): guard.validate_order(*(release(v) for v in versions))
 
+    def test_cloudflare_573_recovery_only_accepts_the_frozen_baseline(self):
+        candidate = {**release(573), "releaseId": "2026.12.05.02"}
+        development = release(583)
+        member = {**release(566), "nativePlatforms": {"android": {"latestBuild": 134, "latestVersion": "1.0.566"}}}
+        admin = {**release(566), "nativePlatforms": {"android": {"latestBuild": 103, "latestVersion": "1.0.474"}}}
+        approved = (guard.release_digest(member), guard.release_digest(admin))
+        with patch.object(guard, "RECONCILE_573_BASELINE", approved):
+            guard.validate_order(candidate, candidate, development, development, member, admin, reconcile_573=True)
+            with self.assertRaisesRegex(guard.ReleaseOrderError, "production_pair_mismatch"):
+                guard.validate_order(candidate, candidate, development, development, member, admin)
+            with self.assertRaisesRegex(guard.ReleaseOrderError, "reconcile_baseline_drift"):
+                guard.validate_order(candidate, candidate, development, development, candidate, admin, reconcile_573=True)
+            with self.assertRaisesRegex(guard.ReleaseOrderError, "reconcile_candidate_mismatch"):
+                guard.validate_order(release(574), release(574), development, development, member, admin, reconcile_573=True)
+
     def test_cli_redacts_and_invalid_args_never_read(self):
         for args in [["guard", "--bypass"], ["guard", "--github-pages", "extra"]]:
             with patch.object(sys, "argv", args), patch.object(guard, "run_preflight") as run, contextlib.redirect_stdout(io.StringIO()) as out:

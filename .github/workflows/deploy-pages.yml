@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   build:
+    # This recovery only publishes the already verified app tree to Cloudflare.
+    if: >-
+      ${{ !(github.event_name == 'push' && github.event.before == 'de064a0995fbf87740d02f6088eb39b5666cd737' && startsWith(github.event.head_commit.message, 'release(tennisnote): reconcile Cloudflare 573 baseline')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
