@@ -1,3 +1,16 @@
+function memberPaymentWasCompleted(ticket) {
+  return ["verified", "refunded"].includes(ticket.paymentStatus)
+    || (ticket.paymentStatus === "cancelled" && ticket.refundStatus === "full" && ticket.refundedAmount > 0);
+}
+
+function memberRecordedPaidLabel(ticket) {
+  if (ticket.paymentStatus === "failed") return "결제 실패";
+  const completed = memberPaymentWasCompleted(ticket);
+  if (ticket.paymentStatus === "cancelled" && !completed) return "결제 취소";
+  if (!completed || !Number.isFinite(ticket.paymentAmount)) return "결제금액 확인";
+  return `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원`;
+}
+
 // 운동노트와 첨부 미디어를 다루는 함수들.
 //
 // 화면(DOM)을 직접 만지지 않고 서버도 부르지 않는다. 값을 받아 판정해 돌려준다.
@@ -103,34 +116,33 @@ function selectedNextText(log) {
 
 // ── 아래는 2차 정리에서 app.js 에서 더 옮겨온 것들 ──
 
+function membershipReceiptPaymentId(ticket) {
+  return memberPaymentWasCompleted(ticket) && ["card", "tosspay", "kakaopay", "naverpay"].includes(ticket.paymentMethod)
+    ? ticket.providerPaymentId || ""
+    : "";
+}
+
 function membershipPassRecords() {
-  const groupedRequests = [];
-  const groupedRequestIndex = new Map();
-  (state.paymentRequests || []).forEach((request) => {
+  const tickets = state.liveTickets || [];
+  const issuedPaymentIds = new Set(tickets.filter((ticket) => ["verified", "refunded"].includes(ticket.paymentStatus))
+    .flatMap((ticket) => [ticket.sourcePaymentId, ticket.paymentId, ticket.providerPaymentId]).filter(Boolean).map(String));
+  const seen = new Set();
+  const pendingPasses = (state.paymentRequests || []).filter((request) => {
+    const ids = [request.serverPaymentId, request.paymentId].filter(Boolean).map(String);
+    if (ids.some((id) => seen.has(id) || issuedPaymentIds.has(id))) return false;
+    ids.forEach((id) => seen.add(id));
+    return true;
+  }).map((request) => {
     const display = paymentRequestDisplay(request);
-    const canGroup = display.tone === "alert" && request.cancellable !== true;
-    const groupKey = canGroup
-      ? `${request.productId || request.productTitle || "결제"}|${display.status}`
-      : request.paymentId || request.serverPaymentId || `${request.productTitle}-${groupedRequests.length}`;
-    if (canGroup && groupedRequestIndex.has(groupKey)) {
-      groupedRequests[groupedRequestIndex.get(groupKey)].attemptCount += 1;
-      return;
-    }
-    groupedRequestIndex.set(groupKey, groupedRequests.length);
-    groupedRequests.push({ request, display, attemptCount: 1 });
-  });
-  const pendingPasses = groupedRequests.map(({ request, display, attemptCount }) => {
-    const groupedAttemptNote = attemptCount > 1 ? ` · 이전 동일 시도 ${attemptCount - 1}건 묶음` : "";
     return {
       id: request.paymentId || request.productId || `pending-${request.productTitle}`,
       title: request.productTitle,
       period: display.period,
-      total: ticketCountFromTitle(request.productTitle),
-      used: 0,
+      isPaymentRequest: true,
       coach: request.coach || "상담 후 배정",
       paid: request.amountLabel || "금액 확인",
       status: display.status,
-      note: `${display.note || ""}${groupedAttemptNote}`,
+      note: display.note || "",
       tone: display.tone,
       paymentId: request.paymentId || "",
       productId: request.productId || "",
@@ -146,7 +158,8 @@ function membershipPassRecords() {
     remaining: ticket.remaining || 0,
     unavailable: true,
     coach: state.profile.mainCoach || "담당 코치",
-    paid: ticket.paymentAmount ? `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원` : "결제금액 확인",
+    paid: memberRecordedPaidLabel(ticket),
+    receiptPaymentId: membershipReceiptPaymentId(ticket),
     status: "환불 송금 대기",
     note: "송금 완료 또는 접수취소 전까지 이용권 사용이 잠시 정지됩니다.",
     tone: "alert",
@@ -171,13 +184,31 @@ function membershipPassRecords() {
         remaining: 0,
         unavailable: true,
         coach: ticket.coach || "담당 코치 확인",
-        paid: ticket.paymentAmount ? `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원` : "결제금액 확인",
+        paid: memberRecordedPaidLabel(ticket),
+        receiptPaymentId: membershipReceiptPaymentId(ticket),
         status: window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel || "이용 종료",
         note: detailParts.join(" · ") || "원본 회원권 이력 보존",
         tone: "alert",
       };
     });
-  return [...pendingPasses, ...heldPasses, ...historicalPasses];
+  const otherTicketIds = new Set([...refundHeldLiveTickets(), ...historicalLiveTickets()].map((ticket) => ticket.id));
+  const paidPasses = tickets.filter((ticket) => ticket.paymentStatus === "verified"
+    && Boolean(ticket.sourcePaymentId || ticket.paymentId) && !otherTicketIds.has(ticket.id)).map((ticket) => ({
+    id: `paid-${ticket.id}`,
+    title: ticket.title || "회원권",
+    period: [ticket.startsOn, ticket.expiresOn].filter(Boolean).join(" ~ "),
+    coach: ticket.coach,
+    total: ticket.total,
+    used: ticket.used,
+    remaining: ticket.remaining,
+    paid: memberRecordedPaidLabel(ticket),
+    receiptPaymentId: membershipReceiptPaymentId(ticket),
+    status: ticket.refundStatus === "partial" ? "부분 환불" : "결제 완료",
+    note: ticket.refundStatus === "partial" && ticket.refundedAmount > 0
+      ? `환불 ${ticket.refundedAmount.toLocaleString("ko-KR")}원` : "",
+    tone: "done",
+  }));
+  return [...pendingPasses, ...heldPasses, ...paidPasses, ...historicalPasses];
 }
 
 function selectedJournalEntries() {

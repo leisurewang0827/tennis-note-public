@@ -69,8 +69,14 @@ function renderMemberRefundRequestSheet() {
     const preview = memberRefundRequestFlow.preview;
     target.innerHTML = `<article class="member-refund-preview">
       <div><span>${escapeHtml(preview.productName || "회원권")}</span><strong>예상 환불액 ${Number(preview.refundAmount || 0).toLocaleString("ko-KR")}원</strong></div>
-      <dl><div><dt>결제금액</dt><dd>${Number(preview.paidAmount || 0).toLocaleString("ko-KR")}원</dd></div><div><dt>사용 회차</dt><dd>총 ${Number(preview.totalSessions || 0)}회 중 ${Number(preview.usedSessions || 0)}회</dd></div><div><dt>사용·위약금 등 차감</dt><dd>-${(Number(preview.usedAmount || 0) + Number(preview.penaltyAmount || 0) + Number(preview.reservationFee || 0)).toLocaleString("ko-KR")}원</dd></div></dl>
-      <p>요청 접수만으로 결제 취소나 계좌 송금, 회원권 변경은 실행되지 않습니다. 관리자가 최신 이용 내역과 정책을 다시 확인한 뒤 처리합니다.</p>
+      <dl>
+        <div><dt>결제금액</dt><dd>${Number(preview.paidAmount || 0).toLocaleString("ko-KR")}원</dd></div>
+        <div><dt>사용 회차</dt><dd>총 ${Number(preview.totalSessions || 0)}회 중 ${Number(preview.usedSessions || 0)}회</dd></div>
+        <div><dt>사용분 차감</dt><dd>${Number(preview.usedAmount || 0).toLocaleString("ko-KR")}원</dd></div>
+        <div><dt>위약금</dt><dd>${Number(preview.penaltyAmount || 0).toLocaleString("ko-KR")}원</dd></div>
+        <div><dt>예약금 차감</dt><dd>${Number(preview.reservationFee || 0).toLocaleString("ko-KR")}원</dd></div>
+      </dl>
+      <p>요청을 접수하면 관리자가 이용 내역과 환불액을 확인합니다. 처리 결과는 결제 내역에서 확인할 수 있어요.</p>
     </article>`;
   } else {
     target.innerHTML = '<p class="member-refund-loading is-danger">환불 예상액을 불러오지 못했습니다.</p>';
@@ -123,7 +129,7 @@ async function openMemberRefundRequest(ticketId) {
   });
   $("#memberRefundRequestReason").value = "";
   $("#memberRefundPolicyFallback").checked = false;
-  openAppSheet("memberRefundRequestSheet", { initialFocus: "#memberRefundRequestReason, [data-close-member-refund-request]" });
+  openAppSheet("memberRefundRequestSheet", { initialFocus: ".sheet-head [data-close-member-refund-request]" });
   renderMemberRefundRequestSheet();
   if (currentRequest) return;
   try {

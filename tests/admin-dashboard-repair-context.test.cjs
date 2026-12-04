@@ -31,16 +31,24 @@ test("actual legacy rendering escapes synthetic markup and marks only repair des
 });
 
 test("whole-period context selects only current branch repair rows and preserves original selectors", () => {
-  const declaration = section(billing, "  const filteredBillings = adminBillingRepairContext", "  state.billingPage = normalizeDashboardPage");
-  const selection = declaration.replace("  const filteredBillings =", "this.result =");
+  const declaration = section(billing, "  const repairPaymentKey = ", "  state.billingPage = normalizeDashboardPage");
+  const selection = `{\n${declaration.replace("  const filteredBillings =", "this.result =")}\n}`;
   const rows = [{id:1,branch:"A",paid:true,linked:false,month:"2026-08"},{id:2,branch:"A",paid:true,linked:false,month:"2026-09"},{id:3,branch:"B",paid:true,linked:false},{id:4,branch:"A",paid:true,linked:true}];
   const state = {billingMonth:"2026-07",billingFilter:"action",billingPage:2};
   const ctx = {adminBillingRepairContext:{previousPage:2},state,billingGroups:{action:[{primary:{id:9}}]},
     operationBranchBillings:()=>rows.filter(x=>x.branch==="A"), groupedBillingAttempts:r=>r.map(primary=>({primary})),
-    paymentRequiresTicketRepair:item=>item.paid && !item.linked};
+    paymentRequiresTicketRepair:item=>item.paid && !item.linked,
+    billingRecordPaymentKey:item=>`server:${item.id}`};
   vm.runInNewContext(selection,ctx);
   assert.deepEqual(Array.from(ctx.result,x=>x.primary.id),[1,2]);
   assert.equal(state.billingMonth,"2026-07"); assert.equal(state.billingFilter,"action");
+  ctx.adminBillingRepairContext.paymentKey = "server:2";
+  vm.runInNewContext(selection,ctx);
+  assert.deepEqual(Array.from(ctx.result,x=>x.primary.id),[2]);
+  ctx.adminBillingRepairContext.paymentKey = "server:3";
+  vm.runInNewContext(selection,ctx);
+  assert.equal(ctx.result.length,0);
+  delete ctx.adminBillingRepairContext.paymentKey;
   ctx.operationBranchBillings=()=>[]; vm.runInNewContext(selection,ctx); assert.equal(ctx.result.length,0);
   assert.match(billing,/회원권 연결 확인 · 전체기간 · 읽기 전용/);
   assert.match(billing,/!adminBillingRepairContext && state\.billingInlineIndex/);

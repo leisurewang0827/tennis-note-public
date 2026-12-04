@@ -29,7 +29,7 @@ function registerPwaServiceWorker() {
   const coachPortal = window.TennisNoteRuntimeEnvironment?.resolvePortal?.("coach");
   window.TennisNoteReleaseUpdater?.start({
     manifestUrl: "../release.json",
-    workerUrl: "./service-worker.js?v=1.0.566",
+    workerUrl: "./service-worker.js?v=1.0.573",
     remoteAppUrl: coachPortal?.ok ? coachPortal.url : "",
   });
 }
@@ -51,7 +51,7 @@ function setView(viewId, options = {}) {
     curriculumView: "커리큘럼",
     coachProfileView: "내 정보",
   };
-  if ($("#coachScreenTitle")) $("#coachScreenTitle").textContent = screenTitles[viewId] || "코치 모드";
+  $("#coachScreenTitle")?.setAttribute("aria-label", screenTitles[viewId] || "테니스노트 코치");
   document.body.dataset.activeView = viewId;
   jumpToTop();
   const historyState = typeof history.state === "object" && history.state ? history.state : {};

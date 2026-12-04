@@ -7,7 +7,13 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../app/admin/views/billing.js"), "utf8");
 const match = source.match(/function adminSettlementResponseLabel\(reconciliation\) \{[\s\S]*?\n\}/);
 assert.ok(match, "actual display helper must exist");
-const label = vm.runInNewContext(`(${match[0]})`);
+const adjustment = fs.readFileSync(path.join(__dirname, "../app/shared/tennisnote-settlement-adjustment.js"), "utf8");
+const label = vm.runInNewContext(`${adjustment}\n(${match[0]})`, {
+  window: {},
+  adminMonthlySettlementWrite: { payoutState: null },
+  adminSettlementHistoryScope: () => null,
+  adminSettlementHistory: { value: null },
+});
 
 test("확정 이력의 실제 응답 상태를 대소문자와 무관하게 표시한다", () => {
   for (const status of ["acknowledged", "ACKNOWLEDGED"]) assert.equal(label({ status }), "확인 완료");

@@ -50,6 +50,8 @@ function restoreSnapshot() {
     const snapshot = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (!snapshot) return;
     if (snapshot.state) Object.assign(state, snapshot.state);
+    state.activeMemberWeekIndex = 0;
+    state.selectedScheduleDay = "";
     if (Array.isArray(snapshot.lessons)) lessons.splice(0, lessons.length, ...snapshot.lessons);
     const visibleLessons = lessons.filter((lesson) => !["무인", "볼머신"].some((word) => `${lesson.coach} ${lesson.type}`.includes(word)));
     lessons.splice(0, lessons.length, ...visibleLessons);

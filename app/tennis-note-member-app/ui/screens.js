@@ -42,6 +42,10 @@ function openMemberNotificationTarget(data = {}, route = "home") {
   }
   if (route === "membership") {
     const ticketId = String(data.ticketId || data.ticket_id || "").trim();
+    const renewalAlert = ["ticket_low_remaining", "ticket_low_remaining_final"].includes(
+      String(data.reminderType || data.reminder_type || ""),
+    );
+    if (renewalAlert && openMemberRenewalNoticeTicket(ticketId)) return true;
     const ticketCard = $$('[data-member-ticket-id]').find((item) => item.dataset.memberTicketId === ticketId);
     if (ticketCard) {
       window.setTimeout(() => ticketCard.scrollIntoView({ behavior: "smooth", block: "center" }), 40);
@@ -481,7 +485,7 @@ function openCoachMode() {
   sessionStorage.setItem("tennis-note-coach-mode-entry", "member-profile");
   saveSnapshot();
   const target = window.TennisNoteModeTransition?.saved("coach", "todayView") || { view: "todayView" };
-  const params = new URLSearchParams({ v: "1.0.566", view: target.view || "todayView" });
+  const params = new URLSearchParams({ v: "1.0.573", view: target.view || "todayView" });
   const url = `../tennis-note-coach-app/index.html?${params.toString()}`;
   if (!window.TennisNoteModeTransition?.navigate(url, {
     from: "member",
@@ -497,7 +501,7 @@ function openMemberHelpModal() {
   memberHelpQuery = "";
   if ($("#memberHelpSearch")) $("#memberHelpSearch").value = "";
   renderMemberHelp();
-  openAppModal("memberHelpModal", "#memberHelpSearch");
+  openAppModal("memberHelpModal", "button[data-close-member-help]");
 }
 
 function closeMemberHelpModal() {

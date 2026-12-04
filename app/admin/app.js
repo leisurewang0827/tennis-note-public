@@ -1,5 +1,8 @@
 const adminQuery = new URLSearchParams(window.location.search);
 const adminDemoMode = adminQuery.get("demoAdmin") === "1";
+const requestedBankTransferOrder = adminQuery.get("paymentOrder") || "";
+let adminBankTransferOrder = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestedBankTransferOrder)
+  ? requestedBankTransferOrder.toLowerCase() : "";
 const adminLocalPreviewMode = adminDemoMode && ["127.0.0.1", "localhost"].includes(window.location.hostname);
 const adminBrandSplashStartedAt = performance.now();
 let adminBrandSplashHideScheduled = false;
@@ -346,7 +349,7 @@ const paymentCancelInFlight = new Set();
 let adminMemberRefundRequests = [];
 
 const paymentCancelFlowState = {
-  itemIndex: -1,
+  target: null,
   submitting: false,
   idempotencyKey: "",
   message: "",
@@ -1099,7 +1102,7 @@ function adminLessonChangeRequestedAt(value = "") {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "신청 시각 확인 필요";
   return new Intl.DateTimeFormat("ko-KR", {
-    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+    timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
   }).format(date);
 }
 
@@ -1110,7 +1113,8 @@ function adminLessonChangeRemaining(originalDate = "", originalTime = "") {
   if (seconds <= 0) return "원래 수업 시작 시각 경과";
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  return hours > 0 ? `${hours}시간 ${minutes}분 남음` : `${Math.max(1, minutes)}분 남음`;
+  const remaining = hours > 0 ? `${hours}시간 ${minutes}분` : `${Math.max(1, minutes)}분`;
+  return `원래 수업 시작까지 ${remaining}`;
 }
 
 function oneDayBookingForBilling(billing = {}) {

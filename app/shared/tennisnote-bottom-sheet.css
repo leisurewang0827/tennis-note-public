@@ -154,7 +154,7 @@ html.tn-sheet-system-surface-active body {
 
 @media (max-width: 1024px) {
   [data-tn-bottom-sheet] :is(input, select, textarea) {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 }
 

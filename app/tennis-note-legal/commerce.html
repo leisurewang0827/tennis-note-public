@@ -29,6 +29,8 @@
       ul, ol { margin: 0; padding-left: 22px; }
       li + li { margin-top: 7px; }
       .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+      .table-scroll-hint { display: none; font-size: 0.875rem; margin: 0 0 8px; }
+      @media (max-width: 760px) { .table-scroll-hint { display: block; } }
       table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 14px; }
       th, td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
       th { background: #edf5f2; color: #27443b; }
@@ -70,7 +72,8 @@
           <section>
             <h2>1. 판매 서비스</h2>
             <p>Tennis Note는 테니스클럽하우스 회원에게 담당 코치의 레슨 회원권을 판매하고, 일정과 잔여 횟수 및 수업 기록을 관리하는 서비스입니다.</p>
-            <div class="table-wrap">
+            <p id="productTableScrollHint" class="table-scroll-hint">표를 좌우로 움직이면 모든 가격과 이용기간을 볼 수 있어요.</p>
+            <div class="table-wrap" role="region" tabindex="0" aria-label="회원권 가격 및 이용기간" aria-describedby="productTableScrollHint">
               <table>
                 <thead><tr><th>상품</th><th>구성</th><th>카드</th><th>계좌이체</th><th>사용기간</th></tr></thead>
                 <tbody>

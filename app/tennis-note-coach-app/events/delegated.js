@@ -36,6 +36,13 @@ function bindDelegatedEvents() {
     const curriculumSelect = event.target.closest("[data-next-curriculum]");
     if (curriculumSelect) updateLogDraft(curriculumSelect.dataset.nextCurriculum);
 
+    const sharedCurriculum = event.target.closest("[data-coach-common-curriculum]");
+    if (sharedCurriculum) {
+      const id = sharedCurriculum.dataset.coachCommonLesson;
+      if (sharedCurriculum.dataset.coachCommonCurriculum === "log") updateLogDraft(id);
+      else updateLessonCompletionUi(id);
+      return;
+    }
     const participantCurriculumSelect = event.target.closest("[data-log-participant-curriculum]");
     if (participantCurriculumSelect) updateLogDraft(participantCurriculumSelect.dataset.logParticipantCurriculum);
 
@@ -105,6 +112,11 @@ function bindDelegatedEvents() {
   });
 
   document.addEventListener("click", (event) => {
+    const emptyScheduleButton = event.target.closest('.tn-empty-state button[data-view="fullScheduleView"]');
+    if (emptyScheduleButton && !emptyScheduleButton.disabled && !emptyScheduleButton.classList.contains("tab")) {
+      navigateCoachView("fullScheduleView");
+      return;
+    }
     const sameDayAbsenceReviewButton = event.target.closest("[data-review-same-day-absence]");
     if (sameDayAbsenceReviewButton) {
       void reviewMemberSameDayAbsence(
@@ -262,6 +274,14 @@ function bindDelegatedEvents() {
       return;
     }
 
+    if (event.target.closest("[data-coach-schedule-today]")) {
+      coachSchedulePreferenceTouched = true;
+      state.selectedFullScheduleDay = currentCoachScheduleDay();
+      changeScheduleWeek(-activeWeekIndex());
+      saveSnapshot();
+      return;
+    }
+
     const weekButton = event.target.closest("[data-change-week]");
     if (weekButton) {
       changeScheduleWeek(weekButton.dataset.changeWeek);
@@ -386,9 +406,15 @@ function bindDelegatedEvents() {
       return;
     }
 
+    const pastAbsenceButton = event.target.closest("[data-coach-past-absence-id]");
+    if (pastAbsenceButton) {
+      openCoachPastAbsenceDetail(pastAbsenceButton.dataset.coachPastAbsenceId, pastAbsenceButton);
+      return;
+    }
+
     const restoreAbsenceButton = event.target.closest("[data-restore-absence-id]");
     if (restoreAbsenceButton) {
-      restoreCoachLessonAbsence(restoreAbsenceButton.dataset.restoreAbsenceId);
+      openCoachReleasedAbsenceActions(restoreAbsenceButton.dataset.restoreAbsenceId, restoreAbsenceButton);
       return;
     }
 
@@ -501,8 +527,9 @@ function bindDelegatedEvents() {
       if (!lesson) return;
       captureLessonTabInputs(lesson);
       if (lesson.selectedSecondaryAction === "schedule") {
+        delete lesson.scheduleEditReview;
         lesson.scheduleEditDraft = {
-          day: $("#editLessonDay")?.value || lesson.day,
+          date: $("#editLessonDate")?.value || coachScheduleEditDate(lesson),
           time: $("#editLessonTime")?.value || lesson.time,
           reason: $("#editLessonReason")?.value || "",
         };

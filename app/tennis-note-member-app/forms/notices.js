@@ -55,6 +55,11 @@ async function bindNativePushListeners(plugin) {
   });
   await plugin.addListener("pushNotificationActionPerformed", async (action) => {
     const data = nativeNotificationData(action);
+    if (data.route === "billing") {
+      const opened = await window.TennisNoteRuntimeEnvironment?.openBankTransferOrder?.(data).catch(() => false);
+      if (!opened) showToast("관리자 로그인 후 결제 주문을 확인해 주세요.");
+      return;
+    }
     if (!(await authorizeMemberNotificationAction(data))) return;
     const route = memberNotificationRoute(data);
     const viewId = route === "membership"

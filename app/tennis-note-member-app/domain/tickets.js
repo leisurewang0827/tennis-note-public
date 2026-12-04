@@ -76,9 +76,8 @@ function normalizeLiveTicket(row = {}) {
   const product = Array.isArray(row.tn_membership_products)
     ? row.tn_membership_products[0]
     : row.tn_membership_products || {};
-  const payment = Array.isArray(row.tn_payments)
-    ? row.tn_payments[0]
-    : row.tn_payments || {};
+  const payment = (Array.isArray(row.tn_payments) ? row.tn_payments[0] : row.tn_payments) || {};
+  const recordedAmount = payment.final_amount ?? payment.amount;
   const total = Math.max(0, Number(row.total_sessions ?? product.total_sessions ?? 0));
   const used = Math.max(0, Number(row.used_sessions ?? 0));
   const effectiveState = window.TennisNoteTicketState?.classify(row);
@@ -129,13 +128,13 @@ function normalizeLiveTicket(row = {}) {
     startsOn: row.starts_on || "",
     expiresOn: row.expires_on || "",
     createdAt: row.created_at || "",
-    sourcePaymentId: row.source_payment_id || "",
+    sourcePaymentId: row.sourcePaymentUnavailable ? "" : row.source_payment_id || "",
     refundHoldId,
     refundHoldAt: row.refund_hold_at || "",
-    paymentId: payment.id || row.source_payment_id || "",
-    providerPaymentId: payment.provider_payment_id || row.provider_payment_id || "",
+    paymentId: payment.id || "",
+    providerPaymentId: row.sourcePaymentUnavailable ? "" : payment.provider_payment_id || row.provider_payment_id || "",
     paymentStatus: payment.status || "",
-    paymentAmount: Number(payment.final_amount || payment.amount || 0),
+    paymentAmount: recordedAmount != null && Number.isFinite(Number(recordedAmount)) ? Number(recordedAmount) : null,
     paymentMethod: payment.method || "card",
     refundedAmount: Number(payment.refunded_amount || 0),
     refundStatus: payment.refund_status || "none",
@@ -353,16 +352,13 @@ function memberHasActiveLiveTicket() {
 }
 
 function memberScheduleTicketOptions() {
-  const byId = new Map();
-  [...currentLiveTickets(), ...upcomingLiveTickets()].forEach((ticket) => {
-    if (ticket?.id) byId.set(String(ticket.id), ticket);
-  });
-  (state.liveLessons || []).filter(isOwnMemberScheduleLesson).forEach((lesson) => {
-    const ticketId = memberLessonTicketId(lesson);
-    const ticket = (state.liveTickets || []).find((item) => String(item.id) === ticketId);
-    if (ticketId && ticket && !ticket.refundHoldId) byId.set(ticketId, ticket);
-  });
-  return [...byId.values()];
+  return distinctTicketsByExactId([...currentLiveTickets(), ...upcomingLiveTickets()]);
+}
+
+function memberLessonHasEndedTicket(lesson) {
+  const ticket = memberBookingSourceTicket(lesson);
+  const status = window.TennisNoteTicketState?.classify(ticket).state;
+  return ["expired", "exhausted", "cancelled", "refunded", "voided", "held"].includes(status);
 }
 
 function memberTicketLessonCoach(ticketId = "") {
@@ -372,15 +368,33 @@ function memberTicketLessonCoach(ticketId = "") {
     || "담당 코치";
 }
 
+let explicitlySelectedMemberScheduleTicketId = "";
+
 function ensureMemberScheduleTicketSelection(preferredTicketId = "") {
   const options = memberScheduleTicketOptions();
-  const preferred = String(preferredTicketId || state.selectedMemberScheduleTicketId || "");
-  if (options.some((ticket) => String(ticket.id) === preferred)) {
-    state.selectedMemberScheduleTicketId = preferred;
-    return preferred;
+  const explicit = String(preferredTicketId || explicitlySelectedMemberScheduleTicketId);
+  if (explicit && options.some((ticket) => String(ticket.id) === explicit)) {
+    explicitlySelectedMemberScheduleTicketId = explicit;
+    state.selectedMemberScheduleTicketId = explicit;
+    return explicit;
   }
-  state.selectedMemberScheduleTicketId = String(options[0]?.id || "");
+  explicitlySelectedMemberScheduleTicketId = "";
+  const usable = options.filter((ticket) => window.TennisNoteTicketState?.classify(ticket).canUse);
+  const selected = (usable.length ? usable : options).find((ticket) => (
+    String(ticket.id) === state.selectedMemberScheduleTicketId
+  ));
+  state.selectedMemberScheduleTicketId = String(selected?.id || usable[0]?.id || options[0]?.id || "");
   return state.selectedMemberScheduleTicketId;
+}
+
+function memberScheduleTicketAvailability(ticket) {
+  const status = window.TennisNoteTicketState?.classify(ticket);
+  const label = window.TennisNoteTicketState?.label(ticket) || "상태 확인 필요";
+  if (status?.canUse) return `잔여 ${Math.max(0, Number(status.remaining) || 0)}회`;
+  if (["expired", "exhausted", "refunded", "cancelled", "voided"].includes(status?.state)) {
+    return `${label} · 사용 가능 0회`;
+  }
+  return label;
 }
 
 function memberBookingSourceTicket(source = {}) {

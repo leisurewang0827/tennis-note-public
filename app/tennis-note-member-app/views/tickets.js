@@ -5,25 +5,64 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
+  const syncMessage = state.ticketSyncStatus?.text || "";
+  const checking = state.dataMode === "live" && /회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(syncMessage);
+  const checkFailed = state.dataMode === "live"
+    && /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(syncMessage);
+  if (checking || checkFailed) {
+    return `
+      <section class="member-ticket-summary" aria-label="회원권 상태">
+        <div class="member-ticket-summary-copy">
+          <span>회원권 상태</span>
+          <strong role="status">${escapeHtml(checkFailed ? "회원권 확인 필요" : "회원권 확인 중")}</strong>
+        </div>
+      </section>`;
+  }
   const tickets = memberScheduleTicketOptions();
-  if (!tickets.length) return renderMemberAssignedCoachSummary(policy);
+  if (!tickets.length) {
+    if (historicalLiveTickets().length) {
+      return `
+        <section class="member-ticket-summary" aria-label="회원권 상태">
+          <div class="member-ticket-summary-copy">
+            <strong>현재·예정 회원권이 없습니다</strong>
+          </div>
+        </section>`;
+    }
+    return renderMemberAssignedCoachSummary(policy);
+  }
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   const ticket = tickets.find((item) => String(item.id) === selectedTicketId) || tickets[0];
+  const ticketState = window.TennisNoteTicketState;
+  const today = ticketState?.localDateKey?.();
+  const display = (option) => {
+    const classification = ticketState?.classify?.(option, today);
+    const heading = ({
+      current: "현재 회원권",
+      upcoming: "예정 회원권",
+      pending_payment: "다음 회원권",
+      paused: "휴회 중 회원권",
+    })[classification?.state] || "회원권";
+    const availability = memberScheduleTicketAvailability(option);
+    return { heading, availability };
+  };
+  const { heading, availability } = display(ticket);
   const title = ticket.title || ticket.productName || "회원권";
-  const remaining = Math.max(0, Number(ticket.remaining) || 0);
-  const status = window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel || "사용 중";
   return `
-    <section class="member-ticket-summary" aria-label="현재 회원권">
+    <section class="member-ticket-summary" aria-label="${escapeHtml(heading)}">
       <div class="member-ticket-summary-copy">
-        <span>현재 회원권</span>
-        <strong>${escapeHtml(title)} · 잔여 ${remaining}회</strong>
-        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치 · ${escapeHtml(status)}</small>
+        <span>${escapeHtml(heading)}</span>
+        <strong>${escapeHtml(`${title} · ${availability}`)}</strong>
+        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치</small>
       </div>
       ${tickets.length > 1 ? `
         <label class="member-ticket-summary-switch">
           <span>회원권 변경</span>
           <select id="memberScheduleTicketSelect" aria-label="확인할 회원권 변경">
-            ${tickets.map((option) => `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(option.title || option.productName || "회원권")} · 잔여 ${Math.max(0, Number(option.remaining) || 0)}회</option>`).join("")}
+            ${tickets.map((option) => {
+              const details = display(option);
+              const label = option.title || option.productName || "회원권";
+              return `<option value="${escapeHtml(option.id)}" ${String(option.id) === String(ticket.id) ? "selected" : ""}>${escapeHtml(`${label} · ${details.availability}`)}</option>`;
+            }).join("")}
           </select>
         </label>` : ""}
     </section>`;
@@ -285,6 +324,7 @@ function renderDiscountCouponWallet() {
   }
   const target = $("#discountCouponWalletList");
   if (!target) return;
+  $("#discountCouponWalletSheet")?.toggleAttribute("data-coupon-wallet-empty", coupons.length === 0);
   target.innerHTML = coupons.length
     ? coupons.map((coupon) => {
       const status = discountCouponStatus(coupon);
@@ -295,5 +335,5 @@ function renderDiscountCouponWallet() {
         <small>${escapeHtml(coupon.targetLabel || "회원권")} · ${escapeHtml(expires)}</small>
       </article>`;
     }).join("")
-    : memberEmptyState({ title: "아직 발급된 할인 쿠폰이 없습니다", reason: "사용 가능한 쿠폰이 여기에 표시됩니다.", compact: true });
+    : '<p class="discount-coupon-wallet-empty" role="status">발급된 할인 쿠폰이 없어요.</p>';
 }

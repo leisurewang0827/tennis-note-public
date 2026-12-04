@@ -61,7 +61,8 @@ function memberUpcomingOneDayBookings(lessons = [], now = new Date()) {
 function memberLessonCanRequestChange(lesson = {}) {
   return isOwnMemberScheduleLesson(lesson)
     && lesson.oneDayBooking !== true
-    && lesson.status === "scheduled";
+    && lesson.status === "scheduled"
+    && !memberLessonHasEndedTicket(lesson);
 }
 
 function normalizeAdminLessonForMember(lesson, snapshot) {

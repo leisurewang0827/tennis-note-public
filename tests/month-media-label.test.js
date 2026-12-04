@@ -24,7 +24,9 @@ test("정산·첨부·표시명은 최신 private 권위 함수 9개와 공용 �
   for (const item of manifest.functions) {
     const actual = extract(read(item.publicModule), item.function);
     if (item.function === "logoutCoach") {
-      const beforeR3 = actual.replace("  resetCoachSettlementHistory();\n  renderCoachSettlementHistory();\n", "");
+      const roleCacheReset = "  window.TennisNoteR4CoachEntry?.remember(false);\n  window.TennisNoteR4CoachEntry?.reset();\n  window.TennisNoteScopedCoachApp?.reset();\n";
+      assert.equal(actual.split(roleCacheReset).length, 2);
+      const beforeR3 = actual.replace(roleCacheReset, "").replace("  resetCoachSettlementHistory();\n  renderCoachSettlementHistory();\n", "");
       assert.equal(hash(beforeR3), item.sha256, item.function);
       assert.match(actual, /resetCoachSettlementHistory\(\);\n  renderCoachSettlementHistory\(\);/);
     } else assert.equal(hash(actual), item.sha256, item.function);

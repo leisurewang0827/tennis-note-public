@@ -772,7 +772,7 @@ html[data-tennisnote-surface="admin"] .action-toast {
   html[data-tennisnote-surface] :is(input, select, textarea) {
     min-width: 0;
     max-width: 100%;
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 }
 

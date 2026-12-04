@@ -72,14 +72,14 @@ function renderMemberPaymentAlerts() {
   const target = $("#memberPaymentAlerts");
   if (!target) return;
   const alerts = (state.liveNotifications || [])
-    .filter((item) => ["payment_cancelled", "payment_request_cancelled", "payment_refunded"].includes(item.templateKey))
+    .filter((item) => item.status === "sent" && ["payment_verified", "bank_transfer_confirmed", "payment_cancelled", "payment_request_cancelled", "payment_refunded", "payment_refund_pending", "payment_refund_request_cancelled"].includes(item.templateKey))
     .slice(0, 3);
   if (!alerts.length) {
     target.innerHTML = "";
     return;
   }
   target.innerHTML = `
-    <section class="member-alert-list" aria-label="최근 결제 알림">
+    <details class="member-alert-list"><summary>최근 결제 알림 ${alerts.length}건</summary>
       ${alerts
         .map((alert) => `
           <article class="member-alert-card ${alert.tone || "wait"}">
@@ -91,7 +91,7 @@ function renderMemberPaymentAlerts() {
             <b>${alert.status === "sent" ? "확인 가능" : "처리중"}</b>
           </article>`)
         .join("")}
-    </section>`;
+    </details>`;
 }
 
 function renderRegistrationFlow() {
@@ -174,6 +174,8 @@ function renderMembershipPurchaseFlow() {
   if (flow.step !== 4 && normalizeSelectedPaymentMethod() !== "bank_transfer") preloadPortOneSdk();
 }
 
+const renderedMemberPaymentHistory = new WeakMap();
+
 function renderProducts() {
   renderPaymentGatewayStatus();
   renderCurrentTicketPanel();
@@ -181,25 +183,37 @@ function renderProducts() {
   renderMemberPaymentAlerts();
   renderRegistrationFlow();
 
-  const passItems = membershipPassRecords().filter((pass) => ["wait", "alert"].includes(pass.tone));
+  const passItems = membershipPassRecords();
   const passPage = normalizePage("expired", passItems.length);
   const visiblePassItems = paginateItems(passItems, passPage);
-  $("#paymentRequests").innerHTML =
+  const paymentRequests = $("#paymentRequests");
+  const paymentHistoryMarkup =
     visiblePassItems
       .map(
         (pass) => `
           <article class="history-card pass-history-card ${pass.tone || "done"}">
             <div>
-              <strong>${pass.title}</strong>
-              <span>${pass.period}</span>
-              <small>${pass.coach || "상담 후 배정"} · ${pass.unavailable ? `총 ${pass.total} / 소진 ${pass.used} / 사용 불가 · 잔여 0` : `총 ${pass.total} / 소진 ${pass.used} / 잔여 ${Math.max(0, Number(pass.remaining ?? (Number(pass.total || 0) - Number(pass.used || 0))))}`} · ${pass.paid}</small>
+              <strong>${escapeHtml(pass.title)}</strong>
+              <span>${escapeHtml(pass.period)}</span>
+              <small>${escapeHtml(pass.paid)}</small>
             </div>
-            <b>${pass.status}</b>
-            ${pass.note ? `<small>${pass.note}</small>` : ""}
+            <b>${escapeHtml(pass.status)}</b>
+            ${pass.note || pass.coach || !pass.isPaymentRequest ? `<details class="payment-history-detail">
+              <summary>상세 이력</summary>
+              ${pass.coach ? `<small>${escapeHtml(pass.coach)}</small>` : ""}
+              ${!pass.isPaymentRequest ? `<small>총 ${Number(pass.total) || 0}회 · 사용 ${Number(pass.used) || 0}회 · 잔여 ${pass.unavailable ? 0 : Number(pass.remaining) || 0}회</small>` : ""}
+              ${pass.note ? `<small>${escapeHtml(pass.note)}</small>` : ""}
+              ${pass.receiptPaymentId ? `<button class="small-button" type="button" data-member-receipt="${escapeHtml(pass.receiptPaymentId)}">영수증 확인</button><small role="status"></small>` : ""}
+            </details>` : ""}
             ${pass.cancellable ? `<button class="small-button danger-button" type="button" data-cancel-pending-purchase="${escapeHtml(pass.paymentId)}" data-pending-purchase-title="${escapeHtml(pass.title || "회원권")}" ${pendingPaymentCancelInFlight.has(pass.paymentId) ? "disabled" : ""}>${pendingPaymentCancelInFlight.has(pass.paymentId) ? "취소 중" : "대기 취소"}</button>` : ""}
           </article>`,
       )
-      .join("") || "";
+      .join("");
+  // 같은 내역을 갱신할 때 열린 상세와 영수증 링크를 유지합니다.
+  if (renderedMemberPaymentHistory.get(paymentRequests) !== paymentHistoryMarkup) {
+    paymentRequests.innerHTML = paymentHistoryMarkup;
+    renderedMemberPaymentHistory.set(paymentRequests, paymentHistoryMarkup);
+  }
   renderListPager("paymentRequestsPager", "expired", passPage, passItems.length);
   const supportDetails = $("#membershipSupportDetails");
   if (supportDetails) {

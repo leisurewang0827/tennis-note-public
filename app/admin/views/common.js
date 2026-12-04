@@ -1114,13 +1114,13 @@ function fillSelect(select, options) {
 function paymentCancelButtonFor(index, label = "결제취소") {
   const item = billings[index] || {};
   const context = `${item.member || "회원"} · ${item.item || "결제"} · ${label}`;
-  if (adminPaymentCancelReady()) {
-    return `<button class="small-button danger-action" type="button" data-cancel-payment="${index}" aria-label="${escapeHtml(context)}" title="${escapeHtml(context)}">${label}</button>`;
+  if (item.providerPaymentId && adminPaymentCancelReady()) {
+    return `<button class="small-button danger-action" type="button" data-cancel-payment="${escapeHtml(item.providerPaymentId)}" data-cancel-server-id="${escapeHtml(item.serverPaymentId || "")}" aria-label="${escapeHtml(context)}" title="${escapeHtml(context)}">${label}</button>`;
   }
   return `<button class="small-button danger-action" type="button" disabled aria-label="${escapeHtml(context)}" title="${escapeHtml(adminPaymentCancelBlockedMessage())}">관리자 로그인 필요</button>`;
 }
 
-function paymentFullCancelButtonFor(item, index) {
+function paymentFullCancelButtonFor(item) {
   const amount = paymentFullCancelAmount(item);
   if (isManualCashRefundItem(item)) return "";
   const context = `${item?.member || "회원"} · ${item?.item || "결제"} · PG 전액 결제취소 ${money.format(amount)}원`;
@@ -1131,7 +1131,7 @@ function paymentFullCancelButtonFor(item, index) {
     return `<button class="small-button danger-action" type="button" disabled aria-label="${escapeHtml(context)}">취소 처리 중</button>`;
   }
   if (adminPaymentCancelReady()) {
-    return `<button class="small-button danger-action" type="button" data-cancel-payment="${index}" aria-label="${escapeHtml(context)}" title="테스트·오결제·당일 미사용 결제를 PG에서 전액 취소합니다.">PG 전액 결제취소</button>`;
+    return `<button class="small-button danger-action" type="button" data-cancel-payment="${escapeHtml(item.providerPaymentId)}" data-cancel-server-id="${escapeHtml(item.serverPaymentId || "")}" aria-label="${escapeHtml(context)}" title="테스트·오결제·당일 미사용 결제를 PG에서 전액 취소합니다.">PG 전액 결제취소</button>`;
   }
   return `<button class="small-button danger-action" type="button" disabled aria-label="${escapeHtml(context)}" title="${escapeHtml(adminPaymentCancelBlockedMessage())}">관리자 로그인 필요</button>`;
 }

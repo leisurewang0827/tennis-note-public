@@ -133,11 +133,12 @@ function publicSaveHarness(domainSource, actionSource, commonSource, scenario) {
     scheduleSignature,
     scheduleSync,
     extractFunction(readPublicSource("app/admin/domain/common.js"), "postgresDayOfWeek"),
+    extractFunction(readPublicSource("app/admin/domain/values.js"), "adminLocalDateKey"),
     extractFunction(readPublicSource("app/admin/domain/values.js"), "timeToMinutes"),
   ].join("\n\n");
   const branchId = "synthetic-public-branch";
   const roleId = "synthetic-public-role";
-  const effectiveFrom = "2099-10-01";
+  const effectiveFrom = "2020-10-01";
   const row = {
     coach_role_id: roleId,
     settlement_type: "ratio",
@@ -148,7 +149,7 @@ function publicSaveHarness(domainSource, actionSource, commonSource, scenario) {
     substitute_policy: "manual",
     effective_from: effectiveFrom,
     effective_to: null,
-    status: "scheduled",
+    status: "active",
   };
   const role = {
     id: roleId,
@@ -321,7 +322,7 @@ function baseTerm() {
     settlement_basis: "cash_ex_vat",
     settlement_calculation_mode: "session_progress",
     substitute_policy: "manual",
-    effective_from: "2099-10-01",
+    effective_from: "2020-10-01",
     effective_to: null,
     status: "scheduled",
   };
@@ -508,7 +509,7 @@ test("actual public save -> refresh -> raw verifier blocks false-success in memo
     { name: "refresh false with stale exact row", scenario: { refreshReady: false }, success: false },
     { name: "missing raw term", scenario: { terms: [] }, success: false },
     { name: "wrong role", scenario: { terms: [{ ...baseTerm(), coach_role_id: "other-role" }] }, success: false },
-    { name: "wrong effective date", scenario: { terms: [{ ...baseTerm(), effective_from: "2099-10-02" }] }, success: false },
+    { name: "wrong effective date", scenario: { terms: [{ ...baseTerm(), effective_from: "2020-10-02" }] }, success: false },
     { name: "wrong persisted policy", scenario: { terms: [{ ...baseTerm(), settlement_basis: "actual_paid_inc_vat" }] }, success: false },
   ];
   for (const item of cases) {

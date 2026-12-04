@@ -209,7 +209,10 @@ function setView(view, options = {}) {
   const contextChanged = Boolean(adminBillingRepairContext) || (view === "billing" && options.billingRepairContext === true);
   clearAdminBillingRepairContext();
   if (view === "billing" && options.billingRepairContext === true) {
-    adminBillingRepairContext = { previousPage: state.billingPage };
+    adminBillingRepairContext = {
+      previousPage: state.billingPage,
+      paymentKey: options.billingRepairPaymentKey || "",
+    };
     state.billingPage = 0;
   }
   const previousView = state.view;

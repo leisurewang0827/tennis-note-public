@@ -426,7 +426,7 @@ function captureLessonChartDraft(id) {
     usedSessions: Number(row.dataset.usedSessions) || 0,
     remainingSessions: Number(row.dataset.remainingSessions) || 0,
     coachComment: row.querySelector("[data-modal-coach-comment]")?.value.trim() || "",
-    nextCurriculumId: row.querySelector("[data-modal-next-curriculum]")?.value || "",
+    nextCurriculumId: coachCurriculumForRow(row, id, "modal"),
   }));
   const drafts = {};
   participantResults.forEach((result, index) => {
@@ -455,7 +455,7 @@ function coachCurriculumNotionUrl(step) {
 function coachCurriculumDetailLinkMarkup(step) {
   const notionUrl = coachCurriculumNotionUrl(step);
   if (!notionUrl) return "";
-  return `<a class="tn-curriculum-detail-link" href="${escapeHtml(notionUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${step.id} ${step.title} 자세히 보기`)}">자세히 보기</a>`;
+  return `<a class="tn-curriculum-detail-link" href="${escapeHtml(notionUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${step.id} ${step.title} 노션 원문 보기`)}">노션 원문</a>`;
 }
 
 function updateCoachCurriculumDetailLink(input) {
@@ -468,7 +468,7 @@ function updateCoachCurriculumDetailLink(input) {
     link.dataset.curriculumDetailLink = "";
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "자세히 보기";
+    link.textContent = "노션 원문";
     link.hidden = true;
     input.insertAdjacentElement("afterend", link);
   }
@@ -482,7 +482,7 @@ function updateCoachCurriculumDetailLink(input) {
     return;
   }
   link.href = notionUrl;
-  link.setAttribute("aria-label", `${step.id} ${step.title} 자세히 보기`);
+  link.setAttribute("aria-label", `${step.id} ${step.title} 노션 원문 보기`);
 }
 
 
@@ -515,17 +515,19 @@ async function initCoachApp() {
     || window.location.hash.includes("access_token=")
   );
   if (oauthReturnPending) document.body.classList.add("coach-session-restoring");
-  if (hasStoredSession && state.coach) openCoachApp(false);
+  if (hasStoredSession && state.coach && state.coach.authUserId === client.sessionSubject()) openCoachApp(false);
   hideCoachBrandSplash();
   void (async () => {
     await syncLiveSchedulePolicy(state.coach?.branchId || "");
     renderAll();
   })().catch(() => {});
 
+  const r4InitAttempt = window.TennisNoteScopedCoachApp?.begin();
   const coachAccessResult = await Promise.race([
-    applySupabaseCoachSession(false),
+    applySupabaseCoachSession(false, r4InitAttempt),
     new Promise((resolve) => window.setTimeout(() => resolve("timeout"), 8_000)),
   ]);
+  if (r4InitAttempt !== undefined && !window.TennisNoteScopedCoachApp.accepts(r4InitAttempt)) return;
   const coachAccessTimedOut = coachAccessResult === "timeout";
   const openedFromSupabase = coachAccessResult === true;
   document.body.classList.remove("coach-session-restoring");
@@ -535,6 +537,7 @@ async function initCoachApp() {
     return;
   }
   if (coachAccessTimedOut) {
+    window.TennisNoteScopedCoachApp?.reset(r4InitAttempt);
     state.coach = null;
     $("#coachAppScreen").hidden = true;
     $("#coachLoginScreen").hidden = false;
@@ -543,6 +546,7 @@ async function initCoachApp() {
     return;
   }
   if (!openedFromSupabase) {
+    window.TennisNoteScopedCoachApp?.reset(r4InitAttempt);
     state.coach = null;
     $("#coachAppScreen").hidden = true;
     $("#coachLoginScreen").hidden = false;
@@ -550,6 +554,7 @@ async function initCoachApp() {
     saveSnapshot();
     return;
   }
+  if (window.TennisNoteScopedCoachApp?.isActive()) return;
   if (!state.coach) {
     $("#coachAppScreen").hidden = true;
     $("#coachLoginScreen").hidden = false;
@@ -560,7 +565,7 @@ async function initCoachApp() {
 }
 
 window.__TENNIS_NOTE_COACH_APP_RUNTIME__ = Object.freeze({
-  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.566",
+  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.573",
   loadedAt: new Date().toISOString(),
 });
 sessionStorage.setItem(

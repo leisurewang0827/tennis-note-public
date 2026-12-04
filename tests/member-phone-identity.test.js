@@ -1,14 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync as originalReadFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import aOnly from "./helpers/self-profile-a-only.cjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const readFileSync = (file, encoding) => aOnly.restoreCandidate(relative(root, file).replaceAll("\\", "/"), originalReadFileSync(file, encoding));
 const identitySource = readFileSync(join(root, "app/tennis-note-member-app/domain/identity.js"), "utf8");
 const identity = new Function(`${identitySource}\nreturn { identityPhoneE164, verifiedPhoneFromAuthUser, normalizedIdentityErrorCode, resolvedAuthCapabilities, identityErrorMessage, emailSignupResponseKind };`)();
+
+test("현재 앱의 본인 프로필 저장과 서버 재조회 보호를 유지한다", () => {
+  const { functionHashes } = JSON.parse(readFileSync(join(root, "tests/fixtures/self-profile-a-only.json"), "utf8"));
+  const profile = "app/tennis-note-member-app/actions/profile.js";
+  const transport = "app/shared/tennisnote-data-client.js";
+  const read = (path) => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
+  for (const [path, indent, names] of [
+    [profile, "", ["readSavedSelfProfileExactly", "updateMemberProfileOnServer", "saveProfileInfo", "saveProfileInfoOnce"]],
+    [transport, "  ", ["request", "selectRows", "performSelectCurrentProfile"]],
+  ]) {
+    const source = read(path);
+    for (const name of names) {
+      const pattern = new RegExp(`^${indent}(?:async )?function ${name}\\([^\\n]*\\)[^{]*\\{[\\s\\S]*?^${indent}}`, "gm");
+      const matches = [...source.matchAll(pattern)];
+      assert.equal(matches.length, 1, name);
+      assert.equal(createHash("sha256").update(matches[0][0]).digest("hex"), functionHashes[`${path}#${name}`], name);
+    }
+  }
+});
 
 test("서버가 완료한 합성 회원 프로필은 전화번호가 비어 있어도 완료 상태로 판정한다", () => {
   const source = readFileSync(join(root, "app/tennis-note-member-app/domain/members.js"), "utf8");
@@ -71,7 +89,8 @@ test("가입 화면은 전화번호 인증 후 v3 서버 연결을 사용한다"
   assert.match(dataClient, /responseRequestError\(response, rawText, "Supabase auth settings failed"\)/);
   assert.match(auth, /await requireVerifiedIdentityPhone\(normalizedPhone\)/);
   assert.match(auth, /tn_update_my_identity_profile_v3/);
-  assert.match(actions, /identityPhoneVerification = \{ phone, status: "pending", source: "sms" \}/);
+  assert.match(actions, /await client\.requestPhoneChangeVerification\(e164Phone\);\s*if \(!phoneVerificationRequestCurrent\(owner, phone, surface\)\) return false;/);
+  assert.match(actions, /const verification = \{ phone, status: "pending", source: "sms", owner \};\s*if \(surface === "profile"\) profilePhoneVerification = verification;\s*else identityPhoneVerification = verification;/);
   assert.match(actions, /refreshAuthProviderCapabilities\(\{ force: true \}\)/);
   assert.match(actions, /identityPhoneRequestInFlight/);
   assert.match(html, /id="identityPhoneSendButton"/);
@@ -80,8 +99,9 @@ test("가입 화면은 전화번호 인증 후 v3 서버 연결을 사용한다"
   assert.match(identityDomain, /function authUserHasProvider/);
   assert.match(actions, /client\.signInWithOAuth\("Naver", \{ authType: "reprompt" \}\)/);
   assert.match(memberForms, /id.*identityNaverPhoneButton|identityNaverPhoneButton/);
-  assert.match(memberForms, /identityPhone.*value\s*=\s*formatIdentityPhone\(normalizedPhone\)/);
-  assert.match(memberForms, /identityPhoneVerification.*removeAttribute\("hidden"\)/s);
+  assert.match(memberForms, /surface === "signup"\) controls\.input\.value = formatIdentityPhone\(normalizedPhone\)/);
+  assert.match(memberForms, /controls\.block\?\.removeAttribute\("hidden"\)/);
+  assert.match(memberForms, /verification\.status === "verified" && phoneVerificationOwnerCurrent\(verification\.owner\)/);
   assert.match(profileEvents, /identityNaverPhoneButton.*requestNaverPhoneConsent/);
   assert.match(html, /id="identityNaverPhoneButton"/);
 });

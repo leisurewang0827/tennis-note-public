@@ -63,7 +63,7 @@ function bindScheduleEvents() {
     }
     const ticketButton = event.target.closest("[data-member-ticket-filter]");
     if (ticketButton) {
-      state.selectedMemberScheduleTicketId = ticketButton.dataset.memberTicketFilter || "";
+      ensureMemberScheduleTicketSelection(ticketButton.dataset.memberTicketFilter);
       // A ticket can have more than one upcoming lesson. Choosing the ticket
       // narrows the list, but the member must still choose the exact source
       // lesson that will be changed.
@@ -106,7 +106,7 @@ function bindScheduleEvents() {
   $("#scheduleGrid")?.addEventListener("change", (event) => {
     const ticketSelect = event.target.closest("#memberScheduleTicketSelect");
     if (ticketSelect) {
-      state.selectedMemberScheduleTicketId = ticketSelect.value;
+      ensureMemberScheduleTicketSelection(ticketSelect.value);
       const source = memberAllInlineChangeSources().find((lesson) => (
         memberLessonTicketId(lesson) === state.selectedMemberScheduleTicketId
       ));

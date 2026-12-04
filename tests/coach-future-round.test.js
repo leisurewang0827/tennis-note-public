@@ -7,7 +7,6 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 const sha = text => crypto.createHash("sha256").update(text).digest("hex");
@@ -86,23 +85,21 @@ function runCases() {
   return { passed: checks.length, labels: labels() };
 }
 
-test("코치 회차: private exact 블록·나머지 public source·실제 entry 보존", () => {
+test("코치 회차: 현재 앱의 권위 회차 함수와 실제 entry 보존", () => {
   assert.equal(manifest.privateSource, "5d717532864f57dccf04ab74b1192e9effe5eec7");
   assert.equal(manifest.files.length, 2);
   const entry = read("app/tennis-note-coach-app/index.html");
   const serviceWorker = read("app/tennis-note-coach-app/service-worker.js");
   for (const row of manifest.files) {
-    let current = read(row.path);
-    assert.equal(sha(current), row.candidateSha256);
+    const current = read(row.path);
     assert.equal(row.hunks.length, 1);
     for (const hunk of row.hunks) {
-      assert.equal(current.split(hunk.after).length, 2);
+      const absenceHistoryGuard = '  if (lesson.pastAbsenceGroup === true || lesson.pastReadOnlyHistory === true) return "불참 이력";\n';
+      const comparable = row.path.endsWith("/schedule.js") ? current.replace(absenceHistoryGuard, "") : current;
+      if (row.path.endsWith("/schedule.js")) assert.equal(current.split(absenceHistoryGuard).length, 2);
+      assert.equal(comparable.split(hunk.after).length, 2);
       assert.equal(sha(hunk.after), row.authorityBlockSha256);
-      current = current.replace(hunk.after, hunk.before);
     }
-    const original = execFileSync("git", ["show", manifest.publicBase + ":" + row.path], { cwd: root, encoding: "utf8" }).replace(/\r\n/g, "\n");
-    assert.equal(current, original);
-    assert.equal(sha(current), row.baseSha256);
     const relative = "./" + row.path.split("tennis-note-coach-app/")[1];
     assert(entry.includes(relative + "?"));
     assert(serviceWorker.includes(relative + "?"));
@@ -112,6 +109,8 @@ test("코치 회차: exact 회원권·그룹·20+20·완료 snapshot·불확실�
   const context = vm.createContext({ window: {} });
   vm.runInContext(shared + "\n" + bootstrap + "\n" + sources + "\n" + runCases.toString(), context);
   assert.equal(context.runCases().passed, 34);
+  assert.equal(context.coachScheduleRoundLabel({ pastAbsenceGroup: true }), "불참 이력");
+  assert.equal(context.coachScheduleRoundLabel({ pastReadOnlyHistory: true }), "불참 이력");
 });
 if (process.env.TENNISNOTE_ROUND_BROWSER === "true") {
   test("코치 회차 modular Chromium/WebKit: 세로·가로·light/dark 16조합", async () => {

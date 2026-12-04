@@ -72,10 +72,10 @@ function weekLessons() {
   const week = activeWeekIndex();
   if (state.liveLessonsLoaded || state.dataMode === "live") {
     const selectedWeek = activeScheduleWeek();
-    return [...state.liveLessons, ...(state.releasedMakeupSlots || [])].filter((lesson) => (
+    return coachProjectPastAbsenceGroups([...state.liveLessons, ...(state.releasedMakeupSlots || []), ...(state.pastReadOnlyHistory || [])].filter((lesson) => (
       !lesson.lessonDate
       || (lesson.lessonDate >= selectedWeek.startDate && lesson.lessonDate <= selectedWeek.endDate)
-    ));
+    )));
   }
   const adminLessons = adminLessonsForCoachApp();
   const baseLessons = adminLessons.length
@@ -200,6 +200,7 @@ function coachFutureRoundLabel(lesson = {}) {
 }
 
 function coachScheduleRoundLabel(lesson = {}) {
+  if (lesson.pastAbsenceGroup === true || lesson.pastReadOnlyHistory === true) return "불참 이력";
   const finalRecords = (Array.isArray(lesson.v2Participants) ? lesson.v2Participants : [])
     .filter((record) => String(record.recordStatus || record.record_status || "").toLowerCase() === "final");
   const sessionStates = finalRecords.map(coachTicketSessionSnapshot).filter((state) => state.confirmed);
@@ -220,8 +221,55 @@ function coachScheduleRoundLabel(lesson = {}) {
   return coachFutureRoundLabel(lesson);
 }
 
+function applyCoachScheduleChangeLabels(lessons, requests = [], adminMoves = []) {
+  const byLesson = new Map();
+  const finishedRequests = requests.filter((request) => request.is_current_move !== false
+    && ["approved", "auto_approved"].includes(request.status));
+  const confirmedMoves = adminMoves.map((move) => ({ ...move, status: "admin_moved" }));
+  [...finishedRequests, ...confirmedMoves].sort((left, right) =>
+    String(right.decided_at || right.created_at || "").localeCompare(String(left.decided_at || left.created_at || ""))
+  ).forEach((request) => {
+    if (!byLesson.has(request.lesson_id)) byLesson.set(request.lesson_id, []);
+    byLesson.get(request.lesson_id).push(request);
+  });
+  const labels = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", admin_moved: "관리자 변경" };
+  (lessons || []).forEach((lesson) => {
+    if (!lessonAssignedToCurrentCoachForTasks(lesson)) return;
+    const request = byLesson.get(lesson.serverLessonId)?.find((row) =>
+      (lesson.lessonSource !== "coach_change" || row.status === "admin_moved")
+      && row.requested_lesson_date === lesson.lessonDate
+      && String(row.requested_start_time || "").slice(0, 5) === lesson.time);
+    if (!request) return;
+    lesson.scheduleChange = {
+      label: labels[request.status],
+      previous: [request.original_lesson_date, String(request.original_start_time || "").slice(0, 5)].filter(Boolean).join(" "),
+    };
+  });
+}
+
+function coachScheduleEditDate(lesson) {
+  return lesson.scheduleEditDraft?.date || lesson.lessonDate || coachWeekDateForDay(lesson.day);
+}
+
+function coachScheduleParticipantBalance(participant, today = localDateKey()) {
+  const { totalSessions: total, usedSessions: used, remainingSessions: remaining } = participant;
+  if (!participant.userId || !participant.ticketId || !participant.ticketStatus
+    || ![total, used, remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
+    || total <= 0 || used + remaining !== total) return "";
+  const usable = participant.ticketStatus === "active" && !participant.ticketRefundHeld
+    && (!participant.ticketStartsOn || participant.ticketStartsOn <= today)
+    && (!participant.ticketExpiresOn || participant.ticketExpiresOn >= today);
+  return `사용 ${used}/${total} · 잔여 ${usable ? remaining : 0}회`;
+}
+
 function coachScheduleExceptionLabel(lesson = {}) {
+  if (lesson.pastAbsenceGroup === true) return "회원별 보강 상태";
+  if (lesson.pastReadOnlyHistory === true) return "보강권 종료";
   if (lesson.releasedOriginLabel) return lesson.releasedOriginLabel;
+  if (coachLessonCardState(lesson).id === "scheduled") {
+    if (lesson.scheduleChange?.label) return lesson.scheduleChange.label;
+    if (lesson.lessonSource === "coach_change") return "코치 변경";
+  }
   const context = `${lesson.lessonSource || ""} ${lesson.type || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
   let detail = "";
   if ((lesson.originalCoachRoleId && lesson.coachRoleId && lesson.originalCoachRoleId !== lesson.coachRoleId) || /대타/.test(context)) detail = "대타";
@@ -287,10 +335,19 @@ function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "
   const lockedOverride = access.reason === "locked_time_override";
   const date = coachWeekDateForDay(day);
   const overrideClass = canAdd && lockedOverride ? " locked-override" : "";
-  const content = canAdd ? `<span aria-hidden="true">+</span><small>${lockedOverride ? "수동" : ""}</small>` : (label ? `<span>${escapeHtml(label)}</span>` : "");
+  const moved = (state.memberScheduleMoveOrigins || []).find((row) =>
+    row.coach_role_id === String(coach.roleId || coach.id)
+    && row.original_lesson_date === date
+    && String(row.original_start_time || "").slice(0, 5) === time);
+  const movedLabel = moved ? "회원 변경" : "";
+  const moveDetail = moved ? ` · 회원 변경 → ${moved.current_lesson_date || moved.requested_lesson_date} ${String(moved.current_start_time || moved.requested_start_time || "").slice(0, 5)}` : "";
+  const content = canAdd
+    ? `<span aria-hidden="true">+</span><small>${movedLabel || (lockedOverride ? "수동" : "")}</small>`
+    : (movedLabel || label) ? `<span>${escapeHtml(movedLabel || label)}</span>` : "";
   const styleAttr = style ? ` style="${style}"` : "";
-  if (!canAdd) return `<div class="${className}${overrideClass}"${styleAttr} aria-label="${day}요일 ${time} ${escapeHtml(shortCoachName(coach.name))} ${label || "빈 시간"}">${content}</div>`;
-  return `<button class="${className} coach-add-slot${overrideClass}"${styleAttr} type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${day}요일 ${time} ${escapeHtml(shortCoachName(coach.name))} ${lockedOverride ? "브레이크·상담 시간 수동 등록" : "수업 추가"}">${content}</button>`;
+  const slotLabel = `${day}요일 ${time} ${shortCoachName(coach.name)}`;
+  if (!canAdd) return `<div class="${className}${overrideClass}"${styleAttr} aria-label="${escapeHtml(`${slotLabel} ${label || "빈 시간"}${moveDetail}`)}">${content}</div>`;
+  return `<button class="${className} coach-add-slot${overrideClass}"${styleAttr} type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${escapeHtml(`${slotLabel} ${lockedOverride ? "브레이크·상담 시간 수동 등록" : "수업 추가"}${moveDetail}`)}">${content}</button>`;
 }
 
 function coachLockedTimesForDay(day, policy) {
@@ -335,17 +392,17 @@ function filterFullScheduleLessons(lessons, filter) {
   ));
   if (filter === "makeupChange") return lessons.filter((lesson) => {
     if (!lessonBelongsToCurrentCoach(lesson)) return false;
-    const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
+    const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""} ${lesson.scheduleChange?.label || ""}`;
     return context.includes("보강") || context.includes("변경") || context.includes("승인 대기");
   });
   return lessons;
 }
 
 function coachRequestTimelineState(lesson = {}) {
-  const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""}`;
+  const context = `${lesson.type || ""} ${lesson.status || ""} ${lesson.changeNote || ""} ${lesson.task || ""} ${lesson.scheduleChange?.label || ""}`;
   if (/승인 대기|승인 필요|pending_change/.test(context)) return { id: "approval", label: "승인 필요", order: 0 };
   if (lesson.releasedMakeupSlot || /시간 선택 대기|보강 가능/.test(context)) return { id: "slot", label: "시간 선택", order: 1 };
-  if (/변경/.test(context)) return { id: "changed", label: "변경 완료", order: 2 };
+  if (/변경/.test(context)) return { id: "changed", label: lesson.scheduleChange?.label || "변경 완료", order: 2 };
   return { id: "booked", label: "보강 확정", order: 3 };
 }
 

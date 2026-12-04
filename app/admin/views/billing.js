@@ -200,7 +200,7 @@ function billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen) {
 
 function renderBilling() {
   syncSharedPaymentRequests();
-  state.billingFilter = ["action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
+  state.billingFilter = ["deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
   state.billingMonth = /^\d{4}-\d{2}$/.test(state.billingMonth)
     ? state.billingMonth
     : adminLocalDateKey(new Date()).slice(0, 7);
@@ -208,7 +208,15 @@ function renderBilling() {
   const operationalMonthBillings = branchBillings.filter((item) => billingOperationalMonthMatches(item, state.billingMonth));
   const revenueMonthBillings = branchBillings.filter((item) => billingMatchesMonth(item, state.billingMonth));
   const groupedOperationalBillings = groupedBillingAttempts(operationalMonthBillings);
-  const billingGroups = { action: [], verifying: [], done: [], refund: [] };
+  const billingGroups = {
+    deposit: groupedBillingAttempts(branchBillings.filter((item) =>
+      String(item.method || "").toLowerCase() === "bank_transfer"
+      && item.status === "server_ready"
+      && !item.approvalPending
+      && !["confirming", "confirmation_failed", "cancelled", "expired"].includes(String(item.bankTransferState || "")),
+    )),
+    action: [], verifying: [], done: [], refund: [],
+  };
   groupedOperationalBillings.forEach((entry) => billingGroups[billingFilterGroup(entry.primary)]?.push(entry));
   const rechargeTargets = operationBranchTickets().filter((ticket) => ticket.remaining <= 1);
   const monthPaidBillings = revenueMonthBillings.filter((item) => item.status === "paid");
@@ -259,9 +267,14 @@ function renderBilling() {
       </div>${adminBillingRepairContext ? '<p role="status">회원권 연결 확인 · 전체기간 · 읽기 전용 목록입니다. 기존 월 또는 상태를 선택하면 원래 목록으로 돌아갑니다.</p>' : ""}`;
   }
 
-  const filteredBillings = adminBillingRepairContext
-    ? groupedBillingAttempts(operationBranchBillings()).filter((entry) => paymentRequiresTicketRepair(entry.primary))
-    : (billingGroups[state.billingFilter] || []);
+  const repairPaymentKey = adminBillingRepairContext?.paymentKey || "";
+  const filteredBillings = repairPaymentKey
+    ? groupedBillingAttempts(operationBranchBillings().filter((item) => billingRecordPaymentKey(item) === repairPaymentKey))
+    : adminBillingRepairContext
+      ? groupedBillingAttempts(operationBranchBillings()).filter((entry) => paymentRequiresTicketRepair(entry.primary))
+      : adminBankTransferOrder
+        ? groupedBillingAttempts(branchBillings.filter((item) => String(item.serverPaymentId || "") === adminBankTransferOrder))
+        : (billingGroups[state.billingFilter] || []);
   state.billingPage = normalizeDashboardPage(filteredBillings.length, state.billingPage, billingPageSize);
   const visibleBillings = filteredBillings.slice(
     state.billingPage * billingPageSize,
@@ -273,6 +286,8 @@ function renderBilling() {
         const item = entry.primary;
         const index = billings.indexOf(item);
         const approval = paymentApprovalDisplay(item);
+        const depositDeadline = String(item.method || "").toLowerCase() === "bank_transfer" && item.status === "server_ready" && item.depositDueAt
+          ? notificationDateTimeLabel(item.depositDueAt) : "";
         const inlineContext = billingMemberTicketContext(item);
         const inlineOpen = !adminBillingRepairContext && state.billingInlineIndex === index
           && Boolean(inlineContext.member && inlineContext.ticket);
@@ -285,7 +300,7 @@ function renderBilling() {
           <td><strong>${escapeHtml(item.member || "회원")}</strong><br><small>${paymentEnvironmentBadge(item)}</small></td>
           <td>${billingMembershipDetail(item)}${entry.attemptCount > 1 ? `<br><small>${escapeHtml(billingAttemptSummary(entry))}</small>` : ""}</td>
           <td><strong>${money.format(Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(billingEffectiveDate(item) || "일자 미입력")}</small>${item.discountTitle ? `<br><small>${escapeHtml(item.discountTitle)} · ${money.format(Number(item.discountAmount) || 0)}원 할인</small>` : ""}</td>
-          <td>${paymentConfirmationMarkup(item)}${paymentCancellationAuditDetail(item) ? `<br><small>${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
+          <td>${paymentConfirmationMarkup(item)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
           <td class="payment-sheet-approval">${adminBillingRepairContext ? "기존 목록에서 상세 확인" : `${paymentActionFor(item, index)}${billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen)}`}</td>
           <td class="billing-settlement-cell"><strong>${escapeHtml(billingCoachLabel(item))}</strong><br>${billingSettlementApprovalMarkup(item)}</td>
         </tr>
@@ -300,7 +315,11 @@ function renderBilling() {
         </tr>` : ""}`;
       },
     )
-    .join("") : adminBillingRepairContext ? '<tr><td colspan="7" class="empty-text">현재 지점에 확인할 연결 대상이 없습니다. 자료가 바뀌었을 수 있습니다.</td></tr>' : '<tr><td colspan="7" class="empty-text">선택한 달과 상태의 결제 내역이 없습니다.</td></tr>';
+    .join("") : `<tr><td colspan="7" class="empty-text">${serverPaymentSyncState.loading
+      ? "결제 내역을 불러오는 중입니다."
+      : repairPaymentKey ? "이 결제를 현재 지점에서 찾지 못했습니다. 결제 목록을 새로고침한 뒤 다시 확인해 주세요."
+      : adminBillingRepairContext ? "현재 지점에 확인할 연결 대상이 없습니다."
+      : "선택한 달과 상태의 결제 내역이 없습니다."}</td></tr>`;
   renderDashboardPager("#billingPager", filteredBillings.length, state.billingPage, "billing", billingPageSize);
 
   state.rechargePage = normalizeDashboardPage(rechargeTargets.length, state.rechargePage, billingPageSize);
@@ -433,8 +452,28 @@ function renderRefundModal() {
   }
 }
 
+function findBillingPaymentForCancellation(providerPaymentId, serverPaymentId) {
+  if (!providerPaymentId) return null;
+  const matches = operationBranchBillings().filter((item) => (
+    String(item.providerPaymentId || "") === providerPaymentId
+    && String(item.serverPaymentId || "") === serverPaymentId
+  ));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function currentPaymentCancelTarget(target) {
+  if (!target || activeOperationBranchId() !== target.operationBranchId) return null;
+  const snapshot = target.item;
+  const item = findBillingPaymentForCancellation(snapshot.providerPaymentId, snapshot.serverPaymentId);
+  if (!item || String(item.branchId || "") !== String(snapshot.branchId || "")
+    || String(item.method || "") !== String(snapshot.method || "")
+    || String(item.status || "") !== String(snapshot.status || "")
+    || paymentFullCancelAmount(item) !== paymentFullCancelAmount(snapshot)) return null;
+  return item;
+}
+
 function renderPaymentCancelModal() {
-  const item = billings[paymentCancelFlowState.itemIndex];
+  const item = paymentCancelFlowState.target?.item;
   const target = $("#paymentCancelModalContent");
   const message = $("#paymentCancelFormMessage");
   const submitButton = $("#confirmPaymentCancelButton");
@@ -603,7 +642,7 @@ function paymentPendingMoreActions(item, index) {
 }
 
 function paymentApprovedMoreActions(item, index) {
-  const actions = `${paymentFullCancelButtonFor(item, index)}${paymentRefundButtonFor(item, index)}`;
+  const actions = `${paymentFullCancelButtonFor(item)}${paymentRefundButtonFor(item, index)}`;
   return actions ? `<details class="payment-row-more"><summary>취소·환불</summary>${actions}</details>` : "";
 }
 

@@ -137,14 +137,14 @@ function memberSimpleTicketFields(product, coachRoles, coachRoleId, partnerOptio
         <div class="member-management-warning span-2"><strong>확인 완료 결제 연결</strong><span>${escapeHtml(paymentDate || "결제일 확인")} · ${escapeHtml(paymentMethodLabel(paymentMethod))} · ${money.format(paymentAmount)}원</span></div>` : `
         <input name="paymentRecordState" type="hidden" value="unentered" />
         <div class="form-field member-payment-derived"><span class="member-field-label">결제 상태<em class="is-optional">자동</em></span><strong data-member-payment-derived-state>미입력</strong><small data-member-payment-missing></small></div>
-        <label class="form-field">${memberManagementFieldLabel("결제일", true)}<input name="paymentDate" type="date" value="" /></label>
-        <label class="form-field">${memberManagementFieldLabel("결제수단", true)}<select name="paymentMethod">
+        <label class="form-field">${memberManagementFieldLabel("결제일", false, "결제 기록 시")}<input name="paymentDate" type="date" value="" /></label>
+        <label class="form-field">${memberManagementFieldLabel("결제수단", false, "결제 기록 시")}<select name="paymentMethod">
           <option value="">선택</option>
           <option value="card">카드</option>
           <option value="bank_transfer">계좌이체</option>
           <option value="cash">현금</option>
         </select></label>
-        <label class="form-field member-payment-amount-field">${memberManagementFieldLabel("결제금액", true)}<input name="paymentAmount" type="number" min="0" step="1" value="0" readonly aria-readonly="true" /><button class="text-button" type="button" data-enable-payment-override>직접 수정</button><small>결제수단에 맞는 상품 가격이 자동 적용됩니다.</small></label>
+        <label class="form-field member-payment-amount-field">${memberManagementFieldLabel("결제금액", false, "결제 기록 시")}<input name="paymentAmount" type="number" min="0" step="1" value="0" readonly aria-readonly="true" /><button class="text-button" type="button" data-enable-payment-override>직접 수정</button><small>결제수단에 맞는 상품 가격이 자동 적용됩니다.</small></label>
         <label class="form-field span-2 member-payment-override-reason" data-payment-override-reason hidden>${memberManagementFieldLabel("금액 수정 사유", true)}<input name="paymentOverrideReason" type="text" minlength="4" maxlength="120" disabled placeholder="할인·추가결제 등 사유" /></label>`}
       <div class="form-field span-2 member-partner-editor ${isGroup ? "" : "is-disabled"}" data-manual-member-partner-field ${isGroup ? "" : "hidden"}>
         ${memberManagementFieldLabel("1:2 파트너", isGroup)}

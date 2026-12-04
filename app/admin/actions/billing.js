@@ -731,9 +731,6 @@ async function executeBillingPaymentCancellation(item, reason) {
   renderAll();
 }
 
-async function cancelBillingPaymentItem(item, itemIndex = billings.indexOf(item)) {
-  await openPaymentCancelModal(item, itemIndex);
-}
 
 async function revokeBankNotificationDevice(deviceId = "") {
   const client = window.TennisNoteDataClient;

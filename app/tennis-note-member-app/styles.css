@@ -2824,9 +2824,8 @@ button {
 }
 
 .journal-month-picker-trigger strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .journal-month-arrow {
@@ -4415,6 +4414,16 @@ button.purchase-timetable-cell {
 .discount-coupon-wallet-list {
   display: grid;
   gap: 10px;
+}
+
+.discount-coupon-wallet-sheet[data-coupon-wallet-empty] [data-tn-sheet-panel] {
+  height: auto;
+}
+
+.discount-coupon-wallet-empty {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
 }
 
 .discount-coupon-wallet-card {
@@ -7838,8 +7847,26 @@ input[type="file"] {
   text-decoration: none;
 }
 
+.profile-app-diagnostics {
+  margin: 10px 0;
+}
+
+.profile-support-menu summary,
+.profile-app-diagnostics summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.profile-app-diagnostics .profile-version-footer {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
 .business-operator-info {
   flex-basis: 100%;
+  min-width: 0;
   display: grid;
   justify-items: center;
   max-width: 860px;
@@ -7861,10 +7888,16 @@ input[type="file"] {
 
 .business-operator-details {
   display: grid;
-  justify-items: center;
-  gap: 2px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
   width: 100%;
-  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .business-operator-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .business-operator-info strong {
@@ -9244,12 +9277,11 @@ body {
 
 .member-ticket-summary-copy > strong,
 .member-booking-summary-main > strong {
-  overflow: hidden;
   color: var(--ink);
   font-size: 14px;
   font-weight: 900;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .member-ticket-summary-copy > small,
@@ -10378,7 +10410,7 @@ body.modal-open {
 @media (max-width: 1024px) {
   .app-bottom-sheet :is(input, select, textarea),
   .change-request-modal :is(input, select, textarea) {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 
   .identity-setup-modal {
@@ -11081,4 +11113,50 @@ body.modal-open {
     padding-inline: 1px;
     font-size: 9px;
   }
+}
+
+.home-profile-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--paper, white);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.home-profile-shortcut > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-profile-shortcut small:not([hidden]) {
+  display: block;
+  color: var(--muted);
+}
+.home-profile-link { flex: none; }
+.business-operator-info:not([open]) { padding-block: 8px; }
+.business-operator-heading { cursor: pointer; }
+.app-legal-links { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+.app-profile-help summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.app-profile-help[open] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 14px;
+}
+
+.tabbar,
+body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }

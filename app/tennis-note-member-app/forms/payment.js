@@ -35,9 +35,31 @@ function clearPaymentRedirectParams() {
   window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
 }
 
+function showCompletedPreparedPaymentIfKnown(context) {
+  if (!context || preparedPaymentContext !== context) return false;
+  const paymentIds = new Set([context.paymentId, context.preparedPayment?.localPaymentId].filter(Boolean).map(String));
+  if (!paymentIds.size) return false;
+  const issued = (state.liveTickets || []).find((ticket) => (
+    ticket.paymentStatus === "verified"
+    && [ticket.providerPaymentId, ticket.paymentId, ticket.sourcePaymentId].some((id) => paymentIds.has(String(id || "")))
+  ));
+  if (!issued) return false;
+  closePaymentConfirmationModal();
+  if (window.TennisNoteTicketState?.classify(issued).canUse) {
+    ensureMemberScheduleTicketSelection(issued.id);
+  }
+  const flow = purchaseFlowState();
+  if (flow.open) {
+    flow.step = 4;
+    flow.completionStatus = "결제와 회원권 발급이 완료되었습니다";
+  }
+  renderProducts();
+  return true;
+}
+
 async function completePreparedPayment() {
   const context = preparedPaymentContext;
-  if (!context) return;
+  if (!context || showCompletedPreparedPaymentIfKnown(context)) return;
   const { product, sdk } = context;
   const requestedPaymentId = context.paymentId;
   const methodId = paymentMethodIdForRequest(context.methodId);
@@ -50,6 +72,10 @@ async function completePreparedPayment() {
   if (message) message.textContent = "결제 요청을 준비하는 중입니다.";
 
   try {
+    if (state.dataMode === "live" && preparedPayment?.localPaymentId) {
+      await syncMemberTicketsFromServer();
+      if (preparedPaymentContext !== context || showCompletedPreparedPaymentIfKnown(context)) return;
+    }
     if (!preparedPayment) {
       preparedPayment = await prepareServerPayment(product, requestedPaymentId, methodId);
       context.preparedPayment = preparedPayment;

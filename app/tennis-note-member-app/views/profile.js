@@ -202,6 +202,24 @@ function renderProfile() {
   const memberName = state.profile.nickname || realName || "회원";
   renderProfileAvatar($("#topProfileAvatar"), "small");
   renderProfileAvatar($("#profileAvatar"), "large");
+  renderProfileAvatar($("#homeProfileAvatar"), "small");
+  const homeName = $("#homeProfileCardName");
+  const homeLevel = $("#homeProfileCardLevel");
+  if (homeName) homeName.textContent = state.profile.nickname || state.profile.name || state.member?.name || "내 프로필";
+  if (homeLevel) {
+    const started = String(state.profile.startedAt || "").trim();
+    const today = localDateKey();
+    const years = /^\d{4}-\d{2}-\d{2}$/.test(started) && started <= today
+      ? Number(today.slice(0, 4)) - Number(started.slice(0, 4)) - (today.slice(5) < started.slice(5) ? 1 : 0)
+      : null;
+    const ntrp = state.profile.coachNtrp || state.profile.selfNtrp;
+    homeLevel.textContent = [
+      years == null ? "" : `시작 ${started}`,
+      years == null ? "" : years > 0 ? `구력 ${years}년` : "구력 1년 미만",
+      ntrp ? `NTRP ${ntrp}` : "",
+    ].filter(Boolean).join(" · ");
+    homeLevel.hidden = !homeLevel.textContent;
+  }
   if ($("#homeMemberGreeting")) $("#homeMemberGreeting").textContent = `${memberName}님, 오늘 수업을 확인하세요`;
   if ($("#homeAccountDetail")) $("#homeAccountDetail").textContent = "내 정보에서 프로필과 계정을 관리합니다.";
   if ($("#memberName")) $("#memberName").textContent = memberName;

@@ -1,15 +1,15 @@
 {
-  "version": "1.0.566",
-  "releaseId": "2026.11.03.02",
-  "appSurfaceVersion": "1.0.566",
+  "version": "1.0.573",
+  "releaseId": "2026.12.05.02",
+  "appSurfaceVersion": "1.0.573",
   "minimumNativeShellVersion": "1.0.118",
   "nativeUpdateMode": "bundled-shell",
   "nativePlatforms": {
     "android": {
       "minimumVersion": "1.0.245",
       "minimumBuild": 55,
-      "latestVersion": "1.0.474",
-      "latestBuild": 103,
+      "latestVersion": "1.0.566",
+      "latestBuild": 134,
       "availability": "available",
       "preparedVersion": null,
       "preparedBuild": null,
@@ -29,5 +29,5 @@
       "storeUrl": "https://apps.apple.com/app/id6790994818"
     }
   },
-  "deployedAt": "2026-11-03T16:48:13+09:00"
+  "deployedAt": "2026-12-05T01:55:43+09:00"
 }

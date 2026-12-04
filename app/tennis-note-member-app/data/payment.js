@@ -229,6 +229,9 @@ async function syncMemberPendingPaymentsFromServer() {
         const methodLabel = paymentMethodDefinitions.find((method) => method.id === methodId)?.label
           || (methodId === "bank_transfer" ? "계좌이체" : "결제");
         const status = String(row.status || "ready").toLowerCase();
+        const bankState = String(row.bankTransferState || "").toLowerCase();
+        const dueAtMillis = Date.parse(String(row.depositDueAt || ""));
+        const expired = methodId === "bank_transfer" && Number.isFinite(dueAtMillis) && Date.now() > dueAtMillis;
         return {
           paymentId: String(row.paymentId || ""),
           serverPaymentId: String(row.localPaymentId || ""),
@@ -237,9 +240,18 @@ async function syncMemberPendingPaymentsFromServer() {
           amountLabel: Number(row.amount || 0) > 0 ? `${Number(row.amount).toLocaleString("ko-KR")}원` : "금액 확인",
           coach: "담당 코치 확인",
           method: methodLabel,
-          status: status === "failed" ? "결제 실패 · 취소 후 다시 시도" : "결제 미완료 · 대기 취소 가능",
+          status: bankState === "confirmation_failed"
+            ? "입금 확인 · 회원권 처리 확인 필요"
+            : bankState === "confirming"
+              ? "입금·회원권 처리 중"
+              : status === "verified"
+                ? "결제 확인 · 회원권 처리 확인 필요"
+            : expired
+              ? "입금기한 지남 · 입금했다면 관리자 문의"
+              : status === "failed" ? "결제 실패 · 취소 후 다시 시도"
+                : methodId === "bank_transfer" ? "입금 확인 대기 · 취소 가능" : "결제 대기 · 취소 가능",
           serverSynced: true,
-          cancellable: ["ready", "failed"].includes(status),
+          cancellable: ["ready", "failed"].includes(status) && !["confirming", "confirmed", "confirmation_failed"].includes(bankState),
           createdAt: String(row.createdAt || ""),
           depositDueAt: String(row.depositDueAt || ""),
         };
@@ -259,6 +271,50 @@ async function syncMemberPendingPaymentsFromServer() {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function loadMemberPaymentReceipt(button) {
+  const client = window.TennisNoteDataClient;
+  const token = client?.getSession?.()?.access_token;
+  const status = button.nextElementSibling;
+  if (!status || button.disabled) return;
+  if (!token) {
+    status.textContent = "로그인 후 다시 확인해 주세요.";
+    return;
+  }
+  const hadButtonFocus = button === document.activeElement;
+  button.disabled = true;
+  status.textContent = "영수증을 확인하고 있습니다.";
+  try {
+    const result = await client.invokeFunction("portone-payment/member-receipt", {
+      body: { paymentId: button.dataset.memberReceipt },
+    });
+    if (!button.isConnected) return;
+    if (client.getSession?.()?.access_token !== token) {
+      status.textContent = "로그인 상태가 바뀌었습니다. 다시 확인해 주세요.";
+      return;
+    }
+    if (!result?.receiptUrl) {
+      status.textContent = "온라인 영수증이 제공되지 않는 결제입니다.";
+      return;
+    }
+    const url = new URL(result.receiptUrl);
+    if (url.protocol !== "https:" || url.username || url.password) throw new Error("invalid_receipt_url");
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "영수증 열기";
+    status.replaceChildren(link);
+    if (hadButtonFocus && (document.activeElement === button || document.activeElement === document.body)) {
+      link.focus();
+    }
+    button.hidden = true;
+  } catch {
+    if (button.isConnected) status.textContent = "영수증을 불러오지 못했습니다. 다시 확인해 주세요.";
+  } finally {
+    button.disabled = false;
   }
 }
 

@@ -52,7 +52,7 @@ function renderMemberScheduleTicketPicker() {
         ${tickets.map((ticket) => `
           <button class="member-ticket-picker-button ${String(ticket.id) === selectedTicketId ? "is-active" : ""}" type="button" data-member-ticket-filter="${escapeHtml(ticket.id)}">
             <span>${escapeHtml(memberTicketCompactLabel(ticket))}</span>
-            <small>잔여 ${Math.max(0, Number(ticket.remaining) || 0)}회</small>
+            <small>${escapeHtml(memberScheduleTicketAvailability(ticket))}</small>
           </button>`).join("")}
       </div>
     </section>`;
@@ -209,17 +209,21 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
 function renderMemberOwnSchedule() {
   const ownLessons = memberDisplayLessons(currentWeekMemberLessons());
   const pendingSchedules = currentWeekPendingPurchaseSchedules();
+  const week = activeMemberWeek();
+  const today = localDateKey();
+  const canChange = ownLessons.some((lesson) => (!lesson.lessonDate || lesson.lessonDate >= today) && memberLessonCanRequestChange(lesson));
   return `
-    <section class="member-own-schedule" aria-label="이번 주 내 일정">
+    <section class="member-own-schedule" aria-label="${escapeHtml(week.range)} 확정 수업">
       <div class="member-own-schedule-head">
-        <strong>이번 주 내 수업</strong>
-        ${ownLessons.length ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
+        <strong>확정 수업</strong>
+        ${canChange ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
       </div>
       <div class="member-own-lesson-list">
         ${ownLessons.length
           ? ownLessons.map((lesson) => {
               const change = memberLessonChangeContext(lesson);
               const round = memberScheduleRoundLabel(lesson, true);
+              const action = lesson.lessonDate >= today && memberLessonCanRequestChange(lesson) ? "변경" : "상세";
               return `
               <button class="member-own-lesson" type="button" data-lesson="${lesson.id}"${memberDisplaySegmentAttrs(lesson)}>
                 <span class="member-own-lesson-date">${escapeHtml(lessonDateTimeLabel(lesson))}</span>
@@ -229,15 +233,17 @@ function renderMemberOwnSchedule() {
                     ? `<small class="member-lesson-change"><b>변경된 수업</b><i>변경 전 ${escapeHtml(change.original)}</i><i>현재 ${escapeHtml(change.current)}</i></small>`
                     : `<small>${escapeHtml(lesson.type || "레슨")}</small>`}
                 </span>
-                <span class="member-own-lesson-action">변경</span>
+                <span class="member-own-lesson-action">${(!lesson.lessonDate || lesson.lessonDate >= today) && memberLessonCanRequestChange(lesson) ? "변경" : "상세"}</span>
               </button>`;
             }).join("")
           : pendingSchedules.length
             ? '<p class="member-mobile-empty">결제 확인 후 이곳에 정식 수업으로 표시됩니다.</p>'
             : memberEmptyState({
-              title: "이번 주 수업이 없습니다",
-              reason: "회원권이 있다면 시간표에서 예약 가능한 시간을 확인해 주세요.",
-              action: { label: "시간표 보기", homeAction: "makeup" },
+              title: "선택한 주에 확정 수업이 없어요",
+              ...(week.endDate >= localDateKey() ? {
+                reason: "예약할 수 있는 시간은 변경·보강·예약 화면에서 확인하세요.",
+                action: { label: "가능한 시간 보기", homeAction: "makeup" },
+              } : {}),
               compact: true,
             })}
       </div>
@@ -505,12 +511,16 @@ function renderDynamicMemberSchedule() {
     return;
   }
   if (!memberAssignedCoachRoleIds().size && !memberInitialCoachSelectionSource()) {
+    const hasTicket = currentLiveTickets().length > 0 || upcomingLiveTickets().length > 0;
+    const refreshFailed = state.ticketSyncStatus?.tone === "alert";
     $("#scheduleGrid").innerHTML = `
       ${memberEmptyState({
-        title: "시간표를 열 수 없습니다",
-        reason: "현재 로그인 계정에 담당 코치가 연결된 회원권이 없습니다. 관리자에게 계정 연결을 요청해 주세요.",
+        title: refreshFailed ? "회원권을 다시 확인해 주세요" : hasTicket ? "담당 코치 연결이 필요합니다" : "현재 이용 가능한 회원권이 없습니다",
+        reason: refreshFailed ? "회원권 정보를 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 열어 주세요."
+          : hasTicket ? "관리자에게 회원권의 담당 코치 연결을 요청해 주세요." : "회원권을 구매하면 수업 시간을 확인할 수 있습니다.",
         compact: true,
-      })}`;
+      })}
+      ${!refreshFailed && !hasTicket ? '<button class="small-button" type="button" data-view="shopView">회원권 보기</button>' : ""}`;
     return;
   }
   $("#scheduleGrid").innerHTML = `

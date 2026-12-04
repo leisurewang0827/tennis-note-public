@@ -326,6 +326,7 @@ function adminScheduleDateLabel(day) {
 }
 
 function goToAdminScheduleToday() {
+  if (window.TennisNoteScheduleV2Admin?.goToToday?.()) return;
   state.activeAdminWeekIndex = 0;
   state.selectedScheduleDay = currentScheduleDay();
   syncAdminScheduleWeek();

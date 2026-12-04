@@ -92,11 +92,13 @@ async function syncMemberNotificationsFromServer(profile = null) {
   try {
     const rows = await client.selectRows("tn_notifications", {
       select: "id,user_id,channel,template_key,title,body,payload,scheduled_at,sent_at,status,created_at",
-      filters: { user_id: profileId },
+      filters: { user_id: profileId, channel: "app", status: "sent" },
+      order: "sent_at.desc.nullslast,created_at.desc,id.desc",
       limit: 20,
     });
     const notifications = (rows || [])
-      .filter((row) => row.channel === "app")
+      .filter((row) => row.channel === "app" && row.status === "sent")
+      .filter((row, index, all) => all.findIndex((other) => other.id === row.id) === index)
       .map((row) => normalizeLiveNotification(row))
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const previousKey = state.lastLiveNotificationKey;
@@ -889,6 +891,18 @@ async function syncMemberTicketsFromServer(profile = null) {
     state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
     const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const currentTickets = currentLiveTickets();
+    const lowTickets = currentTickets.filter(isMemberRenewalNoticeTicket);
+    if (lowTickets.length && client.rpc) {
+      try {
+        const renewalStates = await client.rpc("tn_member_renewal_notice_states", {
+          target_ticket_ids: lowTickets.slice(0, 100).map((ticket) => ticket.id),
+        });
+        const byTicket = new Map((renewalStates || []).map((row) => [row.ticket_id, row.renewal_state]));
+        lowTickets.forEach((ticket) => { ticket.renewalNoticeState = byTicket.get(ticket.id) || ""; });
+      } catch {
+        // 구버전 서버에서도 다른 회원권과 일정은 계속 표시한다.
+      }
+    }
     const ticket = currentTickets[0] || upcomingLiveTickets()[0] || null;
     if (!ticket) {
       state.remaining = 0;
@@ -962,6 +976,7 @@ async function refreshMemberLiveSchedule(options = {}) {
   flight.promise = (async () => {
     await Promise.all([syncMemberTicketsFromServer(), syncMemberRefundRequests(), syncMemberPendingPurchaseSchedulesFromServer()]);
     if (String(state.member?.profileId || "") !== profileId || memberHomeScheduleEpoch !== epoch) return false;
+    showCompletedPreparedPaymentIfKnown(preparedPaymentContext);
     flight.key = `${memberHomeScheduleReadKey()}:${home ? "home" : memberScheduleV2Context().key}`;
     const [lessonsSynced, requestsSynced, notificationResult] = await Promise.all([
       syncMemberLessonsFromServer(null, { force }),
