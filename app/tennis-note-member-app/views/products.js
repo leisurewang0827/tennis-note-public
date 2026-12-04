@@ -174,6 +174,8 @@ function renderMembershipPurchaseFlow() {
   if (flow.step !== 4 && normalizeSelectedPaymentMethod() !== "bank_transfer") preloadPortOneSdk();
 }
 
+const renderedMemberPaymentHistory = new WeakMap();
+
 function renderProducts() {
   renderPaymentGatewayStatus();
   renderCurrentTicketPanel();
@@ -184,7 +186,8 @@ function renderProducts() {
   const passItems = membershipPassRecords();
   const passPage = normalizePage("expired", passItems.length);
   const visiblePassItems = paginateItems(passItems, passPage);
-  $("#paymentRequests").innerHTML =
+  const paymentRequests = $("#paymentRequests");
+  const paymentHistoryMarkup =
     visiblePassItems
       .map(
         (pass) => `
@@ -205,7 +208,12 @@ function renderProducts() {
             ${pass.cancellable ? `<button class="small-button danger-button" type="button" data-cancel-pending-purchase="${escapeHtml(pass.paymentId)}" data-pending-purchase-title="${escapeHtml(pass.title || "회원권")}" ${pendingPaymentCancelInFlight.has(pass.paymentId) ? "disabled" : ""}>${pendingPaymentCancelInFlight.has(pass.paymentId) ? "취소 중" : "대기 취소"}</button>` : ""}
           </article>`,
       )
-      .join("") || "";
+      .join("");
+  // 같은 내역을 갱신할 때 열린 상세와 영수증 링크를 유지합니다.
+  if (renderedMemberPaymentHistory.get(paymentRequests) !== paymentHistoryMarkup) {
+    paymentRequests.innerHTML = paymentHistoryMarkup;
+    renderedMemberPaymentHistory.set(paymentRequests, paymentHistoryMarkup);
+  }
   renderListPager("paymentRequestsPager", "expired", passPage, passItems.length);
   const supportDetails = $("#membershipSupportDetails");
   if (supportDetails) {

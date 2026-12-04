@@ -1,9 +1,13 @@
+function memberPaymentWasCompleted(ticket) {
+  return ["verified", "refunded"].includes(ticket.paymentStatus)
+    || (ticket.paymentStatus === "cancelled" && ticket.refundStatus === "full" && ticket.refundedAmount > 0);
+}
+
 function memberRecordedPaidLabel(ticket) {
   if (ticket.paymentStatus === "failed") return "결제 실패";
-  if (ticket.paymentStatus === "cancelled") return "결제 취소";
-  if (ticket.paymentStatus === "refunded") return Number.isFinite(ticket.paymentAmount)
-    ? `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원` : "결제금액 확인";
-  if (ticket.paymentStatus !== "verified" || !Number.isFinite(ticket.paymentAmount)) return "결제금액 확인";
+  const completed = memberPaymentWasCompleted(ticket);
+  if (ticket.paymentStatus === "cancelled" && !completed) return "결제 취소";
+  if (!completed || !Number.isFinite(ticket.paymentAmount)) return "결제금액 확인";
   return `결제 ${ticket.paymentAmount.toLocaleString("ko-KR")}원`;
 }
 
@@ -113,9 +117,7 @@ function selectedNextText(log) {
 // ── 아래는 2차 정리에서 app.js 에서 더 옮겨온 것들 ──
 
 function membershipReceiptPaymentId(ticket) {
-  const completedPayment = ["verified", "refunded"].includes(ticket.paymentStatus)
-    || (ticket.paymentStatus === "cancelled" && ticket.refundStatus === "full" && ticket.refundedAmount > 0);
-  return completedPayment && ["card", "tosspay", "kakaopay", "naverpay"].includes(ticket.paymentMethod)
+  return memberPaymentWasCompleted(ticket) && ["card", "tosspay", "kakaopay", "naverpay"].includes(ticket.paymentMethod)
     ? ticket.providerPaymentId || ""
     : "";
 }

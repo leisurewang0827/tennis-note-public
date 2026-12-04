@@ -283,6 +283,7 @@ async function loadMemberPaymentReceipt(button) {
     status.textContent = "로그인 후 다시 확인해 주세요.";
     return;
   }
+  const hadButtonFocus = button === document.activeElement;
   button.disabled = true;
   status.textContent = "영수증을 확인하고 있습니다.";
   try {
@@ -306,7 +307,9 @@ async function loadMemberPaymentReceipt(button) {
     link.rel = "noopener noreferrer";
     link.textContent = "영수증 열기";
     status.replaceChildren(link);
-    if (button === document.activeElement) link.focus();
+    if (hadButtonFocus && (document.activeElement === button || document.activeElement === document.body)) {
+      link.focus();
+    }
     button.hidden = true;
   } catch {
     if (button.isConnected) status.textContent = "영수증을 불러오지 못했습니다. 다시 확인해 주세요.";
