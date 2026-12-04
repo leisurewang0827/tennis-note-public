@@ -2562,7 +2562,7 @@ body.schedule-v2-editor-open {
 
   .schedule-v2-head-actions {
     display: grid;
-    grid-template-columns: 36px 52px 36px;
+    grid-template-columns: 44px 52px 44px;
   }
 
   .schedule-v2-head-actions #scheduleV2RefreshButton {
@@ -2760,6 +2760,11 @@ body.schedule-v2-editor-open {
   font-size: 16px;
 }
 @media (max-width: 980px) {
+  .schedule-v2-head-actions button,
+  .schedule-v2-toolbar-actions > button {
+    min-height: 44px;
+    min-width: 44px;
+  }
   .schedule-v2-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

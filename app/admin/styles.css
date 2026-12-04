@@ -16236,12 +16236,9 @@ body[data-operations-role="coach"] #membersView .member-db-section--billing {
   }
 
   #billingView > .billing-action-grid {
-    grid-template-columns: repeat(4, minmax(118px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 10px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: thin;
   }
 
   #billingView > .billing-action-grid .billing-action-card {
@@ -16256,6 +16253,7 @@ body[data-operations-role="coach"] #membersView .member-db-section--billing {
 
   #billingView > .billing-action-grid .billing-action-card strong {
     font-size: 21px;
+    overflow-wrap: anywhere;
   }
 
   #billingView > .billing-action-grid .billing-action-card small {
@@ -16483,6 +16481,10 @@ body[data-operations-role="coach"] #membersView .member-db-section--billing {
 }
 
 @media (max-width: 560px) {
+  #billingView > .billing-action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .management-report-toolbar {
     align-items: stretch;
     flex-direction: column;
@@ -16579,12 +16581,25 @@ html[data-theme="dark"] #singleSheetPreviewModal {
 .admin-settlement-history dd { margin: 0; }
 @media (max-width: 600px) { .admin-settlement-history-controls { grid-template-columns: minmax(0, 1fr); } }
 
-@media (max-width: 768px) {
-  .billing-status-tabs {
+@media (max-width: 980px) {
+  .payment-queue-panel > .panel-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .payment-queue-panel .billing-status-tabs {
     flex-wrap: wrap;
     max-width: 100%;
+    min-width: 0;
   }
   .billing-status-tabs .segment {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .payment-queue-panel .billing-status-tabs .segment {
+    padding-inline: 6px;
+    gap: 4px;
   }
 }
