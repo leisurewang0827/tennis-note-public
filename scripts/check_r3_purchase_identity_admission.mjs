@@ -849,7 +849,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (r562Requested(process.argv.slice(2), process.env)) { r562Main(process.argv.slice(2)); } else
     if (summaryRequested(process.argv.slice(2), process.env)) { summaryMain(process.argv.slice(2)); } else {
     if (prodLegacyRequested(process.argv, process.env)) { prodLegacyMain(process.argv[2]); }
-    else if(process.argv[3]==='--production'){productionMain(process.argv[2]);}
+    else if (process.argv[3] === '--production') {
+      const { requestsScheduleRelease573, verifyScheduleRelease573 } = await import('./check_schedule_release_573.mjs');
+      const { requestsScheduleRelease571, verifyScheduleRelease571 } = await import('./check_schedule_release_571.mjs');
+      if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
+        verifyScheduleRelease573(process.argv[2], r563Event);
+      } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
+        verifyScheduleRelease571(process.argv[2], r563Event);
+      } else {
+        productionMain(process.argv[2]);
+      }
+    }
     else {
     const mode=process.argv[2],term=process.argv[3]==="--term-history";
     const checkout=process.argv[3]==="--checkout-mode";
