@@ -1,9 +1,9 @@
 (function () {
   const release = Object.freeze({
-    version: "1.0.572",
-    releaseId: "2026.12.05.01",
-    appSurfaceVersion: "1.0.572",
-    deployedAt: "2026-12-05T00:31:57+09:00",
+    version: "1.0.573",
+    releaseId: "2026.12.05.02",
+    appSurfaceVersion: "1.0.573",
+    deployedAt: "2026-12-05T01:55:43+09:00",
     minimumNativeShellVersion: "1.0.118",
     nativeShell: {
       version: "1.0.428",
