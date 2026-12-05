@@ -6668,6 +6668,11 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: 13px; line-height: 1.28; color: #153c34; text-align: left;
 }
+.tn-history-trigger strong.tn-move-names {
+  white-space: normal;
+  word-break: keep-all;
+  max-height: 2.56em;
+}
 .tn-history-trigger span { font-size: 11px; color: #36584e; }
 @container (min-width: 146px) {
   .tn-history-trigger::after { content: "›"; position: absolute; right: 8px; top: calc(50% - 12px); font-size: 18px; }
