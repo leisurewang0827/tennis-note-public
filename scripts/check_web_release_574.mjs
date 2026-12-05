@@ -10,6 +10,18 @@ const changes = [
   "M\tscripts/check_r3_purchase_identity_admission.mjs",
   "A\tscripts/check_web_release_574.mjs",
 ].sort();
+const web575 = {
+  branch: "codex/tennisnote-web-575-grid-20261205",
+  title: "Release Tennis Note web 1.0.575",
+  base: "05cce15d5f3955f3379e681ab10ec157a3921655",
+  reviewed: "d98b3886075f0d20612d057e02048d80ad6f998f",
+  changes: [
+    "M\tscripts/check_r3_purchase_identity_admission.mjs",
+    "M\tscripts/check_web_release_574.mjs",
+  ].sort(),
+  version: "1.0.575",
+  releaseId: "2026.12.05.04",
+};
 const workflows = {
   "Tennis Note Public PWA CI": ".github/workflows/tennisnote-public-ci.yml",
   "Deploy Tennis Note short URLs": ".github/workflows/deploy-cloudflare-pages.yml",
@@ -22,10 +34,11 @@ const git = (...args) => execFileSync("git", args, {
 const parents = (revision) => git("show", "-s", "--format=%P", revision).split(" ");
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const requireCondition = (condition, code) => {
-  if (!condition) throw new Error(`WEB574_${code}`);
+  if (!condition) throw new Error(`WEB_RELEASE_${code}`);
 };
 
-export function verifyWebRelease574(mode, event, env = process.env) {
+function verifyWebRelease(mode, event, env, admission) {
+  const { branch, title, base, reviewed, changes, version, releaseId } = admission;
   const checkout = git("rev-parse", "HEAD");
   const workflow = workflows[env.GITHUB_WORKFLOW];
   const ci = env.GITHUB_WORKFLOW === "Tennis Note Public PWA CI";
@@ -55,7 +68,17 @@ export function verifyWebRelease574(mode, event, env = process.env) {
     git("rev-parse", "HEAD:tests") === git("rev-parse", `${reviewed}:tests`) && equal(changed, changes), "SOURCE");
 
   const release = JSON.parse(readFileSync("app/release.json", "utf8"));
-  requireCondition(release.version === "1.0.574" && release.releaseId === "2026.12.05.03", "RELEASE");
+  requireCondition(release.version === version && release.releaseId === releaseId, "RELEASE");
   if (ci && env.GITHUB_EVENT_NAME === "push") appendFileSync(env.GITHUB_OUTPUT, "scoped=true\n");
   console.log(JSON.stringify({ status: "SOURCE_PROVEN", release: release.version, reviewed, checkout }));
+}
+
+export function verifyWebRelease574(mode, event, env = process.env) {
+  return verifyWebRelease(mode, event, env, {
+    branch, title, base, reviewed, changes, version: "1.0.574", releaseId: "2026.12.05.03",
+  });
+}
+
+export function verifyWebRelease575(mode, event, env = process.env) {
+  return verifyWebRelease(mode, event, env, web575);
 }
