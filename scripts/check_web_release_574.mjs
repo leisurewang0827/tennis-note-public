@@ -50,9 +50,8 @@ const web578 = {
   branch: "codex/tennisnote-web-578-schedule-entry-20261205",
   title: "Release Tennis Note web 1.0.578",
   base: "5ec15137fac211b3cc4de356265e7330bdc30e96",
-  reviewed: "7ad20be314100a3e13b33a32e0face4ab7590dc6",
+  reviewed: "de45b29bb7c2b648982500629924e8d052d09407",
   changes: [
-    "M\tscripts/check_r3_purchase_identity_admission.mjs",
     "M\tscripts/check_web_release_574.mjs",
   ].sort(),
   version: "1.0.578",
