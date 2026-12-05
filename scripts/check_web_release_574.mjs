@@ -85,9 +85,8 @@ const web581 = {
   branch: "codex/tennisnote-web-581-admin-workflow-20261205",
   title: "Release Tennis Note web 1.0.581",
   base: "9d8eac5574c1a6108051f19f33e3429abd249f9f",
-  reviewed: "7d15e8db2c1165eba7ddf5f436b3ee95affd50bd",
+  reviewed: "1ffa13c172dac1094b5ae5548591df324596c33f",
   changes: [
-    "M\tscripts/check_r3_purchase_identity_admission.mjs",
     "M\tscripts/check_web_release_574.mjs",
   ].sort(),
   version: "1.0.581",

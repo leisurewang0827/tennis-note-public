@@ -899,6 +899,21 @@ h2 {
   line-height: 1.4;
 }
 
+@media (min-width: 901px) {
+  .topbar-actions,
+  .topbar-actions .global-search-shell {
+    min-width: 0;
+  }
+
+  .topbar-actions .global-search-shell {
+    width: 280px;
+  }
+}
+
+.global-search-shell input {
+  min-width: 0;
+}
+
 .global-search-shell .search-box {
   min-width: 0;
   width: 100%;

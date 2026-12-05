@@ -22,8 +22,8 @@ jobs:
     environment: development
     env:
       CANDIDATE: ${{ inputs.candidate_sha }}
-      EXPECTED_CANDIDATE: 45a4be637d2e92f5759e1884867d1bbaba0f8f18
-      EXPECTED_TREE: 008fd0fe0aed52047f1dc83544a9d546553ba2d2
+      EXPECTED_CANDIDATE: f5c5796c3d44e664728a9340172b6fb7dea8eb09
+      EXPECTED_TREE: 60140abc4e36472dc47acd7c0e44886e4921eb1e
       TENNISNOTE_ENVIRONMENT: development
       TENNISNOTE_PAYMENTS_ENABLED: "false"
       TENNISNOTE_SUPABASE_URL: ${{ secrets.DEV_TENNISNOTE_SUPABASE_URL }}
