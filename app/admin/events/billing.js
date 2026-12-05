@@ -25,13 +25,18 @@ function bindBillingEvents() {
   $("#onsitePaymentModal")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeOnsitePaymentModal();
   });
-  $("#onsitePaymentSourceTicket")?.addEventListener("change", () => syncOnsitePaymentSourceTickets({ preserveEmpty: true }));
+  $("#onsitePaymentSourceTicket")?.addEventListener("change", () => syncOnsitePaymentSourceTickets({ keepSelection: true }));
   $("#onsitePaymentProduct")?.addEventListener("change", () => {
     syncOnsitePaymentCoaches();
     updateOnsitePaymentAmount();
     syncOnsitePaymentScheduleChoice();
   });
   $("#onsitePaymentMethod")?.addEventListener("change", updateOnsitePaymentAmount);
+  $("#onsiteMembershipLink")?.addEventListener("click", () => {
+    closeOnsitePaymentModal();
+    setView("members");
+    $("#memberListSearch")?.focus();
+  });
   $("#onsitePaymentForm")?.addEventListener("submit", submitOnsitePayment);
   $("#billingMonthFilter")?.addEventListener("change", (event) => {
     clearAdminBillingRepairContext();

@@ -546,7 +546,14 @@ function updateOnsitePaymentAmount() {
   const product = onsitePaymentProducts().find(({ server }) => String(server.id) === String($("#onsitePaymentProduct")?.value));
   const method = $("#onsitePaymentMethod")?.value || "bank_transfer";
   const amount = Number(method === "card" ? product?.server?.card_price : product?.server?.cash_price) || 0;
-  if ($("#onsitePaymentAmount")) $("#onsitePaymentAmount").value = String(Math.max(0, Math.round(amount)));
+  const source = $("#onsitePaymentSourceTicket").value;
+  const needsPartner = source === "new" && Number(product?.server.group_size) === 2;
+  const ready = Boolean(source && product && !needsPartner);
+  $("#onsitePaymentAmount").value = ready ? String(Math.max(0, Math.round(amount))) : "";
+  for (const id of ["Amount", "Method", "Date", "StartDate"]) $("#onsitePayment" + id).disabled = !ready;
+  $("#onsitePaymentCoach").disabled = !ready || source !== "new";
+  $("#onsitePaymentMessage").textContent = needsPartner ? "2:1 첫 등록은 회원권 목록에서 파트너를 연결해 주세요." : "";
+  $("#onsitePaymentForm button[type='submit']").disabled = !ready || $("#onsitePaymentForm").dataset.purchaseSubmitting === "true";
 }
 
 async function submitOnsitePayment(event) {
@@ -554,7 +561,9 @@ async function submitOnsitePayment(event) {
   const form = event.currentTarget || $("#onsitePaymentForm");
   if (!form || form.dataset.purchaseSubmitting === "true") return;
   const userId = $("#onsitePaymentMember")?.value || "";
-  const sourceTicketId = $("#onsitePaymentSourceTicket")?.value || "";
+  const sourceChoice = $("#onsitePaymentSourceTicket")?.value;
+  if (!sourceChoice || (sourceChoice === "new" && $("#onsitePaymentProduct").selectedOptions[0]?.dataset.groupSize === "2")) return;
+  const sourceTicketId = sourceChoice === "new" ? "" : sourceChoice;
   const productId = $("#onsitePaymentProduct")?.value || "";
   const coachRoleId = $("#onsitePaymentCoach")?.value || "";
   const paymentMethod = $("#onsitePaymentMethod")?.value || "";
@@ -709,7 +718,7 @@ async function submitOnsitePayment(event) {
       : "저장하지 못했습니다. 회원·상품·권한을 확인해 주세요.";
   } finally {
     delete form.dataset.purchaseSubmitting;
-    if (submit?.isConnected) submit.disabled = false;
+    if (submit?.isConnected) submit.disabled = $("#onsitePaymentAmount").disabled;
   }
 }
 
