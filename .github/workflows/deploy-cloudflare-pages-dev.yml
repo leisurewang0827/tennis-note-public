@@ -74,20 +74,36 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
         run: |
-          python - <<'PY'
+          cat > "$RUNNER_TEMP/check-dev-preview-targets.py" <<'PY'
+          import hashlib
+          import json
           import os
+          import re
+          import sys
           from pathlib import Path
-          from scripts.check_r3_dev_deployment import verify_live_target
-          proof = verify_live_target(os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"], os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"])
-          (Path(os.environ["RUNNER_TEMP"]) / "dev-live-proof").write_text(proof)
+          from scripts.check_r3_dev_deployment import cloudflare_get, EXPECTED_PROJECT_DOMAINS
+
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          assert re.fullmatch(r"[a-f0-9]{32}", account) and token
+          assert hashlib.sha256(account.encode()).hexdigest() == os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"]
+          canonical = {}
+          for name, domain in EXPECTED_PROJECT_DOMAINS.items():
+              result = cloudflare_get(account, token, f"pages/projects/{name}")["result"]
+              assert result["name"] == name and result["production_branch"] == "dev"
+              assert result["subdomain"] == domain and domain in result["domains"]
+              assert not {"tennisnote-app.pages.dev", "tennisnote-admin.pages.dev"}.intersection(result["domains"])
+              active = result["canonical_deployment"]
+              assert active["environment"] == "production" and active["id"]
+              canonical[name] = active["id"]
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "dev-canonical-deployments.json"
+          if sys.argv[1] == "before":
+              evidence.write_text(json.dumps(canonical))
+          else:
+              assert canonical == json.loads(evidence.read_text())
+              print("Existing Seoul development site deployments are unchanged")
           PY
+          PYTHONPATH="$PWD" python "$RUNNER_TEMP/check-dev-preview-targets.py" before
           npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=qa-579-mobile-readability --commit-hash="$EXPECTED_CANDIDATE"
           npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=qa-579-mobile-readability --commit-hash="$EXPECTED_CANDIDATE"
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from scripts.check_r3_dev_deployment import verify_live_target
-          proof = verify_live_target(os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"], os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"])
-          assert proof == (Path(os.environ["RUNNER_TEMP"]) / "dev-live-proof").read_text()
-          print("Existing development site deployments are unchanged")
-          PY
+          PYTHONPATH="$PWD" python "$RUNNER_TEMP/check-dev-preview-targets.py" after
