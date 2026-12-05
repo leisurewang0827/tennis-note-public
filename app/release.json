@@ -1,7 +1,7 @@
 {
-  "version": "1.0.580",
-  "releaseId": "2026.12.05.09",
-  "appSurfaceVersion": "1.0.580",
+  "version": "1.0.581",
+  "releaseId": "2026.12.05.10",
+  "appSurfaceVersion": "1.0.581",
   "minimumNativeShellVersion": "1.0.118",
   "nativeUpdateMode": "bundled-shell",
   "nativePlatforms": {
@@ -29,5 +29,5 @@
       "storeUrl": "https://apps.apple.com/app/id6790994818"
     }
   },
-  "deployedAt": "2026-12-05T19:29:14+09:00"
+  "deployedAt": "2026-12-05T19:58:49+09:00"
 }
