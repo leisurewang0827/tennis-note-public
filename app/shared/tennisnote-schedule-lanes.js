@@ -361,9 +361,14 @@
     const availability = restorable || control.includes("data-restore-absence-id=") || control.includes("data-coach-add-lesson") || control.includes("data-v2-origin-add");
     const caption = absence ? (row.current_lesson_date ? "불참 · 보강 예약" : availability ? "불참 · 보강 가능" : "불참") : "변경 · " + final;
     const detail = names + " · " + originTypes[row.kind] + " · " + caption;
+    // 표시용 구분점에서만 줄바꿈한다. 신청자·참가자 관계는 서버에서만 판단한다.
+    const wrap = rows.length === 1 && ["approved", "auto_approved"].includes(row.kind) && names.includes("·");
+    const heading = wrap
+      ? `<strong class="tn-move-names">${names.split("·").map(part => escape(part)).join("·<wbr>")}</strong>`
+      : `<strong>${escape(names)}</strong>`;
     return `<div class="tn-origin-cell tn-history-cell${occupied ? " with-lesson" : ""}${restorable ? " is-restorable" : ""}" style="${style}">
       <div hidden inert class="tn-history-source">${control}</div>
-      <button type="button" class="tn-history-trigger" data-tn-origin="${indexes[0]}" data-origin-indexes="${indexes.join(",")}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(detail)}"><strong>${escape(names)}</strong><span>${escape(caption)}</span></button>
+      <button type="button" class="tn-history-trigger" data-tn-origin="${indexes[0]}" data-origin-indexes="${indexes.join(",")}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(detail)}">${heading}<span>${escape(caption)}</span></button>
     </div>`;
   }
 
