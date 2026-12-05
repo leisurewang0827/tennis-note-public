@@ -1,0 +1,61 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+
+const repository = "leisurewang0827/tennis-note-public";
+const branch = "codex/tennisnote-web-574-prod-20261205";
+const title = "Release Tennis Note web 1.0.574";
+const base = "9fcff91fb508578e3e254bb84ce671f5e937c40d";
+const reviewed = "1ebdeb8fd1692c76a8827582a3a7ac5269292500";
+const changes = [
+  "M\tscripts/check_r3_purchase_identity_admission.mjs",
+  "A\tscripts/check_web_release_574.mjs",
+].sort();
+const workflows = {
+  "Tennis Note Public PWA CI": ".github/workflows/tennisnote-public-ci.yml",
+  "Deploy Tennis Note short URLs": ".github/workflows/deploy-cloudflare-pages.yml",
+  "Deploy Tennis Note web beta": ".github/workflows/deploy-pages.yml",
+};
+
+const git = (...args) => execFileSync("git", args, {
+  encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15000,
+}).trim();
+const parents = (revision) => git("show", "-s", "--format=%P", revision).split(" ");
+const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const requireCondition = (condition, code) => {
+  if (!condition) throw new Error(`WEB574_${code}`);
+};
+
+export function verifyWebRelease574(mode, event, env = process.env) {
+  const checkout = git("rev-parse", "HEAD");
+  const workflow = workflows[env.GITHUB_WORKFLOW];
+  const ci = env.GITHUB_WORKFLOW === "Tennis Note Public PWA CI";
+  requireCondition(workflow && mode === (ci ? "--ci-route" : "--production-source") &&
+    env.GITHUB_REPOSITORY === repository && env.GITHUB_RUN_ATTEMPT === "1" &&
+    env.GITHUB_WORKFLOW_REF === `${repository}/${workflow}@${env.GITHUB_REF}` &&
+    env.GITHUB_SHA === checkout && env.GITHUB_WORKFLOW_SHA === checkout &&
+    !git("status", "--porcelain", "--untracked-files=all"), "CONTEXT");
+
+  let revision = checkout;
+  if (env.GITHUB_EVENT_NAME === "pull_request") {
+    const pr = event.pull_request;
+    revision = pr.head.sha;
+    requireCondition(ci && pr.title === title && pr.head.ref === branch &&
+      pr.head.repo?.full_name === repository && pr.base.ref === "main" && pr.base.sha === base &&
+      /^[a-f0-9]{40}$/.test(revision) && env.GITHUB_REF === `refs/pull/${event.number}/merge` &&
+      equal(parents(revision), [reviewed]) && equal(parents(checkout), [base, revision]), "PULL_REQUEST");
+  } else {
+    requireCondition(env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main" &&
+      env.GITHUB_REF_TYPE === "branch" && event.before === base && event.after === checkout &&
+      event.head_commit?.message?.split("\n", 1)[0] === title && equal(parents(checkout), [base]), "MAIN");
+  }
+
+  const changed = git("diff", "--no-renames", "--name-status", reviewed, revision).split("\n").sort();
+  requireCondition(git("rev-parse", "HEAD^{tree}") === git("rev-parse", `${revision}^{tree}`) &&
+    git("rev-parse", "HEAD:app") === git("rev-parse", `${reviewed}:app`) &&
+    git("rev-parse", "HEAD:tests") === git("rev-parse", `${reviewed}:tests`) && equal(changed, changes), "SOURCE");
+
+  const release = JSON.parse(readFileSync("app/release.json", "utf8"));
+  requireCondition(release.version === "1.0.574" && release.releaseId === "2026.12.05.03", "RELEASE");
+  if (ci && env.GITHUB_EVENT_NAME === "push") appendFileSync(env.GITHUB_OUTPUT, "scoped=true\n");
+  console.log(JSON.stringify({ status: "SOURCE_PROVEN", release: release.version, reviewed, checkout }));
+}
