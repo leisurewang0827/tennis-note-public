@@ -215,6 +215,16 @@ function isFrontDeskDeposit(item) {
     && !["confirming", "confirmation_failed", "cancelled", "expired"].includes(String(item.bankTransferState || ""));
 }
 
+function billingGroupsForMonth(items) {
+  const all = groupedBillingAttempts(items);
+  const groups = {
+    deposit: groupedBillingAttempts(items.filter(isFrontDeskDeposit)),
+    all, action: [], verifying: [], done: [], refund: [],
+  };
+  all.forEach((entry) => groups[billingFilterGroup(entry.primary)]?.push(entry));
+  return groups;
+}
+
 function renderBillingMonthNavigation(items) {
   const host = $("#billingMonthNavigation");
   if (!host) return;
@@ -239,17 +249,11 @@ function renderBillingMonthNavigation(items) {
     months.get(month).push(item);
   }
   for (const month of [...months.keys()].sort().reverse()) {
-    const rows = months.get(month);
-    const deposit = groupedBillingAttempts(rows.filter(isFrontDeskDeposit)).length;
-    const groups = groupedBillingAttempts(rows).map(({ primary }) => primary).filter((item) => !isFrontDeskDeposit(item));
-    const counts = {
-      deposit,
-      action: groups.filter((item) => billingFilterGroup(item) === "action").length,
-      verifying: groups.filter((item) => billingFilterGroup(item) === "verifying").length,
-      refund: groups.filter((item) => billingFilterGroup(item) === "refund" && !["cancelled", "refunded"].includes(item.status)).length,
-    };
-    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불 처리" })) {
-      if (counts[key]) options.set(month + "|" + key, month + " " + label + " " + counts[key] + "건");
+    const groups = billingGroupsForMonth(months.get(month));
+    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불" })) {
+      const entries = groups[key];
+      if (key === "refund" && !entries.some(({ primary }) => !["cancelled", "refunded"].includes(primary.status))) continue;
+      if (entries.length) options.set(month + "|" + key, month + " " + label + " " + entries.length + "건");
     }
   }
   host.hidden = !options.size;
@@ -271,14 +275,9 @@ function renderBilling() {
     : currentBillingMonthKst();
   const branchBillings = operationBranchBillings();
   const operationalMonthBillings = branchBillings.filter((item) => billingOperationalMonthMatches(item, state.billingMonth));
-  const groupedOperationalBillings = groupedBillingAttempts(operationalMonthBillings);
-  const billingGroups = {
-    deposit: groupedBillingAttempts(operationalMonthBillings.filter(isFrontDeskDeposit)),
-    undated: groupedBillingAttempts(branchBillings.filter((item) => isFrontDeskDeposit(item)
-      && !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingEffectiveDate(item).slice(0, 7)))),
-    action: [], verifying: [], done: [], refund: [],
-  };
-  groupedOperationalBillings.forEach((entry) => billingGroups[billingFilterGroup(entry.primary)]?.push(entry));
+  const billingGroups = billingGroupsForMonth(operationalMonthBillings);
+  billingGroups.undated = groupedBillingAttempts(branchBillings.filter((item) => isFrontDeskDeposit(item)
+    && !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingEffectiveDate(item).slice(0, 7))));
   const rechargeTargets = operationBranchTickets().filter((ticket) => ticket.remaining <= 1);
   const { monthPaidBillings, monthPaidAmount } = billingMonthSales(branchBillings, state.billingMonth);
   const undated = $('[data-billing-filter="undated"]');

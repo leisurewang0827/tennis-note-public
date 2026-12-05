@@ -88,3 +88,37 @@ test("explicit bank confirmation failure remains a failure for paid without tick
   const result=ctx.approval({status:"paid",ticketId:"",bankTransferState:"confirmation_failed"});
   assert.equal(result.label,"회원권 처리 실패"); assert.equal(result.tone,"danger");
 });
+
+test("past payment shortcuts count the same groups as the destination tabs", () => {
+  const source = section(billing, "function isFrontDeskDeposit(", "function renderBilling(")
+    + section(payment, "function billingOperationalMonthMatches(", "function billingAttemptSummary(")
+    + section(read("app/admin/domain/common.js"), "function billingFilterGroup(", "function paymentCancellationAuditDetail(")
+    + "function monthTabGroups() {" + section(billing, "  const operationalMonthBillings = ", "  const rechargeTargets = ") + "return billingGroups;}";
+  const row = (id, status, extra = {}) => ({ serverPaymentId:id, member:id, status,
+    createdAt:"2026-08-15T00:00:00Z", method:"card", ...extra });
+  const rows = [
+    row("old-deposit", "server_ready", { method:"bank_transfer" }),
+    row("a", "failed", { purchaseIntentKey:"retry" }),
+    row("retry", "failed", { purchaseIntentKey:"retry" }),
+    row("b", "failed"), row("c", "check"), row("waiting", "unverified"),
+    row("refund-pending", "refund_manual_pending"), row("refunded", "refunded"),
+    row("unrelated", "refunded", { createdAt:"2026-07-15T00:00:00Z" }),
+  ];
+  const host = { replaceChildren() {}, append(select) { this.options = select.options; } };
+  const ctx = { $:()=>host, state:{billingMonth:"2026-12"}, adminBillingRepairContext:null, adminBankTransferOrder:"",
+    currentBillingMonthKst:()=>"2026-12", billingEffectiveDate:item=>item.createdAt.slice(0,10),
+    paymentCreatedAtMs:item=>Date.parse(item.createdAt), isStaleReadyPayment:item=>item.serverPaymentId==="old-deposit",
+    branchBillings:rows, document:{createElement:()=>({options:new Map(),setAttribute(){},add(item){this.options.set(item.value,item.label);}})},
+    Option:function(label,value){this.value=value;this.label=label;} };
+  vm.runInNewContext(source + "; renderBillingMonthNavigation(branchBillings)",ctx);
+  const options = host.options;
+  ctx.state.billingMonth = "2026-08";
+  const destination = vm.runInNewContext("monthTabGroups()",ctx);
+  assert.equal(destination.action.length,4);
+  assert.equal(destination.deposit.length,1);
+  for (const filter of ["action", "deposit", "verifying", "refund"]) {
+    const label = options.get("2026-08|" + filter);
+    assert.equal(Number(label?.match(/ (\d+)건$/)?.[1]),destination[filter].length,filter);
+  }
+  assert.equal(options.has("2026-07|refund"),false);
+});
