@@ -17,9 +17,9 @@
     </script>
     <link rel="icon" href="../tennis-note-member-app/assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tennis-note-member-app/assets/brand/app-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=1.0.580" />
+    <link rel="stylesheet" href="./styles.css?v=1.0.581" />
     <link rel="stylesheet" href="./schedule-v2-admin.css?v=schedule-v2-18" />
-    <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.580" />
+    <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.581" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
   </head>
   <body>
@@ -153,7 +153,6 @@
                   <h2>오늘 처리할 일</h2>
                   <button class="ghost-button" type="button" data-jump="settings" data-settings-tab="layout">화면 구성</button>
                 </div>
-                <button class="ghost-button" type="button" data-jump="billing">결제/정산 보기</button>
               </div>
               <div id="adminTaskList" class="ops-list"></div>
               <div id="adminTaskPager" class="dashboard-pager" aria-label="오늘 처리할 일 페이지" hidden></div>
@@ -515,6 +514,7 @@
             </details>
             <div class="schedule-v2-toolbar">
               <div class="schedule-v2-view-controls" role="group" aria-label="시간표 보기">
+                <button type="button" data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
                 <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
                 <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
                 <label id="scheduleV2DailyCoachField" hidden><span>코치</span><select id="scheduleV2DailyCoach"></select></label>
@@ -939,7 +939,7 @@
           <div class="dashboard-grid">
             <section class="panel table-panel payment-sheet-panel">
               <div class="panel-heading">
-                <div><h2>결제 확인·승인</h2><span class="source-pill">한 결제당 한 줄</span></div>
+                <div><h2>결제 확인·승인</h2></div>
                 <button class="ghost-button" type="button" id="syncServerPaymentsButton">서버 결제 새로고침</button>
               </div>
               <div id="serverPaymentSyncStatus" class="payment-sync-status"></div>
@@ -1910,9 +1910,12 @@
           <button class="ghost-button icon-close-button" type="button" data-close-onsite-payment aria-label="닫기">×</button>
         </div>
         <form id="onsitePaymentForm" class="onsite-payment-form">
-          <p class="onsite-cash-guide">회원권 목록에서 회원을 찾고 ‘회원권 등록’ 또는 ‘+ 다른 회원권’을 눌러 결제수단을 ‘현금’으로 선택하세요.</p>
-          <label><span>회원</span><select id="onsitePaymentMember" required></select></label>
-          <label><span>등록 방식</span><select id="onsitePaymentSourceTicket"></select></label>
+          <div class="onsite-cash-guide">
+            <div id="onsitePaymentGuide">계좌이체·현장 카드는 여기서 수납하세요. 현금 또는 2:1 첫 등록은 회원권 목록에서 ‘회원권 등록’ 또는 ‘+ 다른 회원권’을 선택한 뒤 현금 결제수단을 고르거나 파트너를 연결하세요.</div>
+            <button type="button" class="ghost-button" id="onsiteMembershipLink">회원권 목록으로</button>
+          </div>
+          <label><span>회원</span><select id="onsitePaymentMember" aria-describedby="onsitePaymentGuide" required></select></label>
+          <label><span>등록 방식</span><select id="onsitePaymentSourceTicket" required disabled></select></label>
           <label><span>회원권 상품</span><select id="onsitePaymentProduct" required></select></label>
           <label><span>담당 코치</span><select id="onsitePaymentCoach" required></select></label>
           <label><span>결제수단</span>
@@ -2233,84 +2236,84 @@
     </div>
 
     <script src="../shared/config.local.js?v=local"></script>
-    <script src="../shared/tennisnote-escape-html.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-data-client.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-schedule-revision.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-schedule-lanes.js?v=1.0.580"></script>
+    <script src="../shared/tennisnote-escape-html.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-data-client.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-schedule-revision.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-schedule-lanes.js?v=1.0.581"></script>
     <script src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
-    <script src="../shared/tennisnote-curriculum-search.js?v=1.0.580"></script>
+    <script src="../shared/tennisnote-curriculum-search.js?v=1.0.581"></script>
     <script src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script src="../shared/tennisnote-release.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-release-updater.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-ui-language.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-ticket-state.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-settlement-adjustment.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-comment-draft.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-input-guard.js?v=1.0.580"></script>
+    <script src="../shared/tennisnote-release.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-release-updater.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-ui-language.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-ticket-state.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-settlement-adjustment.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-comment-draft.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-input-guard.js?v=1.0.581"></script>
     <script src="../shared/tennisnote-issue-reporter.js?v=issue-reporter-4"></script>
-    <script src="../shared/tennisnote-single-sheet-snapshot.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-single-sheet-batch.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-single-sheet-transport.js?v=1.0.580"></script>
-    <script src="../shared/tennisnote-single-sheet-preview-ui.js?v=1.0.580"></script>
-    <script src="./catalog.js?v=1.0.580"></script>
-    <script src="./settings.js?v=1.0.580"></script>
-    <script src="./domain/values.js?v=1.0.580"></script>
-    <script src="./domain/lessons.js?v=1.0.580"></script>
-    <script src="./domain/billing.js?v=1.0.580"></script>
-    <script src="./domain/tickets.js?v=1.0.580"></script>
-    <script src="./domain/coaches.js?v=1.0.580"></script>
-    <script src="./domain/schedule.js?v=1.0.580"></script>
-    <script src="./domain/payment.js?v=1.0.580"></script>
-    <script src="./domain/policy.js?v=1.0.580"></script>
-    <script src="./domain/record.js?v=1.0.580"></script>
-    <script src="./domain/members.js?v=1.0.580"></script>
-    <script src="./domain/common.js?v=1.0.580"></script>
-    <script src="./events/billing.js?v=1.0.580"></script>
-    <script src="./events/common.js?v=1.0.580"></script>
-    <script src="./events/data.js?v=1.0.580"></script>
-    <script src="./events/delegated.js?v=1.0.580"></script>
-    <script src="./events/members.js?v=1.0.580"></script>
-    <script src="./events/notes.js?v=1.0.580"></script>
-    <script src="./events/reports.js?v=1.0.580"></script>
-    <script src="./events/schedule.js?v=1.0.580"></script>
-    <script src="./events/settings.js?v=1.0.580"></script>
-    <script src="./views/billing.js?v=1.0.580"></script>
-    <script src="./views/common.js?v=1.0.580"></script>
-    <script src="./views/dashboard.js?v=1.0.580"></script>
-    <script src="./views/data.js?v=1.0.580"></script>
-    <script src="./views/makeup.js?v=1.0.580"></script>
-    <script src="./views/members.js?v=1.0.580"></script>
-    <script src="./views/notes.js?v=1.0.580"></script>
-    <script src="./views/reports.js?v=1.0.580"></script>
-    <script src="./views/schedule.js?v=1.0.580"></script>
-    <script src="./views/settings.js?v=1.0.580"></script>
-    <script src="./data/billing.js?v=1.0.580"></script>
-    <script src="./data/common.js?v=1.0.580"></script>
-    <script src="./data/member.js?v=1.0.580"></script>
-    <script src="./data/schedule.js?v=1.0.580"></script>
-    <script src="./data/settings.js?v=1.0.580"></script>
-    <script src="./forms/coach.js?v=1.0.580"></script>
-    <script src="./forms/common.js?v=1.0.580"></script>
-    <script src="./forms/member.js?v=1.0.580"></script>
-    <script src="./forms/schedule.js?v=1.0.580"></script>
-    <script src="./actions/billing.js?v=1.0.580"></script>
-    <script src="./actions/coach.js?v=1.0.580"></script>
-    <script src="./actions/common.js?v=1.0.580"></script>
-    <script src="./actions/member.js?v=1.0.580"></script>
-    <script src="./actions/notice.js?v=1.0.580"></script>
-    <script src="./actions/report.js?v=1.0.580"></script>
-    <script src="./actions/schedule.js?v=1.0.580"></script>
-    <script src="./actions/settings.js?v=1.0.580"></script>
-    <script src="./ui/billing.js?v=1.0.580"></script>
-    <script src="./ui/common.js?v=1.0.580"></script>
-    <script src="./ui/member.js?v=1.0.580"></script>
-    <script src="./ui/schedule.js?v=1.0.580"></script>
-    <script src="./ui/settings.js?v=1.0.580"></script>
-    <script src="./storage.js?v=1.0.580"></script>
-    <script src="./views/tickets.js?v=1.0.580"></script>
-    <script src="./forms/policy.js?v=1.0.580"></script>
-    <script src="./forms/tickets.js?v=1.0.580"></script>
-    <script src="./app.js?v=1.0.580"></script>
+    <script src="../shared/tennisnote-single-sheet-snapshot.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-single-sheet-batch.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-single-sheet-transport.js?v=1.0.581"></script>
+    <script src="../shared/tennisnote-single-sheet-preview-ui.js?v=1.0.581"></script>
+    <script src="./catalog.js?v=1.0.581"></script>
+    <script src="./settings.js?v=1.0.581"></script>
+    <script src="./domain/values.js?v=1.0.581"></script>
+    <script src="./domain/lessons.js?v=1.0.581"></script>
+    <script src="./domain/billing.js?v=1.0.581"></script>
+    <script src="./domain/tickets.js?v=1.0.581"></script>
+    <script src="./domain/coaches.js?v=1.0.581"></script>
+    <script src="./domain/schedule.js?v=1.0.581"></script>
+    <script src="./domain/payment.js?v=1.0.581"></script>
+    <script src="./domain/policy.js?v=1.0.581"></script>
+    <script src="./domain/record.js?v=1.0.581"></script>
+    <script src="./domain/members.js?v=1.0.581"></script>
+    <script src="./domain/common.js?v=1.0.581"></script>
+    <script src="./events/billing.js?v=1.0.581"></script>
+    <script src="./events/common.js?v=1.0.581"></script>
+    <script src="./events/data.js?v=1.0.581"></script>
+    <script src="./events/delegated.js?v=1.0.581"></script>
+    <script src="./events/members.js?v=1.0.581"></script>
+    <script src="./events/notes.js?v=1.0.581"></script>
+    <script src="./events/reports.js?v=1.0.581"></script>
+    <script src="./events/schedule.js?v=1.0.581"></script>
+    <script src="./events/settings.js?v=1.0.581"></script>
+    <script src="./views/billing.js?v=1.0.581"></script>
+    <script src="./views/common.js?v=1.0.581"></script>
+    <script src="./views/dashboard.js?v=1.0.581"></script>
+    <script src="./views/data.js?v=1.0.581"></script>
+    <script src="./views/makeup.js?v=1.0.581"></script>
+    <script src="./views/members.js?v=1.0.581"></script>
+    <script src="./views/notes.js?v=1.0.581"></script>
+    <script src="./views/reports.js?v=1.0.581"></script>
+    <script src="./views/schedule.js?v=1.0.581"></script>
+    <script src="./views/settings.js?v=1.0.581"></script>
+    <script src="./data/billing.js?v=1.0.581"></script>
+    <script src="./data/common.js?v=1.0.581"></script>
+    <script src="./data/member.js?v=1.0.581"></script>
+    <script src="./data/schedule.js?v=1.0.581"></script>
+    <script src="./data/settings.js?v=1.0.581"></script>
+    <script src="./forms/coach.js?v=1.0.581"></script>
+    <script src="./forms/common.js?v=1.0.581"></script>
+    <script src="./forms/member.js?v=1.0.581"></script>
+    <script src="./forms/schedule.js?v=1.0.581"></script>
+    <script src="./actions/billing.js?v=1.0.581"></script>
+    <script src="./actions/coach.js?v=1.0.581"></script>
+    <script src="./actions/common.js?v=1.0.581"></script>
+    <script src="./actions/member.js?v=1.0.581"></script>
+    <script src="./actions/notice.js?v=1.0.581"></script>
+    <script src="./actions/report.js?v=1.0.581"></script>
+    <script src="./actions/schedule.js?v=1.0.581"></script>
+    <script src="./actions/settings.js?v=1.0.581"></script>
+    <script src="./ui/billing.js?v=1.0.581"></script>
+    <script src="./ui/common.js?v=1.0.581"></script>
+    <script src="./ui/member.js?v=1.0.581"></script>
+    <script src="./ui/schedule.js?v=1.0.581"></script>
+    <script src="./ui/settings.js?v=1.0.581"></script>
+    <script src="./storage.js?v=1.0.581"></script>
+    <script src="./views/tickets.js?v=1.0.581"></script>
+    <script src="./forms/policy.js?v=1.0.581"></script>
+    <script src="./forms/tickets.js?v=1.0.581"></script>
+    <script src="./app.js?v=1.0.581"></script>
     <script src="./schedule-v2-admin.js?v=schedule-v2-22"></script>
   </body>
 </html>

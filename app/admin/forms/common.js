@@ -146,23 +146,28 @@ async function loadNotificationPolicyFromServer() {
   }
 }
 
-function syncOnsitePaymentSourceTickets(options = {}) {
+function syncOnsitePaymentSourceTickets({ keepSelection = false } = {}) {
   const select = $("#onsitePaymentSourceTicket");
-  if (!select) return;
-  const previousValue = select.value;
-  const sourceTickets = onsitePaymentSourceTickets();
-  select.innerHTML = `
-    <option value="">첫 회원권 등록</option>
-    ${sourceTickets.map((ticket) => `<option value="${escapeHtml(ticket.serverTicketId)}">기존 회원권 연장 · ${escapeHtml(onsitePaymentTicketLabel(ticket))}</option>`).join("")}`;
-  if (options.preserveEmpty && previousValue === "") select.value = "";
-  else if (sourceTickets.some((ticket) => ticket.serverTicketId === previousValue)) select.value = previousValue;
-  else select.value = sourceTickets[0]?.serverTicketId || "";
-  const selectedTicket = sourceTickets.find((ticket) => ticket.serverTicketId === select.value) || null;
-  if ($("#onsitePaymentTitle")) $("#onsitePaymentTitle").textContent = selectedTicket ? "회원권 연장·결제 등록" : "첫 회원권·결제 등록";
-  const submitButton = $("#onsitePaymentForm button[type='submit']");
-  if (submitButton) submitButton.textContent = selectedTicket ? "연장과 결제 함께 저장" : "회원권과 결제 함께 저장";
-  const matchingProduct = onsitePaymentProducts().find(({ server }) => String(server.id) === String(selectedTicket?.productId || ""));
-  if (matchingProduct && $("#onsitePaymentProduct")) $("#onsitePaymentProduct").value = String(matchingProduct.server.id);
+  const member = $("#onsitePaymentMember").value;
+  const tickets = member ? onsitePaymentSourceTickets() : [];
+  if (!keepSelection) {
+    select.disabled = !member;
+    select.innerHTML = `
+      <option value="" disabled selected>${member ? "등록 방식을 선택하세요" : "회원을 먼저 선택하세요"}</option>
+      <option value="new">첫 회원권 등록</option>
+      ${tickets.map((ticket) => `<option value="${escapeHtml(ticket.serverTicketId)}">기존 회원권 연장 · ${escapeHtml(onsitePaymentTicketLabel(ticket))}</option>`).join("")}`;
+  }
+  const ticket = tickets.find((item) => item.serverTicketId === select.value);
+  const chosen = Boolean(member && (ticket || select.value === "new"));
+  $("#onsitePaymentTitle").textContent = ticket ? "회원권 연장·결제 등록" : chosen ? "첫 회원권·결제 등록" : "현장결제 기록";
+  $("#onsitePaymentForm button[type='submit']").textContent = ticket ? "연장과 결제 함께 저장" : "회원권과 결제 함께 저장";
+  const product = $("#onsitePaymentProduct");
+  $("#onsitePaymentKeepSchedule").checked = Boolean(ticket);
+  product.disabled = !chosen;
+  product.value = ticket?.productId || "";
+  if (!product.value) product.selectedIndex = 0;
+  $("#onsitePaymentStartDate").value = "";
+  $("#onsitePaymentCoach").value = "";
   syncOnsitePaymentCoaches();
   updateOnsitePaymentAmount();
   syncOnsitePaymentScheduleChoice();

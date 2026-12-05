@@ -13,16 +13,17 @@ function openOnsitePaymentModal() {
     return;
   }
   const memberSelect = $("#onsitePaymentMember");
+  $("#onsitePaymentForm").reset();
   const eligibleMembers = operationBranchMembers()
     .filter((member) => memberServerUserIds(member).length)
     .sort((left, right) => String(left.name).localeCompare(String(right.name), "ko"));
   memberSelect.innerHTML = eligibleMembers.length
-    ? eligibleMembers.map((member) => `<option value="${escapeHtml(memberServerUserIds(member)[0])}">${escapeHtml(member.name)}</option>`).join("")
+    ? '<option value="" disabled selected>회원을 선택하세요</option>' + eligibleMembers.map((member) => `<option value="${escapeHtml(memberServerUserIds(member)[0])}">${escapeHtml(member.name)}</option>`).join("")
     : '<option value="">연결된 회원 없음</option>';
   const productSelect = $("#onsitePaymentProduct");
   const products = onsitePaymentProducts();
   productSelect.innerHTML = products.length
-    ? products.map(({ draft, server }) => `<option value="${escapeHtml(server.id)}">${escapeHtml(draft.title || draft.name || server.name || "회원권")}</option>`).join("")
+    ? '<option value="" disabled selected>상품을 선택하세요</option>' + products.map(({ draft, server }) => `<option value="${escapeHtml(server.id)}" data-group-size="${Number(server.group_size || 1)}">${escapeHtml(draft.title || draft.name || server.name || "회원권")}</option>`).join("")
     : '<option value="">판매 중인 회원권 없음</option>';
   $("#onsitePaymentDate").value = adminLocalDateKey(new Date());
   $("#onsitePaymentStartDate").value = "";

@@ -2260,7 +2260,7 @@
     state.renderMode = desktopWeekly ? "weekly" : "daily";
     workspace.dataset.v2ViewMode = state.renderMode;
     workspace.querySelectorAll("[data-v2-view-mode]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.v2ViewMode === state.renderMode));
+      button.setAttribute("aria-pressed", String(button.dataset.v2ViewMode === (state.preferredViewMode || "auto")));
     });
     const coachSelector = $("#scheduleV2DailyCoach");
     const coachField = $("#scheduleV2DailyCoachField");
@@ -5061,7 +5061,7 @@
   function initializeEvents() {
     workspace.querySelectorAll("[data-v2-view-mode]").forEach((button) => {
       button.addEventListener("click", () => {
-        state.preferredViewMode = button.dataset.v2ViewMode;
+        state.preferredViewMode = button.dataset.v2ViewMode === "auto" ? "" : button.dataset.v2ViewMode;
         renderWorkspace();
       });
     });
