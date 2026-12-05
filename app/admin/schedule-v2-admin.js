@@ -1369,7 +1369,15 @@
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
       state.payload.operationDays = Array.isArray(operationDays) ? operationDays : [];
       state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
-      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), absenceDetailActions);
+      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), {
+        admin: true,
+        rpc: (name, args) => api.rpc(name, args),
+        actions: originDetailActions,
+        refresh: async () => {
+          const updated = await refreshWorkspaceAfterWrite(api);
+          setStatus(updated ? "원래 시간으로 복원했습니다." : "복원됐습니다. 시간표를 새로고침해 주세요.", updated ? "success" : "warning");
+        },
+      });
       cacheWorkspace(cacheKey, state.payload);
       state.serverReady = true;
       if (absorbRevisionRefresh && state.revisionWatcher?.check) {
@@ -2389,13 +2397,19 @@
     return `<button type="button" data-v2-add data-v2-kind="makeup" data-v2-origin-add data-date="${escapeHtml(date)}" data-time="${escapeHtml(time)}" data-coach-role-id="${escapeHtml(role)}" data-duration-minutes="${defaultAddDurationMinutes}" aria-label="${escapeHtml(date + " " + time + " 보강·원데이 등록")}">+ 등록</button>`;
   }
 
-  function absenceDetailActions(row, button) {
-    if (row.kind !== "absence") return [];
-    const card = button.closest(".tn-origin-cell.is-restorable");
-    const record = card?.querySelector("[data-v2-lesson-id]");
-    const restore = card?.querySelector("[data-v2-restore-absence]");
-    if (record?.dataset.v2LessonId !== row.lesson_id || restore?.dataset.v2RestoreAbsence !== row.lesson_id) return [];
-    return [{ label: "수업 기록 보기", target: record }, { label: "원래 수업 복원", target: restore }];
+  function originDetailActions(row, cell) {
+    const record = cell.querySelector("[data-v2-lesson-id]");
+    const date = row.original_lesson_date;
+    const time = row.original_start_time.slice(0, 5);
+    const coachRoleId = row.coach_role_id;
+    const available = () => canRegisterOrigin(coachRoleId, date, time)
+      && Date.parse(date + "T" + time + ":00+09:00") > Date.now();
+    return {
+      add: available() ? () => {
+        if (available()) openEditor({ date, time, coachRoleId, kind: "makeup" });
+      } : null,
+      record: record?.dataset.v2LessonId === row.lesson_id ? () => record.click() : null,
+    };
   }
 
   function withAbsence(lesson, style, card) {

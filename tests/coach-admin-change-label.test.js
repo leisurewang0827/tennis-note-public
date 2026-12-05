@@ -126,7 +126,7 @@ test("다른 주의 이동 이름을 표시해도 원래 주의 수업은 늘지
   assert.equal(applied.length, 1);
 });
 
-test("원래 칸의 처리 유형과 등록은 분리하고 재점유·권한 변경 시 이력을 숨긴다", async () => {
+test("원래 칸에는 공통 상세만 표시하고 재점유·권한 변경 시 이력을 숨긴다", async () => {
   let current = true;
   const ctx = { window: {}, document: { addEventListener() {}, removeEventListener() {} }, queueMicrotask };
   vm.runInNewContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
@@ -145,15 +145,16 @@ test("원래 칸의 처리 유형과 등록은 분리하고 재점유·권한 �
   assert.match(markup, /회원 자동 변경/);
   assert.match(markup, /12\/19 11:00/);
   assert.match(markup, /data-register/);
-  assert.match(markup, /tn-origin-reason/);
-  assert.match(markup, /사유/);
+  assert.match(markup, /tn-history-trigger/);
+  assert.match(markup, /hidden inert/);
+  assert.doesNotMatch(markup, /tn-origin-reason|>사유<|>\+ 등록</);
   assert.doesNotMatch(markup, /lesson-source|data-v2-lesson-id|deductedSessions/);
   current = false;
   await Promise.resolve();
   assert.equal(api.originsAt(day, "10:00", "c").length, 0);
 });
 
-test("10분 눈금은 균일하고 같은 불참은 원래 카드의 사유로만 연결한다", () => {
+test("10분 눈금은 균일하고 같은 칸의 불참은 한 카드에 모으고 두 회원의 이력을 보존한다", () => {
   const ctx = { window: {}, document: { addEventListener() {}, removeEventListener() {} }, queueMicrotask };
   vm.runInNewContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
   const api = ctx.window.TennisNoteScheduleLanes;
@@ -174,7 +175,9 @@ test("10분 눈금은 균일하고 같은 불참은 원래 카드의 사유로�
   const markup = api.originSlot(rows, "", "<button>original</button>", String, true);
   assert.doesNotMatch(markup, /tn-origin-card/);
   assert.match(markup, /original/);
-  assert.equal(markup.match(/data-tn-origin=/g).length, 2);
+  assert.equal(markup.match(/data-tn-origin=/g).length, 1);
+  assert.match(markup, /A · B/);
+  assert.match(markup, /data-origin-indexes="0,1"/);
 });
 
 test("코치가 이미 그린 종료 불참은 등록 권한과 다른 참가자의 이력을 바꾸지 않는다", () => {
@@ -239,19 +242,12 @@ test("이동으로 열린 자리도 20분 전부 근무하고 휴무·다른 수
   assert.equal(canAdd(), false);
 });
 
-test("복원과 기록은 동일 불참 카드의 기존 동작에만 연결한다", () => {
-  const admin = readFileSync("app/admin/schedule-v2-admin.js", "utf8");
-  const start = admin.indexOf("  function absenceDetailActions(");
-  const actions = vm.runInNewContext(admin.slice(start, admin.indexOf("\n  }", start) + 4) + "\nabsenceDetailActions");
-  const row = { kind: "absence", lesson_id: "source" };
-  const record = { dataset: { v2LessonId: "source" } };
-  const restore = { dataset: { v2RestoreAbsence: "source" } };
-  const button = { closest: selector => selector === ".tn-origin-cell.is-restorable"
-    ? { querySelector: key => key === "[data-v2-lesson-id]" ? record : restore } : null };
-  assert.deepEqual(Array.from(actions(row, button), action => action.target), [record, restore]);
-  assert.equal(actions(row, { closest: () => null }).length, 0);
-  assert.equal(actions({ ...row, kind: "approved" }, button).length, 0);
-  restore.dataset.v2RestoreAbsence = "other";
-  assert.equal(actions(row, button).length, 0);
-  assert.equal(actions({ ...row, lesson_id: "other" }, button).length, 0);
+test("공통 상세는 현재 세션과 서버의 최초 자리 확인 후에만 복원한다", () => {
+  const shared = readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8");
+  assert.match(shared, /expected_proof: proof/);
+  assert.match(shared, /preview\.allowed/);
+  assert.match(shared, /scope === activeOrigins/);
+  assert.match(shared, /전체 이력 보기/);
+  assert.match(shared, /원래 시간으로 복원/);
+  assert.match(shared, /다른 회원 수업 등록/);
 });
