@@ -6465,6 +6465,18 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   align-items: center;
   cursor: pointer;
 }
+.app-profile-help > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-inline: auto 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.app-profile-help[open] > summary::after {
+  transform: rotate(225deg);
+}
 .app-profile-help[open] > a {
   display: inline-flex;
   align-items: center;
