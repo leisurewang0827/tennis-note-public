@@ -19,7 +19,8 @@ TRANSPORT = {"_headers", "_redirects", "_worker.js"}
 PROJECT = {"admin": "tennisnote-admin-dev", "member": "tennisnote-app-dev"}
 BASELINE = {"admin": "d3f17655-e5fe-4c08-9a4a-848754460b3e", "member": "bd69850e-e6d7-48a8-b154-7f4003d616dd"}
 COUNTS = {"admin": 175, "member": 254}
-ORDER = ("member", "admin")
+MEMBER_PUBLISHED_PREFIX = "986bd599"
+MEMBER_PUBLISHED_SOURCE = "01063b694f1595e5f94a3d19a2ca1663cf5fee5a"
 VERSION = "1.0.584"
 RELEASE = "2026.12.05.13"
 BASE_VERSION = "1.0.583"
@@ -85,9 +86,9 @@ def load_inventory():
     return inventory
 
 
-def download_bases(sites):
+def download_bases(sites, selected):
     sources = {}
-    for site in ORDER:
+    for site in selected:
         spec = sites[site]
         for name, expected in spec["checksums"].items():
             if name in TRANSPORT:
@@ -107,7 +108,8 @@ def download_bases(sites):
     with ThreadPoolExecutor(max_workers=12) as pool:
         content = dict(pool.map(read, sources.items()))
     result = {}
-    for site, spec in sites.items():
+    for site in selected:
+        spec = sites[site]
         files = {}
         for name, expected in spec["checksums"].items():
             data = b64decode(spec["transport"][name], validate=True) if name in TRANSPORT else content[expected]
@@ -169,7 +171,7 @@ def deployment_reader():
     require(bool(re.fullmatch(r"[a-f0-9]{32}", account)) and bool(token) and
             digest(account.encode()) == os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"], "account_mismatch")
 
-    def read(site):
+    def read(site, *, member_receipt=False):
         response = cloudflare_get(account, token, "pages/projects/" + PROJECT[site])["result"]
         host = PROJECT[site] + ".pages.dev"
         require(response["name"] == PROJECT[site] and response["subdomain"] == host and
@@ -177,8 +179,11 @@ def deployment_reader():
         require(not {"tennisnote-admin.pages.dev", "tennisnote-app.pages.dev"}.intersection(response["domains"]),
                 "production_domain_match")
         canonical = response["canonical_deployment"]
-        require(canonical["environment"] == "production" and
-                canonical["deployment_trigger"]["metadata"]["branch"] == "dev", "canonical_target_mismatch")
+        metadata = canonical["deployment_trigger"]["metadata"]
+        require(canonical["environment"] == "production" and metadata["branch"] == "dev", "canonical_target_mismatch")
+        if member_receipt:
+            require(site == "member" and canonical["id"].startswith(MEMBER_PUBLISHED_PREFIX + "-") and
+                    metadata["commit_hash"] == MEMBER_PUBLISHED_SOURCE, "member_completed_deployment_mismatch")
         return canonical["id"]
     return read
 
@@ -203,6 +208,23 @@ def latest_deployment(site, read_deployment, files):
     raise RuntimeError("canonical_publish_unconfirmed:" + site) from last
 
 
+def verify_published(site, current, checksums):
+    immutable = current[:8] + "." + PROJECT[site] + ".pages.dev"
+    aliases = (PROJECT[site] + ".pages.dev", immutable)
+    for path, checksum in checksums.items():
+        suffix = "/" if path == "index.html" else "/" + quote(path, safe="/-._~")
+        for host in aliases:
+            for attempt in range(7):
+                try:
+                    if digest(read_bytes(f"https://{host}{suffix}")) == checksum:
+                        break
+                except (URLError, TimeoutError):
+                    pass
+                if attempt == 6:
+                    raise RuntimeError("live_asset_readback_failed:" + site + "/" + path)
+                sleep(2)
+
+
 def main():
     require(os.environ["GITHUB_REPOSITORY"] == "leisurewang0827/tennis-note-public" and
             os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-584-metadata-preserve-20261205" and
@@ -211,33 +233,34 @@ def main():
     data = load_inventory()
     sites = data["sites"]
     read_deployment = deployment_reader()
-    for site in ORDER:
-        require(read_deployment(site) == BASELINE[site], "beginning_canonical_target_moved:" + site)
+    require(read_deployment("admin") == BASELINE["admin"], "beginning_canonical_target_moved:admin")
+    member_current = read_deployment("member", member_receipt=True)
+    member_checks = {**sites["member"]["changes"], "shared/config.local.js": sites["member"]["checksums"]["shared/config.local.js"]}
+    verify_published("member", member_current, member_checks)
 
-    baseline = download_bases(sites)
-    candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"]) for site in ORDER}
-    require(candidate["admin"]["release.json"] == candidate["member"]["release.json"], "candidate_pair_mismatch")
+    baseline = download_bases(sites, ("admin",))["admin"]
+    candidate = changed_release("admin", baseline, sites["admin"]["changes"], data["new"])
+    require(digest(candidate["release.json"]) == member_checks["release.json"], "candidate_pair_mismatch")
     root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev584"
-    for site in ORDER:
-        for name, body in candidate[site].items():
-            target = root / site / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(body)
-        confirm_before(site, read_deployment, baseline[site])
-    print(json.dumps({"baselinePairVerified": BASELINE, "assetCounts": COUNTS, "changes": {"admin": 3, "member": 6}}), flush=True)
+    for name, body in candidate.items():
+        target = root / "admin" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+    confirm_before("admin", read_deployment, baseline)
+    require(read_deployment("member", member_receipt=True) == member_current, "member_deployment_moved_during_prepare")
+    print(json.dumps({"adminBaselineVerified": BASELINE["admin"], "memberPreserved": member_current,
+                      "adminAssets": COUNTS["admin"], "adminChangedAssets": 3}), flush=True)
 
-    for site in ORDER:
-        confirm_before(site, read_deployment, baseline[site])
-        # There is one publish invocation per project. A failure requires state
-        # reconciliation before any additional attempt.
-        subprocess.run(["npx", "--yes", "wrangler@3.90.0", "pages", "deploy", str(root / site),
-                        "--project-name=" + PROJECT[site], "--branch=dev",
-                        "--commit-hash=" + os.environ["GITHUB_SHA"]], cwd=ROOT, check=True)
-        current = latest_deployment(site, read_deployment, candidate[site])
-        for path in sorted(set(sites[site]["changes"]) | {"shared/config.local.js"}):
-            require(read_bytes(url_for(site, path, canonical=True)) == candidate[site][path], "live_asset_readback_failed:" + site + "/" + path)
-        print(json.dumps({"project": PROJECT[site], "previous": BASELINE[site], "canonicalDeployment": current,
-                          "version": VERSION, "releaseId": RELEASE, "verifiedPaths": len(sites[site]["changes"]) + 1}), flush=True)
+    # The member site is already published. Only the administrator target is sent.
+    subprocess.run(["npx", "--yes", "wrangler@3.90.0", "pages", "deploy", str(root / "admin"),
+                    "--project-name=" + PROJECT["admin"], "--branch=dev",
+                    "--commit-hash=" + os.environ["GITHUB_SHA"]], cwd=ROOT, check=True)
+    admin_current = latest_deployment("admin", read_deployment, candidate)
+    admin_checks = {**sites["admin"]["changes"], "shared/config.local.js": sites["admin"]["checksums"]["shared/config.local.js"]}
+    verify_published("admin", admin_current, admin_checks)
+    require(read_deployment("member", member_receipt=True) == member_current, "member_deployment_moved_after_admin_publish")
+    print(json.dumps({"version": VERSION, "releaseId": RELEASE, "adminCanonicalDeployment": admin_current,
+                      "memberCanonicalDeployment": member_current, "versionOnly": True}), flush=True)
 
 
 if __name__ == "__main__":
