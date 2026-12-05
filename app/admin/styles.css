@@ -16686,6 +16686,12 @@ html[data-theme="dark"] #singleSheetPreviewModal {
   scroll-margin-block: 16px;
 }
 
+#onsitePaymentForm button[type="submit"]:disabled {
+  background-color: #d1d5db;
+  color: #374151;
+  opacity: 1;
+}
+
 #onsitePaymentModal .onsite-cash-guide {
   grid-column: 1 / -1;
   margin: 0;

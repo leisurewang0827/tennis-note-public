@@ -892,6 +892,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.581')) {
         const { verifyWebRelease581 } = await import('./check_web_release_574.mjs');
         verifyWebRelease581(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-web-582-onsite-button-20261205' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'c852ebc1fd6249f08a08aeb430193a187703ef6a' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.582')) {
+        const { verifyWebRelease582 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease582(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
