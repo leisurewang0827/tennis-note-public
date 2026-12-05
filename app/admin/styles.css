@@ -16768,3 +16768,74 @@ html[data-theme="dark"] #singleSheetPreviewModal {
     font-size: 12px;
   }
 }
+
+.dashboard-front-desk:not([hidden]),
+.billing-month-navigation:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dashboard-front-desk {
+  order: -1;
+}
+.dashboard-front-desk button,
+.billing-month-navigation select {
+  min-height: 44px;
+  max-width: 100%;
+}
+#dashboardSales:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-left: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+  font-size: 14px;
+}
+#dashboardDetailToggle {
+  margin-top: 10px;
+  min-height: 44px;
+}
+.dashboard-detail {
+  align-self: start;
+  min-width: 0;
+}
+.dashboard-detail > summary {
+  cursor: pointer;
+  font-weight: 800;
+  line-height: 44px;
+}
+.billing-month-navigation:not([hidden]) {
+  margin-bottom: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+#billingMonthFilter {
+  min-height: 44px;
+  max-width: 100%;
+}
+.billing-month-navigation select {
+  width: 100%;
+  max-width: 148px;
+  padding: 6px 10px;
+  font-size: 16px;
+}
+@media (max-width: 600px) {
+  .dashboard-front-desk button {
+    flex: 1 1 auto;
+  }
+  #dashboardSales {
+    flex-basis: 100%;
+  }
+  .member-more-filter-panel {
+    left: 0;
+    right: auto;
+  }
+}

@@ -1426,6 +1426,16 @@
     $("#scheduleV2QueueCount").textContent = "0명";
   }
 
+  function revealSelectedDayTab() {
+    const row = $("#scheduleV2DayTabs");
+    const active = row?.querySelector('[aria-selected="true"]');
+    if (!active || !row.clientWidth || row.scrollWidth <= row.clientWidth) return;
+    const bounds = row.getBoundingClientRect();
+    const day = active.getBoundingClientRect();
+    if (day.left < bounds.left) row.scrollLeft += day.left - bounds.left;
+    else if (day.right > bounds.right) row.scrollLeft += day.right - bounds.right;
+  }
+
   function renderDayTabs() {
     const dates = weekDates();
     $("#scheduleV2DayTabs").innerHTML = dates.map((date) => {
@@ -1433,6 +1443,7 @@
       const active = date === state.selectedDate;
       return `<button type="button" role="tab" data-v2-date="${date}" class="${active ? "is-active" : ""}" aria-selected="${active}"><strong>${dayLabels[value.getDay()]}</strong><span>${value.getMonth() + 1}/${value.getDate()}</span></button>`;
     }).join("");
+    window.requestAnimationFrame(revealSelectedDayTab);
     $("#scheduleV2RangeLabel").textContent = `${dateLabel(dates[0], true)}~${dateLabel(dates[6])}`;
   }
 
@@ -2472,6 +2483,8 @@
   function syncFeedbackFilterButton() {
     const button = $("#scheduleV2FeedbackFilter");
     if (!button) return;
+    const hint = $("#scheduleV2FilterHint");
+    if (hint) hint.hidden = !state.feedbackOnly;
     button.classList.toggle("is-active", state.feedbackOnly);
     button.setAttribute("aria-pressed", String(state.feedbackOnly));
     button.textContent = state.feedbackOnly ? "미작성만 보는 중" : "피드백 미작성만";
@@ -5409,6 +5422,7 @@
     });
     window.addEventListener("pageshow", (event) => { if (event.persisted) resumeScheduleToday(); });
     window.addEventListener("tennisnote:admin-view-change", (event) => {
+      if (event.detail?.view === "schedule") window.requestAnimationFrame(revealSelectedDayTab);
       if (event.detail?.view === "schedule" && event.detail.previousView !== "schedule" && resumeScheduleToday()) return;
       if (event.detail?.view !== "schedule" || state.engine !== "v2" || state.loading || state.payload) return;
       void loadWorkspace();
@@ -5426,6 +5440,7 @@
         resizeTimer = null;
         const nextMode = usesDesktopWeeklyView() ? "weekly" : "daily";
         if (state.payload && state.renderMode !== nextMode) renderWorkspace();
+        else revealSelectedDayTab();
       }, 120);
     });
   }

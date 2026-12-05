@@ -38,9 +38,27 @@ function bindBillingEvents() {
     $("#memberListSearch")?.focus();
   });
   $("#onsitePaymentForm")?.addEventListener("submit", submitOnsitePayment);
+  $("#billingMonthNavigation")?.addEventListener("change", (event) => {
+    const [month, filter] = event.target.value.split("|");
+    if (!/^\d{4}-\d{2}$/.test(month) || !filter) return;
+    const input = $("#billingMonthFilter");
+    input.value = month;
+    input.dispatchEvent(new Event("change"));
+    if (state.billingMonth !== month || adminBillingRepairContext || adminBankTransferOrder) return;
+    if ($("#billingSheetSearch")) {
+      state.billingSearch = "";
+      $("#billingSheetSearch").value = "";
+    }
+    const tab = [...document.querySelectorAll("[data-billing-filter]")].find((button) => button.dataset.billingFilter === filter);
+    tab?.click();
+    tab?.focus();
+  });
   $("#billingMonthFilter")?.addEventListener("change", (event) => {
     clearAdminBillingRepairContext();
-    state.billingMonth = event.target.value || adminLocalDateKey(new Date()).slice(0, 7);
+    adminBankTransferOrder = "";
+    if (state.billingFilter === "undated") state.billingFilter = "deposit";
+    state.billingMonth = event.target.value || currentBillingMonthKst();
+    adminViewRenderCache.delete("dashboard");
     resetAdminSettlementHistory();
     state.billingPage = 0;
     state.settlementPage = 0;

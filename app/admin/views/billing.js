@@ -198,29 +198,93 @@ function billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen) {
   </details>`;
 }
 
+function currentBillingMonthKst() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
+}
+
+function billingMonthSales(items, month) {
+  const monthPaidBillings = items.filter((item) => item.status === "paid" && billingMatchesMonth(item, month));
+  const monthPaidAmount = monthPaidBillings.reduce((sum, item) => sum + Number(item.finalAmount || item.amount || 0), 0);
+  return { monthPaidBillings, monthPaidAmount };
+}
+
+function isFrontDeskDeposit(item) {
+  return String(item.method || "").toLowerCase() === "bank_transfer"
+    && item.status === "server_ready"
+    && !item.approvalPending
+    && !["confirming", "confirmation_failed", "cancelled", "expired"].includes(String(item.bankTransferState || ""));
+}
+
+function renderBillingMonthNavigation(items) {
+  const host = $("#billingMonthNavigation");
+  if (!host) return;
+  host.replaceChildren();
+  host.hidden = Boolean(adminBillingRepairContext);
+  if (host.hidden) return;
+  const today = currentBillingMonthKst();
+  const options = new Map();
+  if (adminBankTransferOrder) {
+    const note = document.createElement("span");
+    note.textContent = "알림에서 지정한 결제만 조회 중";
+    host.append(note);
+    options.set(state.billingMonth + "|" + state.billingFilter, "선택 월 목록으로");
+  }
+  if (state.billingMonth !== today) options.set(today + "|deposit", "이번 달 입금 보기");
+  const initialOptions = options.size;
+  const months = new Map();
+  for (const item of items) {
+    const month = billingEffectiveDate(item).slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= today || month === state.billingMonth) continue;
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(item);
+  }
+  for (const month of [...months.keys()].sort().reverse()) {
+    const rows = months.get(month);
+    const deposit = groupedBillingAttempts(rows.filter(isFrontDeskDeposit)).length;
+    const groups = groupedBillingAttempts(rows).map(({ primary }) => primary).filter((item) => !isFrontDeskDeposit(item));
+    const counts = {
+      deposit,
+      action: groups.filter((item) => billingFilterGroup(item) === "action").length,
+      verifying: groups.filter((item) => billingFilterGroup(item) === "verifying").length,
+      refund: groups.filter((item) => billingFilterGroup(item) === "refund" && !["cancelled", "refunded"].includes(item.status)).length,
+    };
+    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불 처리" })) {
+      if (counts[key]) options.set(month + "|" + key, month + " " + label + " " + counts[key] + "건");
+    }
+  }
+  host.hidden = !options.size;
+  if (!options.size) return;
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", "지난 미처리 내역과 월 이동");
+  select.title = "월과 처리할 내역 선택";
+  select.add(new Option(options.size > initialOptions
+    ? "지난 미처리" : "목록 이동", ""));
+  for (const [value, label] of options) select.add(new Option(label, value));
+  host.append(select);
+}
+
 function renderBilling() {
   syncSharedPaymentRequests();
-  state.billingFilter = ["deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
-  state.billingMonth = /^\d{4}-\d{2}$/.test(state.billingMonth)
+  state.billingFilter = ["undated", "deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
+  state.billingMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.billingMonth)
     ? state.billingMonth
-    : adminLocalDateKey(new Date()).slice(0, 7);
+    : currentBillingMonthKst();
   const branchBillings = operationBranchBillings();
   const operationalMonthBillings = branchBillings.filter((item) => billingOperationalMonthMatches(item, state.billingMonth));
-  const revenueMonthBillings = branchBillings.filter((item) => billingMatchesMonth(item, state.billingMonth));
   const groupedOperationalBillings = groupedBillingAttempts(operationalMonthBillings);
   const billingGroups = {
-    deposit: groupedBillingAttempts(branchBillings.filter((item) =>
-      String(item.method || "").toLowerCase() === "bank_transfer"
-      && item.status === "server_ready"
-      && !item.approvalPending
-      && !["confirming", "confirmation_failed", "cancelled", "expired"].includes(String(item.bankTransferState || "")),
-    )),
+    deposit: groupedBillingAttempts(operationalMonthBillings.filter(isFrontDeskDeposit)),
+    undated: groupedBillingAttempts(branchBillings.filter((item) => isFrontDeskDeposit(item)
+      && !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingEffectiveDate(item).slice(0, 7)))),
     action: [], verifying: [], done: [], refund: [],
   };
   groupedOperationalBillings.forEach((entry) => billingGroups[billingFilterGroup(entry.primary)]?.push(entry));
   const rechargeTargets = operationBranchTickets().filter((ticket) => ticket.remaining <= 1);
-  const monthPaidBillings = revenueMonthBillings.filter((item) => item.status === "paid");
-  const monthPaidAmount = monthPaidBillings.reduce((sum, item) => sum + Number(item.finalAmount || item.amount || 0), 0);
+  const { monthPaidBillings, monthPaidAmount } = billingMonthSales(branchBillings, state.billingMonth);
+  const undated = $('[data-billing-filter="undated"]');
+  if (undated) undated.hidden = !billingGroups.undated.length;
+  if (state.billingFilter === "undated" && !billingGroups.undated.length) state.billingFilter = "deposit";
+  renderBillingMonthNavigation(branchBillings);
   const actualPaidBillings = branchBillings.filter((item) => (
     item.status === "paid"
     && billingIncludedInRevenue(item)
@@ -241,14 +305,15 @@ function renderBilling() {
   $("#ticketRechargeCount").textContent = `${rechargeTargets.length}개 회원권`;
   if ($("#billingMonthFilter")) $("#billingMonthFilter").value = state.billingMonth;
   if ($("#billingMonthTotalLabel")) $("#billingMonthTotalLabel").textContent = billingMonthLabel(state.billingMonth);
-  if ($("#billingMonthPaidAmount")) $("#billingMonthPaidAmount").textContent = `${money.format(monthPaidAmount)}원`;
-  if ($("#billingMonthPaidCount")) $("#billingMonthPaidCount").textContent = `매출 귀속 ${monthPaidBillings.length}건`;
+  const salesReady = !serverPaymentSyncState.loading && dashboardSummaryPaymentReady();
+  if ($("#billingMonthPaidAmount")) $("#billingMonthPaidAmount").textContent = !salesReady ? "확인 중" : `${money.format(monthPaidAmount)}원`;
+  if ($("#billingMonthPaidCount")) $("#billingMonthPaidCount").textContent = !salesReady ? "매출 자료 확인 필요" : `매출 귀속 ${monthPaidBillings.length}건`;
   if ($("#billingActualPaidSummary")) {
     const exclusionLabels = [
       excludedDuplicateBillings.length ? `중복 근거 ${excludedDuplicateBillings.length}건` : "",
       excludedCohortBillings.length ? `확정 코호트 외 ${excludedCohortBillings.length}건` : "",
     ].filter(Boolean);
-    $("#billingActualPaidSummary").textContent = `실제 결제일 기준 ${actualPaidBillings.length}건 · ${money.format(actualPaidAmount)}원${exclusionLabels.length ? ` · ${exclusionLabels.join(" · ")} 제외` : ""}`;
+    $("#billingActualPaidSummary").textContent = !salesReady ? "" : `실제 결제일 기준 ${actualPaidBillings.length}건 · ${money.format(actualPaidAmount)}원${exclusionLabels.length ? ` · ${exclusionLabels.join(" · ")} 제외` : ""}`;
   }
   renderPaymentAdminGateStatus();
   renderPaymentChargeAudit();

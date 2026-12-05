@@ -138,6 +138,12 @@ function renderMemberStatusCounts() {
 }
 
 function renderMemberFilterSections() {
+  const more = $(".member-more-filters");
+  if (more) {
+    const selected = [...more.querySelectorAll("[data-member-filter]")].find((item) => item.dataset.memberFilter === state.memberFilter && !item.hidden);
+    more.querySelector("summary").textContent = selected?.querySelector("span")?.textContent
+      || (operationsRole() === "admin" ? "기타 상태 · 만료/삭제" : "기타 상태 · 만료");
+  }
   const filter = state.memberFilter || "active";
   const role = operationsRole();
   const journalMode = ["journal", "app_link"].includes(filter);

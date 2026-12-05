@@ -55,6 +55,7 @@ function applyAdminSecurityMode(mode) {
 }
 
 function reconcileAdminBillingLockUi() {
+  if (state.view === "dashboard") renderDashboardFrontDesk();
   if (state.view !== "billing") return;
   // 잠금 상태만 다시 판정합니다. 자동 조회나 전체 화면 재렌더는 하지 않습니다.
   renderAdminSettlementHistory({ refresh: false });
@@ -265,6 +266,7 @@ function setView(view, options = {}) {
   ) {
     void refreshAdminLiveSchedule({ force: true });
   }
+  if (view === "dashboard" && reuseRenderedView) renderDashboardFrontDesk();
   if (view === "billing" && !serverPaymentSyncState.loading) {
     loadServerPaymentsIntoBilling({ preferCached: true });
   }

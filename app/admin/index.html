@@ -122,6 +122,14 @@
         </div>
 
         <section id="dashboardView" class="view is-active" aria-label="운영 대시보드">
+          <div id="dashboardFrontDesk" class="dashboard-front-desk" hidden>
+            <button class="primary-button" type="button" data-front-desk="addMemberButton">현장 등록</button>
+            <button class="ghost-button" type="button" data-front-desk="openSingleSheetPreviewButton">엑셀 등록</button>
+            <button id="dashboardSales" type="button" data-jump="billing" hidden>
+              <span id="dashboardSalesMonth">회원권 매출</span>
+              <strong id="dashboardSalesAmount">확인 중</strong>
+            </button>
+          </div>
           <div class="metric-grid is-loading" data-dashboard-group="metrics" aria-busy="true">
             <button class="metric-card" type="button" data-jump="schedule" data-schedule-today data-dashboard-widget="metric-lessons" style="text-align: left">
               <span>오늘 수업</span>
@@ -155,25 +163,26 @@
                 </div>
               </div>
               <div id="adminTaskList" class="ops-list"></div>
+              <button id="dashboardDetailToggle" class="ghost-button" type="button" aria-expanded="false" hidden>수업·운영 상세 보기</button>
               <div id="adminTaskPager" class="dashboard-pager" aria-label="오늘 처리할 일 페이지" hidden></div>
             </article>
 
-            <article class="panel" data-dashboard-widget="members">
+            <details class="panel dashboard-detail" data-dashboard-widget="members">
+              <summary>회원 현황</summary>
               <div class="panel-heading">
-                <h2>회원 현황</h2>
                 <button class="ghost-button" type="button" data-jump="members">회원 보기</button>
               </div>
               <div id="memberStatusCards" class="member-status-grid"></div>
               <div id="memberStatusPager" class="dashboard-pager" aria-label="회원 현황 페이지" hidden></div>
-            </article>
+            </details>
 
-            <article class="panel" data-dashboard-widget="coaches">
+            <details class="panel dashboard-detail" data-dashboard-widget="coaches">
+              <summary>코치 업무</summary>
               <div class="panel-heading">
-                <h2>코치 업무</h2>
                 <button class="ghost-button" type="button" data-jump="notes">기록 확인</button>
               </div>
               <div id="coachWorkCards" class="coach-work-grid"></div>
-            </article>
+            </details>
           </section>
           <div class="dashboard-grid dashboard-grid-single" data-dashboard-group="lessons">
             <section class="panel">
@@ -187,20 +196,17 @@
           </div>
 
           <div class="dashboard-grid lower-grid" data-dashboard-group="insights">
-            <section class="panel" data-dashboard-widget="notices">
+            <details class="panel dashboard-detail" data-dashboard-widget="notices">
+              <summary>공지·알림</summary>
               <div class="panel-heading">
-                <h2>공지·알림</h2>
                 <button id="openNoticeSettingsButton" class="ghost-button" type="button">관리</button>
               </div>
               <div id="dashboardNoticeSummary" class="dashboard-notification-summary"></div>
-            </section>
-            <section class="panel" data-dashboard-widget="reports">
-              <div class="panel-heading">
-                <h2>운영 요약</h2>
-                <span class="source-pill">리포트 핵심</span>
-              </div>
+            </details>
+            <details class="panel dashboard-detail" data-dashboard-widget="reports">
+              <summary>운영 요약</summary>
               <div id="dashboardReportSummary" class="dashboard-report-summary"></div>
-            </section>
+            </details>
           </div>
         </section>
 
@@ -237,11 +243,11 @@
               <button class="segment is-active" type="button" data-member-filter="active"><span>수강중</span><strong data-member-filter-count="active">…</strong></button>
               <button class="segment" type="button" data-member-filter="expiring"><span>만료임박</span><strong data-member-filter-count="expiring">…</strong></button>
               <button class="segment" type="button" data-member-filter="journal" data-admin-only-member-filter><span>앱가입</span><strong data-member-filter-count="journal">…</strong></button>
-              <button class="segment" type="button" data-member-filter="expired" title="과거 DB에서 이관한 만료 회원 포함"><span>만료회원</span><strong data-member-filter-count="expired">…</strong></button>
             </div>
             <details class="member-more-filters">
-              <summary class="ghost-button">기타 상태</summary>
+              <summary class="ghost-button">기타 상태 · 만료/삭제</summary>
               <div class="member-more-filter-panel">
+                <button class="segment" type="button" data-member-filter="expired" title="과거 DB에서 이관한 만료 회원 포함"><span>만료회원</span><strong data-member-filter-count="expired">…</strong></button>
                 <button class="segment" type="button" data-member-filter="pending"><span>가입대기</span><strong data-member-filter-count="pending">…</strong></button>
                 <button class="segment" type="button" data-member-filter="app_link" data-admin-only-member-filter><span>앱 연결 필요</span><strong data-member-filter-count="app_link">…</strong></button>
                 <button class="segment" type="button" data-member-filter="deletion" data-admin-only-member-filter><span>탈퇴요청</span><strong data-member-filter-count="deletion">…</strong></button>
@@ -514,12 +520,16 @@
             <div class="schedule-v2-toolbar">
               <div class="schedule-v2-view-controls" role="group" aria-label="시간표 보기">
                 <details class="schedule-v2-view-options">
-                  <summary>보기 옵션</summary>
+                  <summary>보기 옵션<span id="scheduleV2FilterHint" hidden> · 미작성만</span></summary>
                   <div class="schedule-v2-view-buttons">
                     <button type="button" data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
                     <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
                     <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
                     <button type="button" id="scheduleV2RefreshButton" title="서버에서 다시 불러오기">새로고침</button>
+                  </div>
+                  <div class="schedule-v2-toolbar-actions">
+                    <button id="scheduleV2FeedbackFilter" type="button" aria-pressed="false">피드백 미작성만</button>
+                    <button id="scheduleV2ClosureButton" type="button">운영일·휴무</button>
                   </div>
                 </details>
                 <label id="scheduleV2DailyCoachField" hidden><span>코치</span><select id="scheduleV2DailyCoach"></select></label>
@@ -529,10 +539,6 @@
                 <span>회원 찾기</span>
                 <input id="scheduleV2LessonSearch" type="search" autocomplete="off" placeholder="이름 입력" />
               </label>
-              <div class="schedule-v2-toolbar-actions">
-                <button id="scheduleV2FeedbackFilter" type="button" aria-pressed="false">피드백 미작성만</button>
-                <button id="scheduleV2ClosureButton" type="button">운영일·휴무</button>
-              </div>
             </div>
             <div class="schedule-v2-layout">
               <div class="schedule-v2-main">
@@ -884,48 +890,21 @@
             <button type="button" data-member-payment-view="members">회원권 목록</button>
             <button class="is-active" type="button" data-member-payment-view="billing">결제 확인·정산</button>
           </nav>
-          <section class="billing-action-grid" aria-label="결제 운영 요약">
-            <article class="billing-action-card">
-              <span>확인 필요</span>
-              <strong id="billingRequestCount">0건</strong>
-              <small>오류·오래된 결제만 확인</small>
-            </article>
-            <article class="billing-action-card">
-              <span>입금·결제 대기</span>
-              <strong id="billingCheckCount">0건</strong>
-              <small>진행 중인 요청을 한 건씩 표시</small>
-            </article>
-            <article class="billing-action-card">
-              <span>연장 필요</span>
-              <strong id="ticketRechargeCount">0개 회원권</strong>
-              <small>잔여 횟수 부족 회원권</small>
-            </article>
-            <article class="billing-action-card">
-              <span id="billingMonthTotalLabel">이번 달 회원권 매출</span>
-              <strong id="billingMonthPaidAmount">0원</strong>
-              <small id="billingMonthPaidCount">매출 귀속 0건</small>
-              <small id="billingActualPaidSummary">실제 결제일 기준 0건 · 0원</small>
-            </article>
-          </section>
           <div class="billing-month-toolbar">
-            <label for="billingMonthFilter">정산 월</label>
+            <label for="billingMonthFilter">결제 월</label>
             <input id="billingMonthFilter" type="month" />
-            <span>운영 결제는 요청일, 매출·정산은 결제일과 귀속 월을 기준으로 표시합니다.</span>
+            <div id="billingMonthNavigation" class="billing-month-navigation" hidden></div>
           </div>
           <div class="billing-settings-actions" aria-label="결제 설정">
             <button id="openOnsitePaymentButton" class="primary-button" type="button">현장 수납 등록</button>
             <button id="openProductSettingsButton" class="ghost-button" type="button">상품·할인 설정</button>
-          </div>
-          <div id="paymentAdminGateStatus" class="payment-admin-gate-status"></div>
-          <div class="billing-approval-guide" aria-label="결제 승인 흐름">
-            <strong>입금·결제 확인 후 승인 한 번</strong>
-            <span>정상 건은 결제·회원권 연결 완료로 끝납니다. 실패·대기 건만 처리 상세를 펼쳐 확인하세요.</span>
           </div>
           <section class="panel payment-queue-panel" aria-label="결제 처리 단계">
             <div class="panel-heading">
               <h2>결제 처리 단계</h2>
               <div class="segmented-control billing-status-tabs" role="group" aria-label="결제 상태">
                 <button class="segment" type="button" data-billing-filter="deposit">입금 확인 필요 <span data-billing-count="deposit">0</span></button>
+                <button class="segment" type="button" data-billing-filter="undated" hidden>입금 날짜 확인 필요 <span data-billing-count="undated">0</span></button>
                 <button class="segment is-active" type="button" data-billing-filter="action">확인 필요 <span data-billing-count="action">0</span></button>
                 <button class="segment" type="button" data-billing-filter="verifying">결제 대기 <span data-billing-count="verifying">0</span></button>
                 <button class="segment" type="button" data-billing-filter="done">완료 <span data-billing-count="done">0</span></button>
@@ -933,14 +912,6 @@
               </div>
             </div>
           </section>
-          <details class="panel payment-charge-panel billing-secondary-details" aria-label="회원권 충전 추적">
-            <summary>결제 시도·오류 이력 보기</summary>
-            <div class="panel-heading">
-              <h2>최근 결제 흐름</h2>
-              <span class="source-pill">동일 요청은 한 건으로 묶어 표시</span>
-            </div>
-            <div id="paymentChargeAudit" class="payment-charge-audit"></div>
-          </details>
           <div class="dashboard-grid">
             <section class="panel table-panel payment-sheet-panel">
               <div class="panel-heading">
@@ -965,6 +936,43 @@
               <nav id="billingPager" class="dashboard-pager" aria-label="결제 목록 페이지" hidden></nav>
             </section>
           </div>
+          <details class="panel payment-charge-panel billing-secondary-details" aria-label="결제 집계와 처리 상세">
+            <summary>매출·승인 안내·PIN 설정·오류 이력</summary>
+            <section class="billing-action-grid" aria-label="결제 운영 요약">
+              <article class="billing-action-card">
+                <span>확인 필요</span>
+                <strong id="billingRequestCount">0건</strong>
+                <small>오류·오래된 결제만 확인</small>
+              </article>
+              <article class="billing-action-card">
+                <span>입금·결제 대기</span>
+                <strong id="billingCheckCount">0건</strong>
+                <small>진행 중인 요청을 한 건씩 표시</small>
+              </article>
+              <article class="billing-action-card">
+                <span>연장 필요</span>
+                <strong id="ticketRechargeCount">0개 회원권</strong>
+                <small>잔여 횟수 부족 회원권</small>
+              </article>
+              <article class="billing-action-card">
+                <span id="billingMonthTotalLabel">이번 달 회원권 매출</span>
+                <strong id="billingMonthPaidAmount">확인 중</strong>
+                <small id="billingMonthPaidCount">매출 확인 중</small>
+                <small id="billingActualPaidSummary">결제 내역 확인 중</small>
+              </article>
+            </section>
+            <div id="paymentAdminGateStatus" class="payment-admin-gate-status"></div>
+            <div class="billing-approval-guide" aria-label="결제 승인 흐름">
+              <strong>입금·결제 확인 후 승인 한 번</strong>
+              <span>정상 건은 결제·회원권 연결 완료로 끝납니다. 실패·대기 건만 처리 상세를 펼쳐 확인하세요.</span>
+            </div>
+            <p class="billing-month-note">매출·정산은 결제일과 매출 귀속 월을 기준으로 표시합니다.</p>
+            <div class="panel-heading">
+              <h2>최근 결제 흐름</h2>
+              <span class="source-pill">동일 요청은 한 건으로 묶어 표시</span>
+            </div>
+            <div id="paymentChargeAudit" class="payment-charge-audit"></div>
+          </details>
           <details class="billing-secondary-details billing-lower-details">
             <summary>정산·연장 내역</summary>
             <div class="dashboard-grid lower-grid">
