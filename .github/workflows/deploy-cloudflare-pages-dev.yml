@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_sha:
-        description: Canonical release investigation only
+        description: Exact reviewed DEV 584 artifact inventory SHA-256
         required: true
         type: string
 
@@ -12,48 +12,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: tennisnote-canonical-dev-metadata-audit
+  group: cloudflare-pages-development
   cancel-in-progress: false
 
 jobs:
-  canonical-inventory:
-    if: github.ref == 'refs/heads/codex/tennisnote-dev-584-metadata-preserve-20261205'
+  dev584-metadata:
+    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-584-metadata-preserve-20261205'
     runs-on: ubuntu-latest
     environment: development
+    timeout-minutes: 12
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
-      REQUESTED_SOURCE: ${{ inputs.candidate_sha }}
+      EXPECTED_INVENTORY_SHA: 2255aaeb96917e4812b891b41b4ba29422600c589264461045f745ff25c2033d
+      REQUESTED_INVENTORY_SHA: ${{ inputs.candidate_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: d2e895ddfb26b29c16a6f7446feffb9ab8e4218d
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Read current Seoul development deployment identifiers
-        run: |
-          python - <<'PY'
-          import hashlib
-          import json
-          import os
-          import re
-          from scripts.check_r3_dev_deployment import cloudflare_get, EXPECTED_PROJECT_DOMAINS
-          assert os.environ["REQUESTED_SOURCE"] == "d2e895ddfb26b29c16a6f7446feffb9ab8e4218d"
-          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
-          token = os.environ["CLOUDFLARE_API_TOKEN"]
-          assert re.fullmatch(r"[a-f0-9]{32}", account) and token
-          assert hashlib.sha256(account.encode()).hexdigest() == os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"]
-          for name, domain in EXPECTED_PROJECT_DOMAINS.items():
-              project = cloudflare_get(account, token, f"pages/projects/{name}")["result"]
-              assert project["name"] == name and project["subdomain"] == domain and project["production_branch"] == "dev"
-              assert not {"tennisnote-app.pages.dev", "tennisnote-admin.pages.dev"}.intersection(project["domains"])
-              current = project["canonical_deployment"]
-              detail = cloudflare_get(account, token, f"pages/projects/{name}/deployments/{current['id']}")["result"]
-              assert current["id"] == detail["id"] and detail["environment"] == "production"
-              meta = detail.get("deployment_trigger", {}).get("metadata", {})
-              print(json.dumps({
-                  "project": name, "id": detail["id"], "url": detail["url"], "created_at": detail["created_on"],
-                  "source": meta.get("commit_hash"), "branch": meta.get("branch"),
-                  "manifest_available": isinstance(detail.get("manifest"), dict),
-              }))
-          PY
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Restore exact development assets and publish release metadata only
+        run: python -B release-sources/tennisnote-dev584-metadata/deploy.py
