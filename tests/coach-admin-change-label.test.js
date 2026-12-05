@@ -51,3 +51,102 @@ test("변경 요청 이력 중 현재 슬롯에 해당하는 확정 기록을 �
   assert.equal(target.scheduleChange?.label, "회원 자동 변경");
   assert.equal(coachMoved.scheduleChange, undefined);
 });
+
+test("원래 칸과 중간 칸은 최종 수업만 대조하며 다른 담당자나 취소된 수업은 표시하지 않는다", async () => {
+  const ctx = { window: {} };
+  vm.runInNewContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
+  const { resolveMoveOrigins } = ctx.window.TennisNoteScheduleLanes;
+  const ws = { branchId: "b", actor: { coachRoleId: "c", userId: "a" }, lessons: [] };
+  const final = { id: "fixture", coachRoleId: "c", lessonDate: "2026-12-19", startTime: "11:00",
+    status: "scheduled", participants: [{ name: "A" }] };
+  const first = move({ coach_role_id: "c", status: "auto_approved", is_current_move: false,
+    original_lesson_date: "2026-12-06", current_lesson_date: final.lessonDate, current_start_time: "11:00:00" });
+  const last = { ...first, original_lesson_date: first.requested_lesson_date, is_current_move: true };
+  const dates = [];
+  const scope = { branchId: "b", from: "2026-12-06", to: "2026-12-12", coachRoleId: "c",
+    readDay: async (date) => { dates.push(date); return { ...ws, lessons: [final] }; } };
+  const rows = await resolveMoveOrigins([first, last], ws, scope);
+  assert.deepEqual(dates, [final.lessonDate]);
+  assert.deepEqual(rows.map((x) => x.originLabel), ["A · 이동", "A · 이동"]);
+  assert.deepEqual(ws.lessons, []);
+  assert.equal(first.originLabel, undefined);
+  for (const change of [{ id: "other" }, { coachRoleId: "other" }, { startTime: "10:00" },
+    { lessonDate: "2026-12-12" }, { permissions: { canProcess: false } }, { status: "cancelled" },
+    { substitute: { coachRoleId: "other" } }, { participants: [] }]) {
+    const [row] = await resolveMoveOrigins([first], ws, { ...scope,
+      readDay: async () => ({ ...ws, lessons: [{ ...final, ...change }] }) });
+    assert.equal(row.originLabel, "");
+  }
+  for (const readDay of [async () => { throw Error("denied"); },
+    async () => ({ ...ws, branchId: "other", lessons: [final] }),
+    async () => ({ ...ws, actor: { coachRoleId: "c", userId: "other" }, lessons: [final] })]) {
+    const [row] = await resolveMoveOrigins([first], ws, { ...scope, readDay });
+    assert.equal(row.originLabel, "");
+  }
+});
+
+test("다른 주의 이동 이름을 표시해도 원래 주의 수업은 늘지 않고 계정 전환 중 응답은 버린다", async () => {
+  const source = readFileSync("app/tennis-note-coach-app/data/sync.js", "utf8").replaceAll("\r", "");
+  const offset = source.indexOf("async function syncCoachScheduleV2(");
+  const week = { startDate: "2026-11-30", endDate: "2026-12-06" };
+  const actor = { userId: "a", coachRoleId: "c" };
+  const state = { coach: { branchId: "b", coachRoleId: "c" }, liveProfileId: "a" };
+  const row = move({ coach_role_id: "c", status: "auto_approved", original_lesson_date: week.endDate,
+    current_lesson_date: "2026-12-19", current_start_time: "11:00:00", is_current_move: false });
+  const existing = { id: "other", lessonDate: week.endDate, startTime: "09:00", status: "scheduled" };
+  const applied = [];
+  let switchAccount = false;
+  const client = {
+    getSession: () => ({ access_token: true }), selectRows: async () => [],
+    rpc: async (name, params) => {
+      if (name === "tn_schedule_v2_member_lesson_moves") return [row];
+      if (name === "tn_schedule_v2_origin_history") throw Error("legacy server");
+      if (name !== "tn_schedule_v2_coach_workspace") return [];
+      if (params.target_from === week.startDate) return { branchId: "b", actor, lessons: [existing] };
+      assert.equal(params.target_from, row.current_lesson_date);
+      assert.equal(params.target_to, params.target_from);
+      if (switchAccount) state.liveProfileId = "b";
+      return { branchId: "b", actor, lessons: [{ id: row.lesson_id, lessonDate: row.current_lesson_date,
+        coachRoleId: "c", status: "scheduled", startTime: "11:00", participants: [{ name: "A" }] }] };
+    },
+  };
+  const ctx = vm.createContext({ window: { TennisNoteDataClient: client }, state,
+    coachScheduleV2RequestSequence: 0, coachScheduleV2WorkspaceCache: null,
+    beginCoachPastAbsenceScope: () => null, activateCoachPastAbsenceScope: () => false,
+    activeScheduleWeek: () => week, coachScheduleV2SyncRange: () => week,
+    hydrateCoachWorkspaceParticipantProcessingState: async () => {},
+    applyScheduleV2CoachWorkspace: (ws) => { applied.push(ws); return true; } });
+  vm.runInContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
+  const sync = vm.runInContext(source.slice(offset, source.indexOf("\n}\n", offset) + 3) + "syncCoachScheduleV2", ctx);
+  assert.equal(await sync(), true);
+  assert.deepEqual(applied[0].lessons, [existing]);
+  assert.equal(applied[0].memberMoves[0].originLabel, "A · 이동");
+  switchAccount = true;
+  assert.equal(await sync({ force: true }), false);
+  assert.equal(applied.length, 1);
+});
+
+test("원래 칸의 처리 유형과 등록은 분리하고 재점유·권한 변경 시 이력을 숨긴다", async () => {
+  let current = true;
+  const ctx = { window: {}, document: { addEventListener() {}, removeEventListener() {} }, queueMicrotask };
+  vm.runInNewContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
+  const api = ctx.window.TennisNoteScheduleLanes;
+  const day = "2026-12-06";
+  const origin = { event: "event", lesson_id: "old", coach_role_id: "c", kind: "auto_approved",
+    name: "A", original_lesson_date: day, original_start_time: "10:00:00",
+    current_lesson_date: "2026-12-19", current_start_time: "11:00:00" };
+  api.useOrigins([origin], async () => assert.fail("render must not load reasons"), () => current);
+  const rows = api.originsAt(day, "10:00", "c");
+  assert.equal(rows.length, 1);
+  assert.equal(api.originsAt(day, "10:00", "other").length, 0);
+  assert.equal(api.originsAt(day, "10:00", "c", "replacement").length, 0);
+  assert.equal(api.originTracks(["10:00"], [day], "38px", () => false), "");
+  const markup = api.originSlot(rows, "", "<button data-register>+</button>", String);
+  assert.match(markup, /회원 자동 변경/);
+  assert.match(markup, /12\/19 11:00/);
+  assert.match(markup, /<\/button><\/div><button data-register>/);
+  assert.doesNotMatch(markup, /lesson-source|data-v2-lesson-id|deductedSessions/);
+  current = false;
+  await Promise.resolve();
+  assert.equal(api.originsAt(day, "10:00", "c").length, 0);
+});

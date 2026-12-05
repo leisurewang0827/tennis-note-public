@@ -552,6 +552,7 @@ function updateOnsitePaymentAmount() {
 async function submitOnsitePayment(event) {
   event.preventDefault();
   const form = event.currentTarget || $("#onsitePaymentForm");
+  if (!form || form.dataset.purchaseSubmitting === "true") return;
   const userId = $("#onsitePaymentMember")?.value || "";
   const sourceTicketId = $("#onsitePaymentSourceTicket")?.value || "";
   const productId = $("#onsitePaymentProduct")?.value || "";
@@ -559,44 +560,101 @@ async function submitOnsitePayment(event) {
   const paymentMethod = $("#onsitePaymentMethod")?.value || "";
   const paymentDate = $("#onsitePaymentDate")?.value || "";
   const paymentAmount = Number($("#onsitePaymentAmount")?.value);
-  if (!userId || !productId || !coachRoleId || !paymentDate || !Number.isInteger(paymentAmount) || paymentAmount <= 0) {
+  if (!["bank_transfer", "card"].includes(paymentMethod) || !userId || !productId || !coachRoleId || !paymentDate || !Number.isInteger(paymentAmount) || paymentAmount <= 0) {
     $("#onsitePaymentMessage").textContent = "회원, 회원권 상품, 담당 코치, 결제일, 실제 결제금액을 확인해 주세요.";
     reportAdminPaymentGuard("onsite_validation", "onsite_payment_required_fields");
     return;
   }
-  const requestFingerprint = JSON.stringify([
-    userId,
-    sourceTicketId || null,
-    productId,
-    coachRoleId,
-    paymentMethod,
-    paymentDate,
-    paymentAmount,
-    $("#onsitePaymentStartDate")?.value || null,
-    Boolean($("#onsitePaymentKeepSchedule")?.checked),
-  ]);
-  if (form?.dataset.onsitePaymentRequestFingerprint !== requestFingerprint) {
-    form.dataset.onsitePaymentRequestFingerprint = requestFingerprint;
-    form.dataset.onsitePaymentOperationKey = createAdminOperationKey("onsite-payment");
-  }
-  const operationKey = form?.dataset.onsitePaymentOperationKey || createAdminOperationKey("onsite-payment");
-  if (form) form.dataset.onsitePaymentOperationKey = operationKey;
+  const purchaseFormValues = onsitePurchaseIdentitySnapshot(form);
+  const client = window.TennisNoteDataClient;
+  const session = client.getSession?.()?.access_token;
+  const branch = activeOperationBranchId();
+  const current = () => client === window.TennisNoteDataClient && branch === activeOperationBranchId()
+    && (!client.getSession || (session && session === client.getSession()?.access_token));
+  let pending = form.onsitePending;
+  let operationKey = pending?.key || createAdminOperationKey("onsite-payment");
+  let recoveryKey;
+  const forget = () => {
+    if (recoveryKey && localStorage.getItem(recoveryKey) === operationKey) localStorage.removeItem(recoveryKey);
+    delete form.onsitePending;
+  };
   const submit = event.submitter || $("#onsitePaymentForm button[type='submit']");
+  form.dataset.purchaseSubmitting = "true";
   submit.disabled = true;
   $("#onsitePaymentMessage").textContent = "현장결제와 회원권을 서버에 저장하고 있습니다.";
   try {
-    const result = await window.TennisNoteDataClient.rpc("tn_admin_record_onsite_payment_v3", {
-      target_user_id: userId,
-      target_source_ticket_id: sourceTicketId || null,
-      target_product_id: productId,
-      target_coach_role_id: coachRoleId,
-      target_payment_method: paymentMethod,
-      target_payment_date: paymentDate,
-      target_payment_amount: paymentAmount,
-      target_starts_on: $("#onsitePaymentStartDate")?.value || null,
-      target_keep_schedule: Boolean($("#onsitePaymentKeepSchedule")?.checked),
-      target_operation_key: operationKey,
-    });
+    if (!current()) throw new Error("admin_session_expired");
+    if (pending && (pending.snapshot !== purchaseFormValues || pending.actor !== client.sessionSubject?.())) {
+      throw new Error("onsite_payment_pending_changed");
+    }
+    const exactMembers = members.filter((item) => item.serverUserId === userId);
+    if (exactMembers.length !== 1) throw new Error("purchase_identity_selection_changed");
+    const targetRecord = {
+      userId, name: exactMembers[0].name, phone: exactMembers[0].phone,
+      branchId: activeOperationBranchId(), sourceTicketId: sourceTicketId || null,
+      productId, coachRoleId, paymentMethod, paymentDate, paymentAmount,
+      startsOn: $("#onsitePaymentStartDate")?.value || null,
+      keepSchedule: Boolean($("#onsitePaymentKeepSchedule")?.checked),
+    };
+    // Store only a random operation handle under an opaque digest. Never persist the proof, form or session.
+    if (client.getSession) {
+      try {
+        const actor = client.sessionSubject?.();
+        if (!actor || !window.crypto?.subtle) throw new Error("missing recovery scope");
+        const encoded = new TextEncoder().encode(JSON.stringify([actor, branch, userId, sourceTicketId,
+          productId, coachRoleId, paymentMethod, paymentDate, paymentAmount, targetRecord.startsOn, targetRecord.keepSchedule]));
+        const digest = new Uint8Array(await window.crypto.subtle.digest("SHA-256", encoded));
+        recoveryKey = "tn.onsite.unresolved." + Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+        const existing = localStorage.getItem(recoveryKey);
+        if (existing) {
+          if (!/^[A-Za-z0-9:_-]{8,120}$/.test(existing)) throw new Error("invalid recovery handle");
+          operationKey = existing;
+          pending = form.onsitePending = { key: existing, snapshot: purchaseFormValues, actor };
+        }
+      } catch {
+        throw new Error("onsite_recovery_unavailable");
+      }
+    }
+    if (!current() || onsitePurchaseIdentitySnapshot(form) !== purchaseFormValues) throw new Error("purchase_identity_selection_changed");
+    const options = { requireCurrentSession: true, retryAuth: false };
+    const lookup = async () => {
+      if (!current()) throw new Error("onsite_payment_write_not_confirmed");
+      const receipt = normalizedRpcResult(await client.rpc("tn_admin_onsite_payment_receipt", {
+        target_record: targetRecord, target_operation_key: operationKey,
+      }, options));
+      if (!current() || typeof receipt?.found !== "boolean") throw new Error("onsite_payment_write_not_confirmed");
+      return receipt.found ? receipt : null;
+    };
+    let result = pending ? await lookup() : null;
+    if (!result) {
+      const request = {
+        target_record: await confirmMemberPurchaseIdentity(form, targetRecord, [], operationKey, "onsite", purchaseFormValues),
+        target_operation_key: operationKey,
+      };
+      if (!current() || onsitePurchaseIdentitySnapshot(form) !== purchaseFormValues) throw new Error("purchase_identity_selection_changed");
+      if (recoveryKey) {
+        try {
+          const prior = localStorage.getItem(recoveryKey);
+          if (prior && prior !== operationKey) throw new Error("another request");
+          localStorage.setItem(recoveryKey, operationKey);
+          if (localStorage.getItem(recoveryKey) !== operationKey) throw new Error("storage");
+        } catch {
+          throw new Error("onsite_recovery_unavailable");
+        }
+      }
+      form.onsitePending = { key: operationKey, snapshot: purchaseFormValues, actor: client.sessionSubject?.() };
+      try {
+        result = normalizedRpcResult(await client.rpc("tn_admin_record_onsite_payment_with_identity", request, options));
+      } catch (error) {
+        const reason = String(error?.payload?.message || error?.message || "");
+        if (/^(purchase_identity_(stale|client_update_required|proof_required|source_ticket_mismatch|onsite_payload_invalid)|source_ticket_not_found|onsite_payment_(group_partner_required|schedule_incompatible)|member_ticket_overlap_confirmation_required)$/.test(reason)) {
+          forget();
+          throw error;
+        }
+      }
+      if (!result?.ok || result.operationKey !== operationKey || !result.ticketId || !result.paymentId) result = await lookup();
+    }
+    if (!current() || !result || (result.userId && result.userId !== userId)) throw new Error("onsite_payment_write_not_confirmed");
     if (!result?.ok) throw new Error(result?.error || "onsite_payment_not_saved");
     if (String(result.operationKey || "") !== operationKey) throw new Error("onsite_payment_operation_key_not_confirmed");
     const synced = await syncAdminLiveData(true);
@@ -605,8 +663,18 @@ async function submitOnsitePayment(event) {
     const savedPaymentId = String(result.paymentId || result.payment_id || "");
     const savedTicket = [...tickets, ...expiredTickets].find((ticket) => String(ticket.serverTicketId || "") === savedTicketId);
     const savedPayment = billings.find((payment) => String(payment.serverPaymentId || "") === savedPaymentId);
-    if (!synced || !paymentsLoaded || !savedTicket || !savedPayment || String(savedPayment.ticketId || "") !== savedTicketId || savedPayment.status !== "paid") {
+    if (!current() || !synced || !paymentsLoaded || !savedTicketId || !savedPaymentId || !savedTicket || !savedPayment
+      || savedTicketId === sourceTicketId || (savedPayment.serverUserId && savedPayment.serverUserId !== userId)
+      || (savedPayment.finalAmount != null && Number(savedPayment.finalAmount) !== paymentAmount)
+      || (savedPayment.productId && savedPayment.productId !== productId)
+      || (savedTicket.coachRoleId && savedTicket.coachRoleId !== coachRoleId)
+      || String(savedPayment.ticketId || "") !== savedTicketId || savedPayment.status !== "paid") {
       throw new Error("onsite_payment_write_not_confirmed");
+    }
+    forget();
+    if (onsitePurchaseIdentitySnapshot(form) !== purchaseFormValues) {
+      $("#onsitePaymentMessage").textContent = "이전 수납의 저장을 확인했습니다. 변경한 입력은 저장하지 않았습니다.";
+      return;
     }
     delete form.dataset.onsitePaymentOperationKey;
     delete form.dataset.onsitePaymentRequestFingerprint;
@@ -615,9 +683,21 @@ async function submitOnsitePayment(event) {
     showToast("현장결제 기록과 회원권 발급이 저장됐습니다.");
   } catch (error) {
     const raw = String(error?.message || error?.payload?.message || "");
-    reportAdminPaymentGuard("onsite_save", raw || "onsite_payment_not_saved", operationKey);
+    if (raw.includes("onsite_recovery_unavailable")) {
+      $("#onsitePaymentMessage").textContent = "중복 방지 정보를 확인하지 못했습니다. 저장하지 않았습니다. 브라우저 저장 설정과 기존 수납 내역을 확인해 주세요.";
+      return;
+    }
+    if (form.onsitePending) {
+      $("#onsitePaymentMessage").textContent = raw.includes("onsite_payment_pending_changed")
+        ? "저장 확인 중인 수납이 있습니다. 이전 입력값으로 돌아가 저장 결과를 먼저 확인해 주세요."
+        : "저장 여부를 확인할 수 없습니다. 창을 유지하고 같은 내용으로 다시 눌러 주세요. 기존 수납부터 조회합니다.";
+      return;
+    }
+    if (!raw.includes("confirmation_cancelled")) reportAdminPaymentGuard("onsite_save", "onsite_payment_not_saved");
     $("#onsitePaymentMessage").textContent = raw.includes("onsite_payment_write_not_confirmed")
       ? "저장 요청은 전송됐지만 결과를 다시 확인하지 못했습니다. 입력값을 유지했으니 같은 내용으로 다시 시도해 주세요."
+      : raw.includes("purchase_identity_") ? memberManagementErrorText(error)
+      : raw.includes("member_ticket_overlap_confirmation_required") ? "기간이 겹치는 회원권이 있습니다. 기존 회원권의 종료일과 새 시작일을 확인해 주세요."
       : raw.includes("source_ticket_not_found")
       ? "선택한 기존 회원권을 찾지 못했습니다. 첫 회원권 등록 또는 다른 회원권을 선택해 주세요."
       : raw.includes("onsite_payment_group_partner_required")
@@ -628,6 +708,7 @@ async function submitOnsitePayment(event) {
         ? "저장 내용이 변경됐습니다. 결제창을 닫았다가 다시 열어 주세요."
       : "저장하지 못했습니다. 회원·상품·권한을 확인해 주세요.";
   } finally {
+    delete form.dataset.purchaseSubmitting;
     if (submit?.isConnected) submit.disabled = false;
   }
 }

@@ -246,7 +246,7 @@
   }
 
   function workspaceCacheKey(branchId, dates = weekDates()) {
-    return `${branchId}:${dates[0]}:${dates[6]}`;
+    return `${currentIntegrityContext()?.actorId || ""}:${branchId}:${dates[0]}:${dates[6]}`;
   }
 
   function cacheWorkspace(cacheKey, payload) {
@@ -1310,6 +1310,10 @@
       return false;
     }
     const dates = weekDates();
+    const moveActor = currentIntegrityContext();
+    const readOrigins = (event = null) => api.rpc("tn_schedule_v2_origin_history", {
+      target_branch_id: snapshot.branchId, target_from: dates[0], target_to: dates[6], target_admin_view: true, target_event: event,
+    });
     const cacheKey = workspaceCacheKey(snapshot.branchId, dates);
     if (state.loading && state.activeLoadKey === cacheKey && !force) return false;
     const sequence = ++state.loadSequence;
@@ -1329,7 +1333,7 @@
       $("#scheduleV2Grid").innerHTML = '<div class="schedule-v2-loading">시간표 불러오는 중</div>';
     }
     try {
-      const [response, operationDays, memberMoves] = await Promise.all([
+      const [response, operationDays, memberMoves, originRows] = await Promise.all([
         api.rpc?.("tn_schedule_v2_admin_workspace", {
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
@@ -1346,15 +1350,26 @@
           target_to: dates[6],
           target_admin_view: true,
         }).catch(() => []),
+        moveActor?.branchId === snapshot.branchId ? readOrigins().catch(() => null) : null,
       ]);
       if (sequence !== state.loadSequence) return false;
       const optimisticOneDayLessons = (state.payload?.lessons || []).filter((lesson) => lesson.oneDayBooking);
       const fallbackSnapshot = optimisticOneDayLessons.length
         ? { ...snapshot, lessons: [...(snapshot.lessons || []), ...optimisticOneDayLessons] }
         : snapshot;
+      const resolvedMoves = !Array.isArray(originRows) && moveActor?.branchId === snapshot.branchId && Array.isArray(memberMoves)
+        && memberMoves.length && scheduleLaneTools?.resolveMoveOrigins
+        ? await scheduleLaneTools.resolveMoveOrigins(memberMoves, Array.isArray(response) ? response[0] : response, {
+          branchId: snapshot.branchId, from: dates[0], to: dates[6],
+          readDay: (date) => api.rpc("tn_schedule_v2_admin_workspace", {
+            target_branch_id: snapshot.branchId, target_from: date, target_to: date,
+          }),
+        }) : memberMoves;
+      if (sequence !== state.loadSequence || (moveActor && !matchesIntegrityContext(moveActor))) return false;
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
       state.payload.operationDays = Array.isArray(operationDays) ? operationDays : [];
-      state.payload.memberMoves = Array.isArray(memberMoves) ? memberMoves : [];
+      state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
+      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor));
       cacheWorkspace(cacheKey, state.payload);
       state.serverReady = true;
       if (absorbRevisionRefresh && state.revisionWatcher?.check) {
@@ -1850,10 +1865,24 @@
     return { activeLessons, historyLessons, standaloneHistory, occupiedSlots, historySlots };
   }
 
+  function originVisible(row, lessons) {
+    const start = timeMinutes(row.original_start_time.slice(0, 5));
+    return !lessons.some(lesson => lesson.coachRoleId === row.coach_role_id
+      && !(row.kind === "absence" && row.lesson_id === lesson.id)
+      && timeMinutes(lesson.startTime) <= start && timeMinutes(lesson.startTime) + Number(lesson.durationMinutes || 20) > start);
+  }
+
   function renderWeeklySheet() {
     const dates = weekDates();
     const times = weeklyTimeRange();
     const plans = dates.map((date) => dayLanePlan(date, times));
+    const tracks = scheduleLaneTools?.originTracks?.(times, dates, "var(--v2-week-row-height)", row => {
+      const plan = plans.find(item => item.date === row.original_lesson_date);
+      return plan?.assignments.get(row.original_start_time.slice(0, 5))?.has(row.coach_role_id)
+        && originVisible(row, dayLessonCollections(plan).activeLessons);
+    }) || "";
+    const heights = tracks.split(" ");
+    const expanded = new Set(times.filter((time, i) => heights[i] === "124px"));
     let nextColumn = 2;
     plans.forEach((plan) => {
       plan.columnStart = nextColumn;
@@ -1953,21 +1982,31 @@
               allowLockedTimeOverride: true,
             });
             const moved = valid && memberMoveFromSlot(plan.date, candidateTime, run.roleId);
+            if (expanded.has(candidateTime)) {
+              startSegments.push({ valid, moved, separate: true, startOffset: offset, slotCount: 1 });
+              continue;
+            }
             const previousSegment = startSegments[startSegments.length - 1];
-            if (!moved && !previousSegment?.moved && previousSegment?.valid === valid) previousSegment.slotCount += 1;
+            if (!moved && !previousSegment?.separate && !previousSegment?.moved && previousSegment?.valid === valid) previousSegment.slotCount += 1;
             else startSegments.push({ valid, moved, startOffset: offset, slotCount: 1 });
           }
           startSegments.forEach((segment) => {
             const segmentStart = minutesTime(timeMinutes(startTime) + segment.startOffset * 10);
             const segmentEnd = minutesTime(timeMinutes(segmentStart) + segment.slotCount * 10);
             const segmentClasses = ["schedule-v2-week-run", dayClass, segment.startOffset === 0 ? shiftClass : "", closureClass, lockedOverride ? "is-locked-override" : ""].filter(Boolean).join(" ");
+            const origins = scheduleLaneTools?.originsAt?.(plan.date, segmentStart, run.roleId);
+            if (origins?.length) {
+              const add = segment.valid ? originAdd(run.roleId, plan.date, segmentStart) : "";
+              bodyCells.push(scheduleLaneTools.originSlot(origins, styleFor(segment.startOffset, 1), add, escapeHtml));
+              return;
+            }
             if (!segment.valid) {
               bodyCells.push(`<div class="schedule-v2-week-slot ${segmentClasses} is-duration-unavailable" style="${styleFor(segment.startOffset, segment.slotCount)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}부터 ${defaultAddDurationMinutes}분 수업 공간 부족`)}"></div>`);
               return;
             }
             const overrideLabel = lockedOverride ? " · 브레이크 · 관리자 수동 등록 가능" : run.closureLabel ? ` · ${run.closureLabel} 관리자 등록 가능` : "";
-            const moveDetail = segment.moved ? ` · ${memberMoveDescription(segment.moved)}` : "";
-            bodyCells.push(`<button class="schedule-v2-week-slot schedule-v2-week-add schedule-v2-week-add-run ${segmentClasses}" type="button" style="${styleFor(segment.startOffset, segment.slotCount)}" data-v2-add data-v2-add-run data-date="${plan.date}" data-time="${segmentStart}" data-start-time="${segmentStart}" data-slot-count="${segment.slotCount}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(run.roleId)}" aria-label="${escapeHtml(`${run.coach.name} ${dateLabel(plan.date)} ${segmentStart}-${segmentEnd} ${defaultAddDurationMinutes}분 수업 시작 가능${lockedOverride ? " 브레이크 관리자 수동 등록" : ""}${moveDetail}`)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}-${segmentEnd}${overrideLabel}${moveDetail}`)}">${segment.moved ? '<small class="schedule-v2-lesson-history">회원 변경</small>' : ""}</button>`);
+            const moveDetail = segment.moved ? ` · ${segment.moved.originLabel || "회원 변경"} · ${memberMoveDescription(segment.moved)}` : "";
+            bodyCells.push(`<button class="schedule-v2-week-slot schedule-v2-week-add schedule-v2-week-add-run ${segmentClasses}" type="button" style="${styleFor(segment.startOffset, segment.slotCount)}" data-v2-add data-v2-add-run data-date="${plan.date}" data-time="${segmentStart}" data-start-time="${segmentStart}" data-slot-count="${segment.slotCount}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(run.roleId)}" aria-label="${escapeHtml(`${run.coach.name} ${dateLabel(plan.date)} ${segmentStart}-${segmentEnd} ${defaultAddDurationMinutes}분 수업 시작 가능${lockedOverride ? " 브레이크 관리자 수동 등록" : ""}${moveDetail}`)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}-${segmentEnd}${overrideLabel}${moveDetail}`)}">${moveOriginMarkup(segment.moved)}</button>`);
           });
         });
       }
@@ -1989,7 +2028,7 @@
         const coach = plan.coachById.get(String(lesson.coachRoleId));
         const scheduledAvailable = coach ? coachAvailableAt(coach, plan.dayOfWeek, timeMinutes(startTime), plan.hasConfiguredAvailability) : false;
         const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
-        lessonCards.push(`<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${search && !card.searchText.includes(search) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
+        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${search && !card.searchText.includes(search) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
       });
 
       collections.standaloneHistory.forEach((lesson) => {
@@ -2001,11 +2040,11 @@
         const memberLabel = lessonParticipantLabel(lesson);
         const historyLabel = lessonHistoryLabel(lesson);
         const searchText = `${memberLabel} ${historyLabel}`.toLowerCase();
-        lessonCards.push(`<div class="schedule-v2-history-card schedule-v2-week-history ${search && !searchText.includes(search) ? "is-filtered" : ""}" data-v2-search-text="${escapeHtml(searchText)}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}"><button type="button" class="schedule-v2-history-open" data-v2-lesson-id="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(`${historyLabel} 기록 확인`)}"><strong>${escapeHtml(memberLabel)}</strong><span>${escapeHtml(historyLabel.replace(`${memberLabel} `, ""))}</span></button>${lessonHistoryActions(lesson)}</div>`);
+        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<div class="schedule-v2-history-card schedule-v2-week-history ${search && !searchText.includes(search) ? "is-filtered" : ""}" data-v2-search-text="${escapeHtml(searchText)}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}"><button type="button" class="schedule-v2-history-open" data-v2-lesson-id="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(`${historyLabel} 기록 확인`)}"><strong>${escapeHtml(memberLabel)}</strong><span>${escapeHtml(historyLabel.replace(`${memberLabel} `, ""))}</span></button>${lessonHistoryActions(lesson)}</div>`));
       });
     });
 
-    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px repeat(${times.length}, var(--v2-week-row-height));min-width:calc(56px + ${totalLanes} * 96px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
+    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px ${tracks || `repeat(${times.length}, var(--v2-week-row-height))`};min-width:calc(56px + ${totalLanes} * 96px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
   }
 
   function renderPeriod(period, periodIndex) {
@@ -2061,6 +2100,11 @@
         durationMinutes: defaultAddDurationMinutes,
         allowLockedTimeOverride: true,
       });
+      const origins = scheduleLaneTools?.originsAt?.(state.selectedDate, time, coach.roleId);
+      if (origins?.length) {
+        const add = canStart ? originAdd(coach.roleId, state.selectedDate, time) : "";
+        return scheduleLaneTools.originSlot(origins, `grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}`, add, escapeHtml);
+      }
       if (!canStart) {
         return `<div class="schedule-v2-slot is-duration-unavailable ${closureClass}" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" title="${escapeHtml(`${coach.name} · ${time}부터 ${defaultAddDurationMinutes}분 수업 공간 부족`)}"></div>`;
       }
@@ -2068,7 +2112,7 @@
       const overrideText = lockedOverride ? "브레이크 · 관리자 수동 등록" : closure ? `${closureLabel} 관리자 수업 추가` : "수업 추가";
       const moved = memberMoveFromSlot(state.selectedDate, time, coach.roleId);
       const titleText = [lockedOverride || closure ? `${overrideText} 가능` : "", moved ? memberMoveDescription(moved) : ""].filter(Boolean).join(" · ");
-      return `<button class="schedule-v2-slot schedule-v2-add ${closureClass} ${overrideClass}" type="button" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" data-v2-add data-date="${state.selectedDate}" data-time="${time}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(coach.roleId)}" aria-label="${escapeHtml(`${coach.name} ${time} ${defaultAddDurationMinutes}분 ${overrideText}${moved ? " · 회원 변경" : ""}`)}" ${titleText ? `title="${escapeHtml(titleText)}"` : ""}>${moved ? '<small class="schedule-v2-lesson-history">회원 변경</small>' : ""}</button>`;
+      return `<button class="schedule-v2-slot schedule-v2-add ${closureClass} ${overrideClass}" type="button" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" data-v2-add data-date="${state.selectedDate}" data-time="${time}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(coach.roleId)}" aria-label="${escapeHtml(`${coach.name} ${time} ${defaultAddDurationMinutes}분 ${overrideText}${moved ? " · " + (moved.originLabel || "회원 변경") : ""}`)}" ${titleText ? `title="${escapeHtml(titleText)}"` : ""}>${moveOriginMarkup(moved)}</button>`;
     })).join("");
     const lessonCards = activeLessons.map((lesson) => {
       const rowIndex = startIndex.get(String(lesson.startTime).slice(0, 5));
@@ -2087,7 +2131,7 @@
       const historyLabel = relatedHistory.map(lessonHistoryLabel).join(" / ");
       const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel });
       const filtered = search && !card.searchText.includes(search);
-      return `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`;
+      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
     }).join("");
     const historyCards = standaloneHistory.map((lesson) => {
       const rowIndex = startIndex.get(String(lesson.startTime).slice(0, 5));
@@ -2098,10 +2142,12 @@
       const historyLabel = lessonHistoryLabel(lesson);
       const searchText = `${memberLabel} ${historyLabel}`.toLowerCase();
       const filtered = search && !searchText.includes(search);
-      return `<div class="schedule-v2-history-card ${filtered ? "is-filtered" : ""}" data-v2-search-text="${escapeHtml(searchText)}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}"><button type="button" class="schedule-v2-history-open" data-v2-lesson-id="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(`${historyLabel} 기록 확인`)}"><strong>${escapeHtml(memberLabel)}</strong><span>${escapeHtml(historyLabel.replace(`${memberLabel} `, ""))}</span></button>${lessonHistoryActions(lesson)}</div>`;
+      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<div class="schedule-v2-history-card ${filtered ? "is-filtered" : ""}" data-v2-search-text="${escapeHtml(searchText)}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}"><button type="button" class="schedule-v2-history-open" data-v2-lesson-id="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(`${historyLabel} 기록 확인`)}"><strong>${escapeHtml(memberLabel)}</strong><span>${escapeHtml(historyLabel.replace(`${memberLabel} `, ""))}</span></button>${lessonHistoryActions(lesson)}</div>`);
     }).join("");
+    const tracks = scheduleLaneTools?.originTracks?.(period.times, [state.selectedDate], "var(--v2-row-height)",
+      row => coachIndex.has(row.coach_role_id) && originVisible(row, activeLessons));
     const endTime = minutesTime(timeMinutes(period.times[period.times.length - 1]) + 10);
-    return `<section class="schedule-v2-period"><div class="schedule-v2-period-title"><strong>${period.times[0]}~${endTime}</strong><span>${escapeHtml(period.coaches.map((coach) => coach.name.replace(/\s*코치$/, "")).join(" · "))}</span></div><div class="schedule-v2-period-scroll"><div class="schedule-v2-period-grid" style="--v2-coach-count:${period.coaches.length}" data-v2-period="${periodIndex}"><div class="schedule-v2-corner" style="grid-row:1;grid-column:1">시간</div>${period.coaches.map((coach, index) => `<div class="schedule-v2-coach-head" style="grid-row:1;grid-column:${index + 2};--coach-tone:${escapeHtml(coach.color || "#08795a")}">${escapeHtml(coach.name.replace(/\s*코치$/, ""))}</div>`).join("")}${timeCells}${slots}${historyCards}${lessonCards}</div></div></section>`;
+    return `<section class="schedule-v2-period"><div class="schedule-v2-period-title"><strong>${period.times[0]}~${endTime}</strong><span>${escapeHtml(period.coaches.map((coach) => coach.name.replace(/\s*코치$/, "")).join(" · "))}</span></div><div class="schedule-v2-period-scroll"><div class="schedule-v2-period-grid" style="--v2-coach-count:${period.coaches.length}${tracks ? ";grid-template-rows:var(--v2-row-height) " + tracks : ""}" data-v2-period="${periodIndex}"><div class="schedule-v2-corner" style="grid-row:1;grid-column:1">시간</div>${period.coaches.map((coach, index) => `<div class="schedule-v2-coach-head" style="grid-row:1;grid-column:${index + 2};--coach-tone:${escapeHtml(coach.color || "#08795a")}">${escapeHtml(coach.name.replace(/\s*코치$/, ""))}</div>`).join("")}${timeCells}${slots}${historyCards}${lessonCards}</div></div></section>`;
   }
 
   function renderQueue() {
@@ -2312,6 +2358,19 @@
       return { id: "feedback_complete", label: "피드백 완료", className: "record-complete", needsFeedback: false };
     }
     return { id: "scheduled", label: statusLabels[status] || "예정", className: "record-planned", needsFeedback: false };
+  }
+
+  function originAdd(role, date, time) {
+    return `<button type="button" data-v2-add data-date="${escapeHtml(date)}" data-time="${escapeHtml(time)}" data-coach-role-id="${escapeHtml(role)}" data-duration-minutes="${defaultAddDurationMinutes}" aria-label="${escapeHtml(date + " " + time + " 수업 등록")}">+ 등록</button>`;
+  }
+
+  function withAbsence(lesson, style, card) {
+    const rows = scheduleLaneTools?.originsAt?.(lesson.lessonDate, String(lesson.startTime).slice(0, 5), lesson.coachRoleId, lesson.id);
+    return rows?.length ? scheduleLaneTools.originSlot(rows, style, card, escapeHtml, true) : card;
+  }
+
+  function moveOriginMarkup(move) {
+    return move ? '<small class="schedule-v2-lesson-history">' + escapeHtml(move.originLabel || "회원 변경") + '</small>' : "";
   }
 
   function memberMoveFromSlot(date, time, coachRoleId) {
