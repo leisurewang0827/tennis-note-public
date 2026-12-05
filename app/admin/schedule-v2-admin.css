@@ -1112,6 +1112,10 @@
   pointer-events: none;
 }
 
+.schedule-v2-week-add-run:has(> .schedule-v2-lesson-history)::before {
+  background-position: 4px top, 8px top;
+}
+
 .schedule-v2-week-add-run::after {
   position: absolute;
   top: calc(var(--v2-hover-row, 0) * var(--v2-week-row-height));
@@ -2778,3 +2782,100 @@ body.schedule-v2-editor-open {
     max-width: 100%;
   }
 }
+
+/* A released start time stays actionable independently of its read-only history. */
+.tn-origin-cell {
+  display: grid;
+  grid-template-rows: minmax(68px, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+  position: relative;
+  z-index: 2;
+  gap: 2px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.tn-origin-list {
+  display: grid;
+  grid-auto-rows: minmax(68px, 1fr);
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  scroll-snap-type: y proximity;
+}
+.tn-origin-cell .tn-origin-card {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 68px;
+  margin: 0;
+  padding: 4px 2px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  background: #edf7f3;
+  color: #114637;
+  border: 1px solid #a1cdbf;
+  border-left: 3px solid #218067;
+  border-radius: 7px;
+  line-height: 1.25;
+  font-size: 11px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+.tn-origin-card > strong, .tn-origin-card > span, .tn-origin-card > time {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tn-origin-card > strong { font-size: 14px; font-weight: 800; }
+.tn-origin-cell > :not(.tn-origin-list) {
+  grid-area: auto !important;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  position: relative;
+  inset: auto;
+  margin: 0;
+}
+.tn-origin-cell:not(.with-lesson) > button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: #176e58;
+  border: 1px dashed #80ad9f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tn-origin-cell:not(.with-lesson) > button::before, .tn-origin-cell:not(.with-lesson) > button::after { display: none; }
+.tn-origin-cell.with-lesson { grid-template-rows: 70px minmax(44px, 1fr); }
+.tn-origin-cell.with-lesson .schedule-v2-history-actions button { min-height: 44px; }
+.tn-origin-dialog {
+  width: min(380px, calc(100vw - 28px));
+  max-height: 82dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 18px;
+  box-sizing: border-box;
+  border: 1px solid #8fb9ae;
+  border-radius: 18px;
+  color: #183b31;
+  background: white;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.tn-origin-dialog::backdrop { background: rgb(12 30 23 / 48%); }
+.tn-origin-dialog > button { float: right; min-height: 44px; min-width: 56px; border: 1px solid #87afa1; border-radius: 10px; color: inherit; background: transparent; }
+.tn-origin-dialog h2 { font-size: 18px; margin: 6px 0 20px; }
+.tn-origin-dialog p { margin: 5px 0; font-size: 14px; color: inherit; }
+.tn-origin-dialog article { margin: 10px 0; padding: 12px; border: 1px solid #9ab6ad; border-radius: 12px; }
+.tn-origin-dialog article.is-selected { border-left: 4px solid #248f74; }
+[data-theme="dark"] .tn-origin-dialog, [data-theme="dark"] .tn-origin-cell .tn-origin-card,
+[data-theme="dark"] .tn-origin-cell:not(.with-lesson) > button { background: #14362f; color: #e6fff9; }
