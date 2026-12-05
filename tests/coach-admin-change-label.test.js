@@ -144,7 +144,9 @@ test("원래 칸의 처리 유형과 등록은 분리하고 재점유·권한 �
   const markup = api.originSlot(rows, "", "<button data-register>+</button>", String);
   assert.match(markup, /회원 자동 변경/);
   assert.match(markup, /12\/19 11:00/);
-  assert.match(markup, /<\/button><\/div><button data-register>/);
+  assert.match(markup, /data-register/);
+  assert.match(markup, /tn-origin-reason/);
+  assert.match(markup, /사유/);
   assert.doesNotMatch(markup, /lesson-source|data-v2-lesson-id|deductedSessions/);
   current = false;
   await Promise.resolve();
@@ -165,7 +167,7 @@ test("10분 눈금은 균일하고 같은 불참은 원래 카드의 사유로�
   const times = ["10:00", "10:10", "10:20", "10:30", "10:40"];
   const tracks = api.originTracks(times, [day], "38px", () => true).split(" ");
   assert.equal(tracks.length, times.length);
-  assert.equal(new Set(tracks).size, 1);
+  assert.ok(tracks.every(value => value === "38px"));
   const rows = api.originsAt(day, "10:20", "c", "a");
   assert.deepEqual(Array.from(rows, row => row.event), ["first", "second"]);
   assert.equal(api.originsAt(day, "10:20", "c").length, 5);
@@ -195,4 +197,61 @@ test("코치가 이미 그린 종료 불참은 등록 권한과 다른 참가자
   assert.equal(draw({ ...history, lessonDate: "2026-12-07" }), "old");
   rows.push({ kind: "absence", lesson_id: "other" }, { kind: "approved", lesson_id: "old" });
   assert.equal(draw(history), "other,old");
+});
+
+test("이력 카드의 20분 높이는 원래 두 눈금을 사용하고 주간·일간 행 높이를 키우지 않는다", () => {
+  const admin = readFileSync("app/admin/schedule-v2-admin.js", "utf8");
+  const css = readFileSync("app/admin/schedule-v2-admin.css", "utf8");
+  const coach = readFileSync("app/tennis-note-coach-app/views/schedule.js", "utf8");
+  assert.doesNotMatch(css, /\.has-origins\s*\{[^}]*--v2-(week-)?row-height/);
+  assert.match(coach, /originTracks\?\.\(times, \[originDay\], "38px"/);
+  assert.match(admin, /originSlot\(origins, styleFor\(segment.startOffset, segment.slotCount\)/);
+  assert.match(admin, /coveredOrigins\.add\(nextKey\)/);
+  assert.match(admin, /data-v2-kind="makeup" data-v2-origin-add/);
+  assert.match(admin, /!canRegisterOrigin\(add.dataset.coachRoleId, add.dataset.date, time\)/);
+});
+
+test("이동으로 열린 자리도 20분 전부 근무하고 휴무·다른 수업과 겹치지 않아야 한다", () => {
+  const admin = readFileSync("app/admin/schedule-v2-admin.js", "utf8");
+  const index = admin.indexOf("  function canRegisterOrigin(");
+  const operations = [];
+  let closed = false, allowed = true;
+  const check = vm.runInNewContext(admin.slice(index, admin.indexOf("\n  }", index) + 4) + "\ncanRegisterOrigin", {
+    defaultAddDurationMinutes: 20,
+    closureAtDate: (_date, _time, duration) => closed && duration === 20,
+    timeMinutes: time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)),
+    operationDaysForDate: () => operations,
+    canStartLessonAt: slot => allowed && !slot.allowLockedTimeOverride,
+  });
+  const canAdd = () => check("coach", "2026-12-06", "10:00");
+  assert.equal(canAdd(), true);
+  closed = true;
+  assert.equal(canAdd(), false);
+  closed = false;
+  operations.push({ mode: "shortened", startTime: "09:00", endTime: "10:10" });
+  assert.equal(canAdd(), false);
+  operations[0] = { mode: "closed", allDay: false, startTime: "10:20", endTime: "11:00" };
+  assert.equal(canAdd(), true);
+  operations[0].startTime = "10:10";
+  assert.equal(canAdd(), false);
+  operations.length = 0;
+  allowed = false;
+  assert.equal(canAdd(), false);
+});
+
+test("복원과 기록은 동일 불참 카드의 기존 동작에만 연결한다", () => {
+  const admin = readFileSync("app/admin/schedule-v2-admin.js", "utf8");
+  const start = admin.indexOf("  function absenceDetailActions(");
+  const actions = vm.runInNewContext(admin.slice(start, admin.indexOf("\n  }", start) + 4) + "\nabsenceDetailActions");
+  const row = { kind: "absence", lesson_id: "source" };
+  const record = { dataset: { v2LessonId: "source" } };
+  const restore = { dataset: { v2RestoreAbsence: "source" } };
+  const button = { closest: selector => selector === ".tn-origin-cell.is-restorable"
+    ? { querySelector: key => key === "[data-v2-lesson-id]" ? record : restore } : null };
+  assert.deepEqual(Array.from(actions(row, button), action => action.target), [record, restore]);
+  assert.equal(actions(row, { closest: () => null }).length, 0);
+  assert.equal(actions({ ...row, kind: "approved" }, button).length, 0);
+  restore.dataset.v2RestoreAbsence = "other";
+  assert.equal(actions(row, button).length, 0);
+  assert.equal(actions({ ...row, lesson_id: "other" }, button).length, 0);
 });

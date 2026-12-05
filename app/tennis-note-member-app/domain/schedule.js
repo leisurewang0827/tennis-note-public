@@ -175,6 +175,8 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
   const durationMinutes = lessonDuration(sourceLesson);
   const scheduleScope = sourceLessonScheduleScope(sourceLesson);
   const isMakeupDue = Boolean(sourceLesson.makeupEntitlementId);
+  const makeupTicket = isMakeupDue && (state.liveTickets || []).find(ticket =>
+    ticket.id === (sourceLesson.member_ticket_id || sourceLesson.ticketId));
   const isCouponBooking = Boolean(sourceLesson.couponBooking);
   const isRegularInitialBooking = Boolean(sourceLesson.regularInitialBooking);
   const requestPolicy = isMakeupDue || isCouponBooking || isRegularInitialBooking
@@ -185,6 +187,10 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
     if ((scheduleScope === "weekday" && isWeekend) || (scheduleScope === "weekend" && !isWeekend)) return;
     const lessonDate = memberScheduleDateForDay(day);
     if (!lessonDate) return;
+    const operations = isMakeupDue ? (state.scheduleOperationDays || []).filter(operation =>
+      operation.date === lessonDate && (!operation.branchId || operation.branchId === makeupTicket?.branchId)) : [];
+    if (makeupTicket && ((makeupTicket.startsOn && lessonDate < makeupTicket.startsOn)
+      || (makeupTicket.expiresOn && lessonDate > makeupTicket.expiresOn))) return;
     if (sourceLesson.startsOn && lessonDate < sourceLesson.startsOn) return;
     if (sourceLesson.expiresOn && lessonDate > sourceLesson.expiresOn) return;
     const initialCoachSelection = isRegularInitialBooking && !sourceLesson.coachRoleId;
@@ -195,6 +201,13 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
     coaches.forEach((coach) => {
       memberCoachBookableTimes(coach, day, durationMinutes).forEach((time) => {
         if (new Date(`${lessonDate}T${time}:00`).getTime() <= Date.now()) return;
+        if (operations.some(operation => {
+          if (operation.mode === "closed" && operation.allDay === false && operation.startTime && operation.endTime) {
+            const start = minutesFromTime(time);
+            return start < minutesFromTime(operation.endTime) && start + durationMinutes > minutesFromTime(operation.startTime);
+          }
+          return !purchaseOperationAllowsSlot(operation, time, durationMinutes);
+        })) return;
         if (memberBreakRuleOverlaps(policy, day, time, durationMinutes)) return;
         if (!isMemberCoachWorking(coach, day, time, durationMinutes)) return;
         if (hasMemberCoachLessonAt(scheduleLessons, day, time, coach, durationMinutes, policy)) return;
