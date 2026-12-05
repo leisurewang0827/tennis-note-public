@@ -105,10 +105,10 @@ const web582 = {
   releaseId: "2026.12.05.11",
 };
 const web583 = {
-  branch: "codex/tennisnote-web-583-schedule-options-20261205",
+  branch: "codex/tennisnote-web-583-schedule-options-recovery-20261205",
   title: "Release Tennis Note web 1.0.583",
-  base: "865e415a31b5b5e12bd47c330b81cfb4f156e81f",
-  reviewed: "0bfe640902d623e7151fcd171e7ae2a3bc14a452",
+  base: "ff9874750c9387d0925fdbccc1340af1c6a2c424",
+  reviewed: "ff9874750c9387d0925fdbccc1340af1c6a2c424",
   changes: [
     "M\tscripts/check_r3_purchase_identity_admission.mjs",
     "M\tscripts/check_web_release_574.mjs",
