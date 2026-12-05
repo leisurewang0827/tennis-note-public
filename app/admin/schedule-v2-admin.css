@@ -2505,6 +2505,20 @@ body.schedule-v2-editor-open {
   .schedule-v2-day-tabs {
     display: none;
   }
+
+  .schedule-v2-workspace[data-v2-view-mode="daily"] .schedule-v2-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) auto;
+  }
+
+  .schedule-v2-workspace[data-v2-view-mode="daily"] :is(.schedule-v2-view-controls, .schedule-v2-toolbar-actions) {
+    grid-column: 2;
+  }
+
+  .schedule-v2-workspace[data-v2-view-mode="daily"] .schedule-v2-day-tabs {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
 }
 
 @media (max-width: 980px) {
