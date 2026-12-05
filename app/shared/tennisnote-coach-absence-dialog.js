@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  function open({ trigger, read, add, restore, move, notify, refreshModal, minDate }) {
+  function open({ trigger, showMove = false, read, add, restore, move, notify, refreshModal, minDate }) {
     const start = read();
     if (start.message) {
       notify(start.message);
@@ -108,6 +108,10 @@
     };
     (trigger?.closest?.("#r4ScopedCoachApp, .coach-shell") || document.body).append(dialog);
     dialog.showModal();
+    if (showMove && form) {
+      form.closest("details").open = true;
+      form.querySelector("input")?.focus();
+    }
     refreshModal();
   }
 

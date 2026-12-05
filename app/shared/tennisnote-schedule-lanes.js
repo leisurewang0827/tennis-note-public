@@ -128,7 +128,7 @@
   const sameOrigin = (row, day, time, role) => row.original_lesson_date === day
     && row.original_start_time.slice(0, 5) === time && row.coach_role_id === role;
 
-  function useOrigins(rows, read, valid, detailActions) {
+  function useOrigins(rows, read, valid, staff = {}) {
     if (typeof document === "undefined") return;
     if (activeOrigins) document.removeEventListener("click", activeOrigins.open, true);
     originDialog?.close();
@@ -171,29 +171,149 @@
       const close = line("button", "닫기");
       close.type = "button";
       close.onclick = () => dialog.close();
-      line("h2", row.name + " · " + originTypes[row.kind]);
-      line("p", "원래 시간 " + originTime(row.original_lesson_date, row.original_start_time));
-      line("p", "최종 시간 " + originTime(row.current_lesson_date, row.current_start_time));
-      // Only the original, still-authorized card may supply actions.
-      const actions = detailActions?.(row, button) || [];
-      if (actions.length) {
-        const bar = line("div", "");
-        bar.className = "tn-origin-actions";
-        for (const { label, target } of actions) {
-          const action = line("button", label, bar);
-          action.type = "button";
-          action.disabled = target.disabled;
-          action.onclick = () => {
-            if (!dialog.open || !button.isConnected || !target.isConnected || target.disabled
-              || scope !== activeOrigins || !valid()) return dialog.close();
-            returnFocus = false;
-            dialog.close();
-            target.click();
-          };
-        }
-      }
+      const current = () => valid() && scope === activeOrigins && dialog.open && button.isConnected;
+      const cell = button.closest(".tn-origin-cell");
+      const group = button.dataset.originIndexes.split(",").map(i => records[Number(i)]).filter(Boolean);
+      const name = line("h2", row.name);
+      const body = line("div", "");
       const status = line("p", "변경 내역을 확인하고 있습니다.");
       status.setAttribute("role", "status");
+      let saving = false;
+      let sequence = 0;
+      dialog.oncancel = event => { if (saving) event.preventDefault(); };
+      const leave = run => {
+        if (!current() || saving) return;
+        returnFocus = false;
+        dialog.close();
+        run();
+      };
+      const action = (parent, label, run, primary = false) => {
+        const el = line("button", label, parent);
+        el.type = "button";
+        if (primary) el.className = "tn-primary";
+        el.onclick = () => { if (current() && !saving) run(); };
+        return el;
+      };
+      const messages = {
+        occupied: "원래 시간에 다른 수업, 원데이 또는 예정된 정규 수업이 있습니다.",
+        closed: "휴무 또는 근무 시간 외에는 복원할 수 없습니다.",
+        past: "원래 수업 시간이 지났습니다.",
+        lesson_locked: "이미 시작했거나 완료된 수업 또는 변경 대기 중인 수업입니다.",
+        ticket: "회원권 상태와 기간을 확인해 주세요.",
+        linked_lesson: "연결된 수업이나 대체 코치 배정을 먼저 확인해 주세요.",
+        absence_locked: "현재 불참 처리 상태에서는 참석으로 되돌릴 수 없습니다.",
+        forbidden: "담당 코치 또는 관리자만 복원할 수 있습니다.",
+        stale: "일정이 달라졌습니다. 시간표를 새로고침해 주세요.",
+      };
+      const errorMessage = error => {
+        const code = String(error?.payload?.message || error?.message || "");
+        return messages[code.replace(/^origin_/, "")] || "저장 상태를 확인할 수 없습니다. 시간표를 새로고침해 주세요.";
+      };
+      const display = async selected => {
+        const seq = ++sequence;
+        const fresh = () => current() && seq === sequence;
+        body.replaceChildren();
+        name.textContent = selected.name;
+        status.textContent = "변경 내역을 확인하고 있습니다.";
+        const absence = selected.kind === "absence";
+        const original = originTime(selected.original_lesson_date, selected.original_start_time);
+        const latest = absence && !selected.current_lesson_date ? "불참" : originTime(selected.current_lesson_date, selected.current_start_time);
+        const request = proof => staff.rpc("tn_schedule_v2_restore_origin", {
+          target_lesson_id: selected.lesson_id, target_event: selected.event,
+          target_origin_date: selected.original_lesson_date, target_admin_view: staff.admin === true, expected_proof: proof,
+        });
+        const field = (list, label, value) => { line("dt", label, list); line("dd", value, list); };
+        try {
+          const result = await read(selected.event);
+          if (!fresh()) return;
+          const match = result?.find(item => ["event","lesson_id","kind","name","coach_role_id","original_lesson_date",
+            "original_start_time","current_lesson_date","current_start_time"].every(key => item[key] === selected[key]));
+          const step = match?.history?.find(item => item.selected);
+          if (!step) throw Error("origin_stale");
+          status.textContent = "";
+          if (group.length > 1) {
+            const choices = line("div", "", body);
+            choices.className = "tn-origin-choices";
+            for (const entry of group) action(choices, entry.name + " · " + originTypes[entry.kind], () => display(entry)).disabled = entry === selected;
+          }
+          line("strong", absence ? "불참" : "변경 확정", body);
+          const info = line("dl", "", body);
+          field(info, "원래 시간", original);
+          field(info, "현재 일정", latest);
+          field(info, "사유", step.reason?.trim() || "미입력");
+          if (match.linked) field(info, "함께 이동", match.linked);
+          const history = line("details", "", body);
+          line("summary", "전체 이력 보기", history);
+          for (const h of match.history) {
+            const block = line("article", "", history);
+            if (h.selected) block.className = "is-selected";
+            line("strong", originTypes[h.kind] || "변경", block);
+            line("p", originTime(h.date,h.time) + (h.toDate ? " → " + originTime(h.toDate,h.toTime) : ""), block);
+            line("p", "사유 · " + (h.reason?.trim() || "미입력"), block);
+          }
+          const actions = line("div", "", body);
+          actions.className = "tn-history-actions";
+          const target = cell.querySelector("[data-v2-origin-add], [data-coach-add-lesson]");
+          const options = staff.actions?.(selected, cell, button) || {};
+          const add = "add" in options ? options.add : (target && !target.disabled ? () => target.click() : null);
+          const addButton = action(actions, "다른 회원 수업 등록", () => leave(add), true);
+          addButton.disabled = !add;
+          const restore = action(actions, "원래 시간으로 복원", () => confirmRestore());
+          restore.disabled = true;
+          if (options.move) action(actions, "다른 날짜로 변경", () => leave(options.move));
+          if (options.record) action(actions, "수업 기록 보기", () => leave(options.record));
+          if (!add) line("p", "이 시간에는 새 수업을 등록할 수 없습니다.", body);
+          if (!staff.rpc) { status.textContent = messages.forbidden; return; }
+          const preview = await request(null);
+          if (!fresh()) return;
+          if (!preview || preview.event !== selected.event || (preview.currentDate || "") !== (selected.current_lesson_date || "")
+            || (preview.currentTime || "") !== (selected.current_start_time || "")) throw Error("origin_stale");
+          if (!preview.allowed || !preview.proof) {
+            status.textContent = messages[preview.reason] || messages.stale;
+            return;
+          }
+          const destination = originTime(preview.date, preview.time);
+          function confirmRestore() {
+            if (!fresh() || !preview?.allowed || !preview.proof) return;
+            body.replaceChildren();
+            name.textContent = "복원 내용 확인";
+            line("strong", selected.name, body);
+            const info = line("dl", "", body);
+            field(info, "현재 일정", latest);
+            field(info, "복원할 시간", destination);
+            line("p", absence ? (preview.booked ? "예약한 보강을 취소하고 원래 수업에 참석합니다." : "불참 처리와 보강 대기를 취소합니다.")
+              : "마지막 변경 시간에서 최초 시간으로 돌아갑니다.", body);
+            const bar = line("div", "", body);
+            bar.className = "tn-history-actions";
+            const submit = action(bar, "복원 확인", async () => {
+              if (!fresh()) return;
+              saving = close.disabled = submit.disabled = back.disabled = true;
+              status.textContent = "복원 중입니다.";
+              try {
+                const result = await request(preview.proof);
+                if (!fresh()) return;
+                if (result?.ok !== true || result.lessonId !== selected.lesson_id) throw Error("origin_stale");
+                returnFocus = false;
+                dialog.close();
+                await staff.refresh();
+              } catch (error) {
+                if (fresh()) status.textContent = errorMessage(error);
+              } finally {
+                saving = close.disabled = back.disabled = false;
+              }
+            }, true);
+            const back = action(bar, "상세로 돌아가기", () => display(selected));
+            dialog.scrollTop = 0;
+            back.focus({ preventScroll: true });
+          }
+          restore.disabled = false;
+        } catch (error) {
+          if (fresh()) status.textContent = errorMessage(error);
+        }
+      };
+
+
+
       document.body.append(dialog);
       originDialog = dialog;
       const guard = () => { if (!button.isConnected || !valid()) dialog.close(); };
@@ -211,25 +331,7 @@
         if (returnFocus && button.isConnected) button.focus({ preventScroll: true });
       };
       dialog.showModal();
-      try {
-        const result = await read(row.event);
-        if (!valid() || scope !== activeOrigins || !dialog.open) return dialog.close();
-        const match = result?.find(item => item.event === row.event && item.lesson_id === row.lesson_id
-          && item.kind === row.kind && item.name === row.name && item.coach_role_id === row.coach_role_id
-          && item.original_lesson_date === row.original_lesson_date && item.original_start_time === row.original_start_time
-          && item.current_lesson_date === row.current_lesson_date && item.current_start_time === row.current_start_time);
-        if (!match?.history?.some(step => step.selected)) throw Error("stale");
-        status.textContent = match.linked ? "같은 요청으로 함께 이동 · " + match.linked : "확인된 이력";
-        for (const step of match.history) {
-          const block = line("article", "");
-          if (step.selected) block.className = "is-selected";
-          line("strong", (step.selected ? "선택한 기록 · " : "") + originTypes[step.kind], block);
-          line("p", originTime(step.date, step.time) + (step.toDate ? " → " + originTime(step.toDate, step.toTime) : ""), block);
-          line("p", step.reason?.trim() ? "사유 · " + step.reason.trim() : "사유 미입력", block);
-        }
-      } catch {
-        status.textContent = "변경 내역을 확인할 수 없습니다. 시간표를 새로고침해 주세요.";
-      }
+      await display(row);
     } };
     activeOrigins = scope;
     if (records.length) document.addEventListener("click", scope.open, true);
@@ -249,25 +351,22 @@
     return present ? times.map(() => normal).join(" ") : "";
   }
 
-  function originReasons(rows, escape, group = false, restorable = false) {
-    return rows.map(row => {
-      const label = row.name + (restorable ? " · 불참 사유 및 원래 수업 복원" : " · 불참 사유 및 내역");
-      return `<button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(label)}">${group || rows.length > 1 ? escape(row.name) + " " : ""}${restorable ? "사유<br>복원" : "사유"}</button>`;
-    }).join("");
-  }
-
   function originSlot(rows, style, control, escape, occupied = false, group = false, restorable = false) {
     if (!rows.length) return control;
-    if (occupied) return `<div class="tn-origin-cell with-lesson${restorable ? " is-restorable" : ""}" style="${style}">${control}<div class="tn-origin-list">${originReasons(rows, escape, group, restorable)}</div></div>`;
-    const cards = rows.map(row => {
-      const label = originTypes[row.kind];
-      const final = originTime(row.current_lesson_date, row.current_start_time);
-      const detail = escape(row.name + " · " + label + " · " + final);
-      const action = control ? "+ 등록" : label;
-      return `<div class="tn-origin-card" title="${detail}"><div class="tn-origin-summary"><strong>${escape(row.name)}</strong><span>${escape(action)}</span><small>${control ? (row.kind === "absence" ? "불참" : "변경") : ""}</small><time>${escape(final)}</time></div><button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${detail} · 사유 및 내역">사유</button></div>`;
-    }).join("");
-    return `<div class="tn-origin-cell${control ? " is-bookable" : ""}" style="${style}">${control}<div class="tn-origin-list">${cards}</div></div>`;
+    const row = rows[0];
+    const indexes = rows.map(item => activeOrigins.records.indexOf(item));
+    const names = [...new Set(rows.map(item => item.name))].join(" · ");
+    const absence = row.kind === "absence";
+    const final = originTime(row.current_lesson_date, row.current_start_time);
+    const availability = restorable || control.includes("data-restore-absence-id=") || control.includes("data-coach-add-lesson") || control.includes("data-v2-origin-add");
+    const caption = absence ? (row.current_lesson_date ? "불참 · 보강 예약" : availability ? "불참 · 보강 가능" : "불참") : "변경 · " + final;
+    const detail = names + " · " + originTypes[row.kind] + " · " + caption;
+    return `<div class="tn-origin-cell tn-history-cell${occupied ? " with-lesson" : ""}${restorable ? " is-restorable" : ""}" style="${style}">
+      <div hidden inert class="tn-history-source">${control}</div>
+      <button type="button" class="tn-history-trigger" data-tn-origin="${indexes[0]}" data-origin-indexes="${indexes.join(",")}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(detail)}"><strong>${escape(names)}</strong><span>${escape(caption)}</span></button>
+    </div>`;
   }
+
 
 
   const api = {

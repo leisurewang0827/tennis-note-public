@@ -252,9 +252,9 @@ function coachReleasedAbsenceStatus(entitlementId, now = Date.now()) {
   return { slot, entitlement, canAdd, canMove, date, time, duration };
 }
 
-function openCoachReleasedAbsenceActions(id, trigger) {
+function openCoachReleasedAbsenceActions(id, trigger, showMove = false) {
   window.TennisNoteCoachAbsenceDialog?.open({
-    trigger,
+    trigger, showMove,
     read: () => coachReleasedAbsenceStatus(id),
     add: ({ date, slot, time }) => openCoachQuickAdd({ dataset: { date, day: slot.day, time, coachRoleId: slot.coachRoleId } }),
     restore: () => restoreCoachLessonAbsence(id),

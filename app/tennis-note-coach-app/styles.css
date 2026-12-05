@@ -6641,3 +6641,39 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
 @container (max-width: 119px) {
   .tn-origin-cell .coach-mobile-lesson.released-makeup-slot > small { font-size: 10px; white-space: nowrap; }
 }
+
+/* One focusable card per original slot. Keep the timetable's row scale. */
+.tn-origin-cell.tn-history-cell { background: #fff; border: 1px dashed #70a994; border-radius: 6px; color: #133e33; overflow: hidden; }
+.tn-origin-cell.tn-history-cell:focus-within { border: 2px solid #087662; }
+.tn-history-cell > .tn-history-source { display: none !important; }
+.tn-origin-cell.tn-history-cell > button.tn-history-trigger {
+  position: relative; display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start; gap: 3px; width: 100%; height: 100%; min-width: 0;
+  margin: 0; padding: 2px 8px; border: 0; border-radius: inherit; box-shadow: none;
+  text-align: left; color: #133e33; background: #fff; cursor: pointer; font: inherit;
+}
+.tn-history-trigger strong, .tn-history-trigger span {
+  display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 13px; line-height: 1.28; color: #153c34; text-align: left;
+}
+.tn-history-trigger span { font-size: 11px; color: #36584e; }
+@container (min-width: 146px) {
+  .tn-history-trigger::after { content: "›"; position: absolute; right: 8px; top: calc(50% - 12px); font-size: 18px; }
+  .tn-history-trigger strong, .tn-history-trigger span { max-width: calc(100% - 14px); }
+}
+@container (max-width: 119px) {
+  .tn-origin-cell.tn-history-cell > button.tn-history-trigger { padding-inline: 3px; }
+  .tn-history-trigger span { font-size: 10px; letter-spacing: -.35px; }
+}
+.tn-origin-dialog dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px 14px; background: #608e7d17; border-radius: 10px; padding: 14px; }
+.tn-origin-dialog dt { opacity: .85; }
+.tn-origin-dialog dd { margin: 0; font-weight: 700; white-space: pre-wrap; }
+.tn-origin-dialog summary { cursor: pointer; min-height: 44px; line-height: 44px; }
+.tn-origin-dialog .tn-history-actions, .tn-origin-dialog .tn-origin-choices { display: grid; gap: 8px; margin: 10px 0; }
+.tn-origin-dialog :is(.tn-history-actions,.tn-origin-choices) button {
+  width: 100%; min-height: 46px; padding: 9px; border-radius: 9px; border: 1px solid #83ac9d;
+  background: transparent; font: inherit; color: inherit; cursor: pointer;
+}
+.tn-origin-dialog .tn-history-actions button.tn-primary { color: white; background: #076451; border-color: #076451; font-weight: 700; }
+.tn-origin-dialog button:disabled { opacity: .6; cursor: default; }
+.tn-origin-dialog [role="status"]:empty { display: none; }

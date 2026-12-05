@@ -182,6 +182,40 @@ async function syncCoachScheduleV2(options = {}) {
       && state.coach?.coachRoleId === moveRole && state.coach?.branchId === branchId
       && (!moveActor.authUserId || client.sessionSubject?.(session) === moveActor.authUserId));
   };
+  const originStaff = {
+    rpc: (name, args) => client.rpc(name, args),
+    refresh: async () => {
+      const updated = await syncCoachLessonsFromServer().catch(() => false);
+      renderAll();
+      showToast(updated ? "원래 시간으로 복원했습니다." : "복원됐습니다. 시간표를 새로고침해 주세요.");
+    },
+    actions: (row, cell, trigger) => {
+      const date = row.original_lesson_date;
+      const time = row.original_start_time.slice(0, 5);
+      const day = ["일","월","화","수","목","금","토"][new Date(date + "T12:00:00+09:00").getUTCDay()];
+      const policy = loadCoachSchedulePolicy();
+      const coach = policy.coaches.find(item => String(item.roleId || item.id) === row.coach_role_id);
+      const old = cell.querySelector("[data-restore-absence-id]");
+      const released = old?.dataset.restoreAbsenceId === row.event ? coachReleasedAbsenceStatus(row.event) : null;
+      const other = cell.querySelector("[data-edit-lesson-id], [data-coach-past-absence-id]");
+      const start = minutesFromTime(time);
+      const occupied = (state.liveLessons || []).some(lesson => lesson.coachRoleId === row.coach_role_id
+        && lesson.lessonDate === date && !lesson.releasedMakeupSlot && !lesson.pastReadOnlyHistory
+        && !["cancelled","holiday"].includes(lesson.status)
+        && minutesFromTime(lesson.time) < start + 20 && minutesFromTime(lesson.time) + lessonDuration(lesson) > start);
+      const canAdd = !occupied && !other && coach && Date.parse(date + "T" + time + ":00+09:00") > Date.now()
+        && coachWeekDateForDay(day) === date && coachSlotAccess(coach, day, time, 20, policy).allowed
+        && (released ? released.canAdd : Boolean(cell.querySelector("[data-coach-add-lesson], .released-makeup-slot")));
+      return {
+        add: canAdd ? () => {
+          if (released && !coachReleasedAbsenceStatus(row.event).canAdd) return showToast("시간표를 새로고침해 주세요.");
+          openCoachQuickAdd({ dataset: { date, day, time, coachRoleId: row.coach_role_id } });
+        } : null,
+        move: released?.canMove ? () => openCoachReleasedAbsenceActions(row.event, trigger, true) : null,
+        record: other && !other.disabled ? () => other.click() : null,
+      };
+    },
+  };
   const readOrigins = (event = null) => client.rpc("tn_schedule_v2_origin_history", {
     target_branch_id: branchId, target_from: week.startDate, target_to: week.endDate, target_event: event,
   });
@@ -190,7 +224,7 @@ async function syncCoachScheduleV2(options = {}) {
   if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
     const verified = cached.pastAbsenceScope?.sameIdentity?.() && activateCoachPastAbsenceScope(pastAbsenceScope, cached.workspace?.branchId);
     cached.pastAbsenceScope = verified ? pastAbsenceScope : null;
-    window.TennisNoteScheduleLanes?.useOrigins?.(cached.originRows, readOrigins, sameOriginActor);
+    window.TennisNoteScheduleLanes?.useOrigins?.(cached.originRows, readOrigins, sameOriginActor, originStaff);
     return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
@@ -285,7 +319,7 @@ async function syncCoachScheduleV2(options = {}) {
     if (state.coach !== moveActor || state.liveProfileId !== moveProfile) return false;
     const safeOrigins = workspace.branchId === branchId && workspace.actor?.userId === moveProfile && coachRoleId === moveRole
       ? originRows : [];
-    window.TennisNoteScheduleLanes?.useOrigins?.(safeOrigins, readOrigins, sameOriginActor);
+    window.TennisNoteScheduleLanes?.useOrigins?.(safeOrigins, readOrigins, sameOriginActor, originStaff);
     coachScheduleV2WorkspaceCache = {
       originRows: safeOrigins,
       key: cacheKey,
