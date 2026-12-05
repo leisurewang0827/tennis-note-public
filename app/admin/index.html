@@ -442,7 +442,6 @@
                 <button type="button" data-v2-week-step="-1" aria-label="이전 주" title="이전 주">‹</button>
                 <button type="button" id="scheduleV2TodayButton">오늘</button>
                 <button type="button" data-v2-week-step="1" aria-label="다음 주" title="다음 주">›</button>
-                <button type="button" id="scheduleV2RefreshButton" title="서버에서 다시 불러오기">새로고침</button>
               </div>
             </header>
             <div id="scheduleV2Status" class="schedule-v2-status" role="status">로그인과 지점을 확인하고 있습니다.</div>
@@ -514,9 +513,15 @@
             </details>
             <div class="schedule-v2-toolbar">
               <div class="schedule-v2-view-controls" role="group" aria-label="시간표 보기">
-                <button type="button" data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
-                <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
-                <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
+                <details class="schedule-v2-view-options">
+                  <summary>보기 옵션</summary>
+                  <div class="schedule-v2-view-buttons">
+                    <button type="button" data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
+                    <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
+                    <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
+                    <button type="button" id="scheduleV2RefreshButton" title="서버에서 다시 불러오기">새로고침</button>
+                  </div>
+                </details>
                 <label id="scheduleV2DailyCoachField" hidden><span>코치</span><select id="scheduleV2DailyCoach"></select></label>
               </div>
               <div id="scheduleV2DayTabs" class="schedule-v2-day-tabs" role="tablist" aria-label="날짜 선택"></div>
