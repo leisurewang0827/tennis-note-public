@@ -197,10 +197,20 @@ function installCoachConnectivitySync() {
 function installCoachLiveScheduleRefresh() {
   if (coachLiveScheduleRefreshTimer) return;
   const refresh = () => refreshCoachLiveSchedule().catch(() => false);
+  let visibleDate = localDateKey(coachScheduleToday());
+  const resume = () => {
+    if (document.hidden) return;
+    const today = localDateKey(coachScheduleToday());
+    const changed = today !== visibleDate;
+    visibleDate = today;
+    const installed = window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor;
+    if ((installed || changed) && document.body.dataset.activeView === "fullScheduleView"
+      && resumeCoachScheduleToday(changed)) return;
+    refresh();
+  };
   window.addEventListener("focus", refresh);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refresh();
-  });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) resume(); });
+  document.addEventListener("visibilitychange", resume);
   coachLiveScheduleRefreshTimer = window.setInterval(refresh, COACH_LIVE_REFRESH_INTERVAL_MS);
 }
 
