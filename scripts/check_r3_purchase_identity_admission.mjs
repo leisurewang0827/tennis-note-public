@@ -912,6 +912,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.585')) {
         const { verifyWebRelease585 } = await import('./check_web_release_574.mjs');
         verifyWebRelease585(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-web-586-pending-count-20261205' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'f68354b76144d51d1f49320f530849b073c57c8d' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.586')) {
+        const { verifyWebRelease586 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease586(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
