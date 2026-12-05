@@ -231,6 +231,7 @@ async function loadServerPaymentsIntoBilling(options = {}) {
     return false;
   } finally {
     serverPaymentSyncState.loading = false;
+    if (state.view === "dashboard") renderDashboardFrontDesk();
     renderBilling();
     saveSnapshot();
   }

@@ -36,6 +36,7 @@ function operationsProfileCacheStores() {
 function applyOperationsRolePermissions() {
   const role = operationsRole();
   document.body.dataset.operationsRole = role || "signed-out";
+  if (role !== "admin" && $("#dashboardFrontDesk")) $("#dashboardFrontDesk").hidden = true;
   if (role === "coach" && ["journal", "app_link", "deletion", "inactive"].includes(state.memberFilter)) state.memberFilter = "active";
   $$(".nav-item[data-view]").forEach((button) => {
     if (!button.dataset.adminLabel) button.dataset.adminLabel = button.textContent.trim();
@@ -484,6 +485,10 @@ function applyAdminLayoutSettings() {
   const dashboard = $("#dashboardView");
   if (!dashboard) return;
   dashboard.classList.add("dashboard-layout-customizable");
+  const toggle = $("#dashboardDetailToggle");
+  const summary = adminLayoutSettings.dashboardMode === "summary";
+  if (toggle) toggle.hidden = !summary;
+  const compact = summary && toggle?.getAttribute("aria-expanded") !== "true";
   adminLayoutSettings.groupOrder.forEach((groupId, index) => {
     const group = dashboard.querySelector(`[data-dashboard-group="${groupId}"]`);
     if (!group) return;
@@ -492,7 +497,7 @@ function applyAdminLayoutSettings() {
       group.style.gridTemplateColumns = adminLayoutSettings.dashboardMode === "summary" ? "minmax(0, 1fr)" : "";
     }
     group.hidden = adminLayoutSettings.hiddenGroups.includes(groupId)
-      || (adminLayoutSettings.dashboardMode === "summary" && ["lessons", "insights"].includes(groupId));
+      || (compact && ["lessons", "insights"].includes(groupId));
   });
   Object.entries(adminLayoutSettings.widgetOrder).forEach(([groupId, widgetOrder]) => {
     const group = dashboard.querySelector(`[data-dashboard-group="${groupId}"]`);
@@ -505,7 +510,7 @@ function applyAdminLayoutSettings() {
   Object.values(adminDashboardWidgetDefinitions).flat().forEach((item) => {
     const widget = dashboard.querySelector(`[data-dashboard-widget="${item.id}"]`);
     if (widget) widget.hidden = adminLayoutSettings.hiddenWidgets.includes(item.id)
-      || (adminLayoutSettings.dashboardMode === "summary" && ["members", "coaches"].includes(item.id));
+      || (compact && ["members", "coaches"].includes(item.id));
   });
 
   const reportView = $("#reportsView");

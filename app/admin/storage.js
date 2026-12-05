@@ -111,6 +111,12 @@ function restoreSnapshot() {
       const { courtCount, ...restoredState } = snapshot.state;
       Object.assign(state, restoredState);
       state.view = "dashboard";
+      state.memberFilter = "active";
+      state.memberListPage = 0;
+      state.billingMonth = currentBillingMonthKst();
+      state.billingPage = 0;
+      state.settlementPage = 0;
+      if (state.billingFilter === "undated") state.billingFilter = "deposit";
       state.memberSearch = "";
       state.selectedMemberId = null;
       state.inlineMemberId = null;

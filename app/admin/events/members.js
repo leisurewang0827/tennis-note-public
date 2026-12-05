@@ -35,6 +35,27 @@ function bindMembersEvents() {
     if (state.view === "members") renderMembers();
     if (state.view === "schedule") renderSchedule();
   });
+  $("#dashboardDetailToggle")?.addEventListener("click", (event) => {
+    const toggle = event.currentTarget;
+    const expand = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expand));
+    toggle.textContent = expand ? "수업·운영 상세 접기" : "수업·운영 상세 보기";
+    applyAdminLayoutSettings();
+    $$("#dashboardView .dashboard-detail").forEach((panel) => { panel.open = expand && !panel.hidden; });
+  });
+  $("#dashboardFrontDesk")?.addEventListener("click", (event) => {
+    const entry = event.target.closest("[data-front-desk]");
+    if (!entry || operationsRole() !== "admin" || !operationsAccessReady()) return;
+    const target = entry.dataset.frontDesk;
+    if (!["addMemberButton", "openSingleSheetPreviewButton"].includes(target)) return;
+    const open = () => {
+      if (operationsRole() !== "admin" || !operationsAccessReady()) return;
+      setView("members");
+      const button = document.getElementById(target);
+      if (state.view === "members" && button && !button.hidden && !button.disabled) button.click();
+    };
+    if (requestAdminUnlock("members", open)) open();
+  });
   $("#addMemberButton").addEventListener("click", openSimpleMemberRegistrationHub);
   bindSingleSheetPreviewEntry();
   $("#manualCreateMemberButton")?.addEventListener("click", openManualMemberModal);
@@ -185,6 +206,11 @@ function bindMembersEvents() {
   });
   $$(".segment[data-member-filter]").forEach((button) => {
     button.addEventListener("click", () => {
+      const more = button.closest(".member-more-filters");
+      if (more) {
+        more.open = false;
+        more.querySelector("summary").focus();
+      }
       state.memberFilter = button.dataset.memberFilter;
       state.memberListPage = 0;
       state.selectedMemberId = null;

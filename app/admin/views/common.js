@@ -59,7 +59,7 @@ function renderMetrics() {
   setMetric("#metricNotes", observedRecordCount, adminLayoutSettings.dashboardMode === "summary" ? "조회 자료 기준 · 기록 상세 확인" : "코치 완료 처리 후 차감", adminLayoutSettings.dashboardMode !== "summary" || adminDemoMode || observedRecordCount > 0);
   const currentBillingMonth = /^\d{4}-\d{2}$/.test(state.billingMonth)
     ? state.billingMonth
-    : adminLocalDateKey(new Date()).slice(0, 7);
+    : currentBillingMonthKst();
   const pendingPaymentGroups = groupedBillingAttempts(
     operationBranchBillings().filter((item) => billingOperationalMonthMatches(item, currentBillingMonth)),
   ).filter((entry) => ["action", "verifying"].includes(billingFilterGroup(entry.primary)));

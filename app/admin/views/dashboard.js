@@ -4,7 +4,32 @@
 // renderAll() 도 그대로 이 함수들을 부른다.
 // DOM 을 만지므로 domain/ 과 달리 단위 테스트 대상은 아니다.
 
+function renderDashboardFrontDesk() {
+  const desk = $("#dashboardFrontDesk");
+  if (!desk) return;
+  const admin = operationsAccessReady() && operationsRole() === "admin";
+  desk.hidden = !admin;
+  const sales = $("#dashboardSales");
+  sales.hidden = !admin || !operationsViewAllowed("billing")
+    || adminLayoutSettings.hiddenGroups.includes("metrics")
+    || adminLayoutSettings.hiddenWidgets.includes("metric-payments");
+  const amount = $("#dashboardSalesAmount");
+  amount.textContent = "확인 중";
+  if (sales.hidden) return;
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.billingMonth) ? state.billingMonth : currentBillingMonthKst();
+  $("#dashboardSalesMonth").textContent = billingMonthLabel(month);
+  if (isAdminLockActive() && adminLockSettings.lockedViews.includes("billing") && !isAdminUnlocked()) {
+    amount.textContent = "잠금 해제 후 확인";
+  } else if (!serverPaymentSyncState.loading && dashboardSummaryPaymentReady()) {
+    const { monthPaidAmount } = billingMonthSales(operationBranchBillings(), month);
+    amount.textContent = money.format(monthPaidAmount) + "원";
+  } else if (!serverPaymentSyncState.loading && serverPaymentSyncState.loaded) {
+    amount.textContent = "결제 내역 확인 필요";
+  }
+}
+
 function renderDashboard() {
+  renderDashboardFrontDesk();
   const dashboardReady = dashboardOperationalDataReady();
   const branchMembers = operationBranchMembers();
   const branchCoaches = operationBranchCoaches();

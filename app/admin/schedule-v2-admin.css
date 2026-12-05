@@ -2510,14 +2510,14 @@ body.schedule-v2-editor-open {
     grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) auto;
   }
 
-  .schedule-v2-workspace[data-v2-view-mode="daily"] :is(.schedule-v2-view-controls, .schedule-v2-toolbar-actions) {
+  .schedule-v2-workspace[data-v2-view-mode="daily"] .schedule-v2-view-controls {
     grid-column: 2;
   }
 
   .schedule-v2-workspace[data-v2-view-mode="daily"] .schedule-v2-day-tabs {
     display: grid;
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 2;
   }
 }
 
@@ -2770,6 +2770,16 @@ body.schedule-v2-editor-open {
 .schedule-v2-view-options summary {
   width: fit-content;
   line-height: 42px;
+}
+.schedule-v2-view-options .schedule-v2-toolbar-actions {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.schedule-v2-view-options .schedule-v2-toolbar-actions button {
+  min-height: 44px;
+}
+#scheduleV2FilterHint {
+  color: #13563f;
 }
 .schedule-v2-view-buttons {
   display: flex;
