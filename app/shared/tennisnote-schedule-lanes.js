@@ -128,7 +128,7 @@
   const sameOrigin = (row, day, time, role) => row.original_lesson_date === day
     && row.original_start_time.slice(0, 5) === time && row.coach_role_id === role;
 
-  function useOrigins(rows, read, valid) {
+  function useOrigins(rows, read, valid, detailActions) {
     if (typeof document === "undefined") return;
     if (activeOrigins) document.removeEventListener("click", activeOrigins.open, true);
     originDialog?.close();
@@ -174,6 +174,24 @@
       line("h2", row.name + " · " + originTypes[row.kind]);
       line("p", "원래 시간 " + originTime(row.original_lesson_date, row.original_start_time));
       line("p", "최종 시간 " + originTime(row.current_lesson_date, row.current_start_time));
+      // Only the original, still-authorized card may supply actions.
+      const actions = detailActions?.(row, button) || [];
+      if (actions.length) {
+        const bar = line("div", "");
+        bar.className = "tn-origin-actions";
+        for (const { label, target } of actions) {
+          const action = line("button", label, bar);
+          action.type = "button";
+          action.disabled = target.disabled;
+          action.onclick = () => {
+            if (!dialog.open || !button.isConnected || !target.isConnected || target.disabled
+              || scope !== activeOrigins || !valid()) return dialog.close();
+            returnFocus = false;
+            dialog.close();
+            target.click();
+          };
+        }
+      }
       const status = line("p", "변경 내역을 확인하고 있습니다.");
       status.setAttribute("role", "status");
       document.body.append(dialog);
@@ -183,13 +201,14 @@
       window.addEventListener("focus", guard);
       const watch = new MutationObserver(() => { if (!button.isConnected) dialog.close(); });
       watch.observe(document.body, { childList: true, subtree: true });
+      let returnFocus = true;
       dialog.onclose = () => {
         watch.disconnect();
         window.removeEventListener("storage", guard);
         window.removeEventListener("focus", guard);
         dialog.remove();
         if (originDialog === dialog) originDialog = null;
-        if (button.isConnected) button.focus({ preventScroll: true });
+        if (returnFocus && button.isConnected) button.focus({ preventScroll: true });
       };
       dialog.showModal();
       try {
@@ -230,22 +249,24 @@
     return present ? times.map(() => normal).join(" ") : "";
   }
 
-  function originReasons(rows, escape, group = false) {
+  function originReasons(rows, escape, group = false, restorable = false) {
     return rows.map(row => {
-      const label = row.name + " · 불참 사유 및 내역";
-      return `<button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(label)}">${group || rows.length > 1 ? escape(row.name) + " " : ""}사유</button>`;
+      const label = row.name + (restorable ? " · 불참 사유 및 원래 수업 복원" : " · 불참 사유 및 내역");
+      return `<button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(label)}">${group || rows.length > 1 ? escape(row.name) + " " : ""}${restorable ? "사유<br>복원" : "사유"}</button>`;
     }).join("");
   }
 
-  function originSlot(rows, style, control, escape, occupied = false, group = false) {
+  function originSlot(rows, style, control, escape, occupied = false, group = false, restorable = false) {
     if (!rows.length) return control;
-    if (occupied) return `<div class="tn-origin-cell with-lesson" style="${style}">${control}<div class="tn-origin-list">${originReasons(rows, escape, group)}</div></div>`;
+    if (occupied) return `<div class="tn-origin-cell with-lesson${restorable ? " is-restorable" : ""}" style="${style}">${control}<div class="tn-origin-list">${originReasons(rows, escape, group, restorable)}</div></div>`;
     const cards = rows.map(row => {
       const label = originTypes[row.kind];
       const final = originTime(row.current_lesson_date, row.current_start_time);
-      return `<button type="button" class="tn-origin-card" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(row.name + " · " + label + " · " + final + " · 내역 보기")}"><strong>${escape(row.name)}</strong><span>${label}</span><time>${escape(final)}</time></button>`;
+      const detail = escape(row.name + " · " + label + " · " + final);
+      const action = control ? "+ 등록" : label;
+      return `<div class="tn-origin-card" title="${detail}"><div class="tn-origin-summary"><strong>${escape(row.name)}</strong><span>${escape(action)}</span><small>${control ? (row.kind === "absence" ? "불참" : "변경") : ""}</small><time>${escape(final)}</time></div><button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${detail} · 사유 및 내역">사유</button></div>`;
     }).join("");
-    return `<div class="tn-origin-cell" style="${style}"><div class="tn-origin-list">${cards}</div>${control}</div>`;
+    return `<div class="tn-origin-cell${control ? " is-bookable" : ""}" style="${style}">${control}<div class="tn-origin-list">${cards}</div></div>`;
   }
 
 

@@ -6475,78 +6475,121 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
 /* A released start time stays actionable independently of its read-only history. */
 .tn-origin-cell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+  isolation: isolate;
+  z-index: 2;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   align-self: stretch;
-  position: relative;
-  z-index: 2;
-  gap: 2px;
-  padding: 2px;
+  margin: 2px;
   box-sizing: border-box;
+  container-type: size;
 }
-.tn-origin-list {
-  display: grid;
-  grid-auto-rows: 100%;
-  overflow: auto;
-  min-width: 0;
-  min-height: 0;
-  scroll-snap-type: y mandatory;
-}
-.tn-origin-cell .tn-origin-card, .tn-origin-cell .tn-origin-reason {
-  display: grid;
-  width: 100%;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 44px;
-  margin: 0;
-  padding: 2px;
-  align-content: center;
-  justify-items: center;
-  gap: 1px;
-  background: #fff;
+.tn-origin-cell:not(.with-lesson) {
+  background: white;
   color: #314f47;
   border: 1px dashed #73aa96;
   border-radius: 5px;
-  line-height: 1.2;
-  font-size: 11px;
-  scroll-snap-align: start;
-  cursor: pointer;
 }
-.tn-origin-card > strong, .tn-origin-card > span, .tn-origin-card > time {
-  color: inherit;
-  font-size: inherit;
-  font-weight: 600;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tn-origin-card > strong { font-size: 14px; font-weight: 800; }
 .tn-origin-cell > :not(.tn-origin-list) {
-  grid-area: auto !important;
+  grid-area: 1 / 1 !important;
   min-width: 0;
-  min-height: 44px;
+  min-height: 0;
   height: auto;
   position: relative;
   inset: auto;
   margin: 0;
 }
-.tn-origin-cell:not(.with-lesson) > button {
-  display: grid;
-  place-items: center;
-  width: 46px;
+.tn-origin-cell.is-bookable > button {
+  width: calc(100% - 44px);
   padding: 0;
-  background: #fff;
-  color: #176e58;
-  border: 1px dashed #80ad9f;
-  font-size: 12px;
-  font-weight: 700;
+  border: 0;
+  background: transparent;
+  font-size: 0;
+  cursor: pointer;
 }
-.tn-origin-cell:not(.with-lesson) > button::before, .tn-origin-cell:not(.with-lesson) > button::after { display: none; }
-.tn-origin-cell.with-lesson .tn-origin-list { width: 46px; grid-auto-rows: minmax(44px, 1fr); }
-.tn-origin-cell .tn-origin-reason { overflow-wrap: anywhere; }
+.tn-origin-cell.is-bookable > button:is(:hover, :focus-visible) { background: rgb(70 172 140 / 14%); }
+.tn-origin-cell.is-bookable > button::before, .tn-origin-cell.is-bookable > button::after { display: none; }
+.tn-origin-list {
+  grid-area: 1 / 1;
+  z-index: 5;
+  display: grid;
+  grid-auto-rows: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+}
+.tn-origin-cell.is-bookable .tn-origin-list { pointer-events: none; }
+.tn-origin-cell .tn-origin-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+  scroll-snap-align: start;
+  color: inherit;
+}
+.tn-origin-summary {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  padding-inline: 3px;
+  line-height: 1.2;
+  text-align: center;
+}
+.tn-origin-summary > * {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tn-origin-summary > small { display: none; }
+.tn-origin-summary > span { order: 1; color: inherit; font-weight: 700; }
+.tn-origin-summary > strong { font-size: 13px; font-weight: 800; }
+.tn-origin-cell .tn-origin-reason {
+  pointer-events: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  color: #205c50;
+  background: transparent;
+  border: 0;
+  border-left: 1px dashed #99b6b0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+.tn-origin-cell.with-lesson .tn-origin-list {
+  justify-self: end;
+  width: 44px;
+  grid-auto-rows: minmax(0, 1fr);
+}
+.tn-origin-cell.with-lesson > button { width: calc(100% - 44px); }
+.tn-origin-cell.with-lesson .tn-origin-reason { background: white; border: 1px dashed #73aa96; border-radius: 5px; }
+[data-theme="dark"] .tn-origin-cell:not(.with-lesson),
+[data-theme="dark"] .tn-origin-cell .tn-origin-reason,
+[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card {
+  background: #202d33;
+  color: #f1faf7;
+  border-color: #95b5ad;
+}
+[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card button { color: #f1faf7; }
+@container (max-width: 119px) {
+  .tn-origin-summary > time { display: none; }
+  .tn-origin-summary > small { display: block; }
+  .tn-origin-summary > span { font-size: 11px; }
+}
+@container (max-height: 42px) {
+  .tn-origin-summary > span, .tn-origin-summary > time, .tn-origin-summary > small { display: none; }
+.tn-origin-summary > span { order: 1; color: inherit; font-weight: 700; }
+}
 
 .tn-origin-dialog {
   width: min(380px, calc(100vw - 28px));
@@ -6570,23 +6613,7 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
 .tn-origin-dialog p { margin: 5px 0; font-size: 14px; color: inherit; }
 .tn-origin-dialog article { margin: 10px 0; padding: 12px; border: 1px solid #9ab6ad; border-radius: 12px; }
 .tn-origin-dialog article.is-selected { border-left: 4px solid #248f74; }
-[data-theme="dark"] .tn-origin-dialog, [data-theme="dark"] .tn-origin-cell .tn-origin-card,
-[data-theme="dark"] .tn-origin-cell:not(.with-lesson) > button { background: #14362f; color: #e6fff9; }
-
-[data-theme="dark"] .tn-origin-cell .tn-origin-card,
-[data-theme="dark"] .tn-origin-cell .tn-origin-reason,
-[data-theme="dark"] .tn-origin-cell:not(.with-lesson) > button,
-[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card {
-  background: #202d33;
-  border-color: #95b5ad;
-  color: #f1faf7;
-}
-[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card button { color: #f1faf7; }
-
-.coach-mobile-lane-board.has-origins {
-  grid-template-columns: 48px repeat(var(--coach-count, 2), minmax(156px, 1fr));
-  min-width: calc(60px + var(--coach-count, 2) * 159px);
-}
+[data-theme="dark"] .tn-origin-dialog { background: #202d33; color: #f1faf7; }
 .coach-mobile-coach-lane > .tn-origin-cell { grid-column: 1; }
 
 .tn-origin-cell .coach-mobile-lesson.released-makeup-slot,
@@ -6609,4 +6636,8 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   white-space: normal;
   line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+@container (max-width: 119px) {
+  .tn-origin-cell .coach-mobile-lesson.released-makeup-slot > small { font-size: 10px; white-space: nowrap; }
 }

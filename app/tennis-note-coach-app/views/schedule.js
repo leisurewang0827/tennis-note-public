@@ -276,7 +276,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
       && minutesFromTime(lesson.time) + lessonDuration(lesson) > segment.startMinutes);
     return worksHere || hasLesson;
   });
-  const tracks = lanes?.originTracks?.(times, [originDay], "60px", row => {
+  const tracks = lanes?.originTracks?.(times, [originDay], "38px", row => {
     const lane = coaches.find(coach => String(coach.roleId || coach.id) === row.coach_role_id);
     return lane && !dayLessons.some(lesson => coachFromLesson(lesson, policy).id === lane.id
       && coachLessonOccupiesSlot(lesson, row.original_start_time.slice(0, 5))
@@ -292,9 +292,11 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
         <div class="coach-mobile-time-rail">${times.map((time) => `<span>${time}</span>`).join("")}</div>
         ${coaches.map((coach) => {
           const coachLessons = dayLessons.filter((lesson) => coachFromLesson(lesson, policy).id === coach.id);
+          let covered = -1;
           return `
             <div class="coach-mobile-coach-lane">
               ${times.map((time, index) => {
+                if (index === covered) return "";
                 const occupied = coachLessons.some((lesson) => coachLessonOccupiesSlot(lesson, time));
                 if (occupied) {
                   return `<div class="coach-mobile-slot is-occupied" style="grid-row:${index + 1};" aria-hidden="true"></div>`;
@@ -304,6 +306,13 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const blockedRule = coachBlockedRuleForSlot(coach, day, time);
                 const closure = coachClosureForSlot(day, time);
                 const lockedRule = blockedRule || breakRule;
+                const roleId = String(coach.roleId || coach.id);
+                const next = times[index + 1];
+                const canSpan = next && scheduleBlockMinutes === 10
+                  && lanes?.originsAt?.(originDay, time, roleId)?.length
+                  && !lanes.originsAt(originDay, next, roleId).length
+                  && !coachLessons.some(lesson => lesson.time === time || lesson.time === next || coachLessonOccupiesSlot(lesson, next));
+                if (canSpan) covered = index + 1;
                 return coachQuickAddSlotMarkup({
                   renderedLessons: coachLessons,
                   coach,
@@ -312,7 +321,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                   policy,
                   className: `coach-mobile-slot ${closure || lockedRule ? "blocked" : working ? "available" : "off"}`,
                   label: closure?.label || lockedRule?.label || (working ? "빈 시간" : "근무 외"),
-                  style: `grid-row:${index + 1};`,
+                  style: `grid-row:${index + 1} / span ${canSpan ? 2 : 1};`,
                 });
               }).join("")}
               ${coachLessons.filter((lesson) => minutesFromTime(lesson.time) >= segment.startMinutes && minutesFromTime(lesson.time) < segment.endMinutes).map((lesson) => {
@@ -327,7 +336,10 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const participantRows = lessonAssignedToCurrentCoachForTasks(lesson)
                   ? (lesson.v2Participants || []).filter((participant) => participant.userId && participant.name)
                   : [];
-                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(releasedLabel)
+                const sourceId = lesson.sourceLessonId || lesson.serverLessonId || lesson.id;
+                const history = sourceId && (!lesson.lessonDate || lesson.lessonDate === originDay) && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
+                const compact = history?.length && lesson.releasedMakeupSlot;
+                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(compact ? memberName : releasedLabel)
                   : participantRows.length ? participantRows.map((participant) => {
                     const balance = coachScheduleParticipantBalance(participant);
                     return `<span class="coach-slot-participant"><b>${escapeHtml(participant.name)}</b>${balance ? `<em>${escapeHtml(balance)}</em>` : ""}</span>`;
@@ -338,9 +350,9 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const cardNote = lesson.releasedMakeupSlot
                   ? (lesson.historicalReleasedSlot ? (lesson.pastAbsenceOnly ? "" : "차감 없음") : "보강·원데이 가능")
                   : note;
-                const card = `<button class="coach-mobile-lesson lesson-source ${lesson.pastReadOnlyHistory || lesson.pastAbsenceGroup ? "is-origin-history" : ""} lesson-kind-${coachLessonVisualKind(lesson)} ${lesson.releasedMakeupSlot ? "released-makeup-slot" : ""} ${coachColorClass(laneCoach.name)} ${coachLessonStateClass(lesson)}" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="${coachLessonColorStyle(lesson, policy)};grid-row:${startIndex + 1} / span ${span};"><strong>${primaryMarkup}</strong><span>${escapeHtml([lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · "))}</span><small class="schedule-card-note ${cardNote ? "" : "is-empty"}">${escapeHtml(cardNote || "-")}</small></button>`;
-                const sourceId = lesson.sourceLessonId || lesson.serverLessonId || lesson.id;
-                const history = sourceId && (!lesson.lessonDate || lesson.lessonDate === originDay) && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
+                const caption = compact ? "불참" : [lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · ");
+                const noteText = compact && !lesson.historicalReleasedSlot ? "보강 가능" : cardNote;
+                const card = `<button class="coach-mobile-lesson lesson-source ${lesson.pastReadOnlyHistory || lesson.pastAbsenceGroup ? "is-origin-history" : ""} lesson-kind-${coachLessonVisualKind(lesson)} ${lesson.releasedMakeupSlot ? "released-makeup-slot" : ""} ${coachColorClass(laneCoach.name)} ${coachLessonStateClass(lesson)}" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="${coachLessonColorStyle(lesson, policy)};grid-row:${startIndex + 1} / span ${span};"><strong>${primaryMarkup}</strong><span>${escapeHtml(caption)}</span><small class="schedule-card-note ${noteText ? "" : "is-empty"}">${escapeHtml(noteText || "-")}</small></button>`;
                 return history?.length ? lanes.originSlot(history, `grid-row:${startIndex + 1} / span ${span}`, card, escapeHtml, true, lesson.pastAbsenceGroup || lesson.v2Participants?.length > 1) : card;
               }).join("")}
             </div>`;

@@ -1369,7 +1369,7 @@
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
       state.payload.operationDays = Array.isArray(operationDays) ? operationDays : [];
       state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
-      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor));
+      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), absenceDetailActions);
       cacheWorkspace(cacheKey, state.payload);
       state.serverReady = true;
       if (absorbRevisionRefresh && state.revisionWatcher?.check) {
@@ -1668,7 +1668,7 @@
     const hasActiveAbsenceEntitlement = context.type === "absence"
       && ["open", "booked"].includes(String(context.entitlement?.status || ""));
     if (lessonAbsenceCanBeRestored(lesson)) {
-      return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-absence="${escapeHtml(lesson.id)}">원래 수업 복원</button><button type="button" class="schedule-v2-history-add" data-v2-add data-v2-kind="makeup" data-date="${escapeHtml(lesson.lessonDate)}" data-time="${escapeHtml(lesson.startTime)}" data-coach-role-id="${escapeHtml(lesson.coachRoleId)}">+ 보강·원데이</button></div>`;
+      return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-absence="${escapeHtml(lesson.id)}">원래 수업 복원</button><button type="button" class="schedule-v2-history-add" data-absence-name="${escapeHtml(lessonParticipantLabel(lesson))}" aria-label="${escapeHtml(lessonParticipantLabel(lesson) + " 불참 자리 · 보강 또는 원데이 등록")}" data-v2-add data-v2-kind="makeup" data-date="${escapeHtml(lesson.lessonDate)}" data-time="${escapeHtml(lesson.startTime)}" data-coach-role-id="${escapeHtml(lesson.coachRoleId)}"><span class="full-action">+ 보강·원데이</span><span class="compact-action">불참<br>+ 등록</span></button></div>`;
     }
     if (lessonStaffCancellationCanBeRestored(lesson)) {
       return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-cancelled="${escapeHtml(lesson.id)}">취소 복구</button></div>`;
@@ -1887,7 +1887,7 @@
       nextColumn += plan.laneCount;
     });
     const totalLanes = plans.reduce((sum, plan) => sum + plan.laneCount, 0);
-    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(${tracks ? 156 : 96}px, 1fr))`).join(" ")}`;
+    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(96px, 1fr))`).join(" ")}`;
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
     const today = localDateKey(new Date());
     const headerCells = plans.map((plan) => {
@@ -1981,7 +1981,12 @@
             });
             const moved = valid && memberMoveFromSlot(plan.date, candidateTime, run.roleId);
             if (scheduleLaneTools?.originsAt?.(plan.date, candidateTime, run.roleId)?.length) {
-              startSegments.push({ valid, moved, separate: true, startOffset: offset, slotCount: 1 });
+              // Never cover the next lesson, history, lane change or distinct move.
+              const next = times[run.startIndex + offset + 1];
+              const span = offset + 1 < run.slotCount && !scheduleLaneTools.originsAt(plan.date, next, run.roleId).length
+                && !memberMoveFromSlot(plan.date, next, run.roleId) ? 2 : 1;
+              startSegments.push({ valid, moved, separate: true, startOffset: offset, slotCount: span });
+              offset += span - 1;
               continue;
             }
             const previousSegment = startSegments[startSegments.length - 1];
@@ -1995,7 +2000,7 @@
             const origins = scheduleLaneTools?.originsAt?.(plan.date, segmentStart, run.roleId);
             if (origins?.length) {
               const add = segment.valid ? originAdd(run.roleId, plan.date, segmentStart) : "";
-              bodyCells.push(scheduleLaneTools.originSlot(origins, styleFor(segment.startOffset, 1), add, escapeHtml));
+              bodyCells.push(scheduleLaneTools.originSlot(origins, styleFor(segment.startOffset, segment.slotCount), add, escapeHtml));
               return;
             }
             if (!segment.valid) {
@@ -2042,7 +2047,7 @@
       });
     });
 
-    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet${tracks ? " has-origins" : ""}" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px ${tracks || `repeat(${times.length}, var(--v2-week-row-height))`};min-width:calc(56px + ${totalLanes} * ${tracks ? 156 : 96}px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
+    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet${tracks ? " has-origins" : ""}" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px ${tracks || `repeat(${times.length}, var(--v2-week-row-height))`};min-width:calc(56px + ${totalLanes} * 96px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
   }
 
   function renderPeriod(period, periodIndex) {
@@ -2077,8 +2082,10 @@
       }
     });
     const timeCells = period.times.map((time, index) => `<div class="schedule-v2-time" style="grid-row:${index + 2};grid-column:1">${time}</div>`).join("");
+    const coveredOrigins = new Set();
     const slots = period.times.flatMap((time, timeIndex) => period.coaches.map((coach, laneIndex) => {
       const slotKey = `${coach.roleId}|${time}`;
+      if (coveredOrigins.has(slotKey)) return "";
       const occupied = occupiedSlots.has(slotKey);
       const history = historySlots.has(slotKey);
       const closure = closureAt(time);
@@ -2101,7 +2108,14 @@
       const origins = scheduleLaneTools?.originsAt?.(state.selectedDate, time, coach.roleId);
       if (origins?.length) {
         const add = canStart ? originAdd(coach.roleId, state.selectedDate, time) : "";
-        return scheduleLaneTools.originSlot(origins, `grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}`, add, escapeHtml);
+        const next = period.times[timeIndex + 1];
+        const nextKey = `${coach.roleId}|${next}`;
+        const span = next && timeMinutes(next) === timeMinutes(time) + 10
+          && !occupiedSlots.has(nextKey) && !historySlots.has(nextKey)
+          && !scheduleLaneTools.originsAt(state.selectedDate, next, coach.roleId).length
+          && !memberMoveFromSlot(state.selectedDate, next, coach.roleId) ? 2 : 1;
+        if (span === 2) coveredOrigins.add(nextKey);
+        return scheduleLaneTools.originSlot(origins, `grid-row:${timeIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, add, escapeHtml);
       }
       if (!canStart) {
         return `<div class="schedule-v2-slot is-duration-unavailable ${closureClass}" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" title="${escapeHtml(`${coach.name} · ${time}부터 ${defaultAddDurationMinutes}분 수업 공간 부족`)}"></div>`;
@@ -2358,15 +2372,38 @@
     return { id: "scheduled", label: statusLabels[status] || "예정", className: "record-planned", needsFeedback: false };
   }
 
+  function canRegisterOrigin(role, date, time) {
+    if (closureAtDate(date, time, defaultAddDurationMinutes)) return false;
+    const start = timeMinutes(time);
+    const end = start + defaultAddDurationMinutes;
+    if (operationDaysForDate(date).some(day => {
+      if (day.mode === "shortened") return start < timeMinutes(day.startTime) || end > timeMinutes(day.endTime);
+      return day.mode === "closed" && (day.allDay !== false || !day.startTime || !day.endTime
+        || (start < timeMinutes(day.endTime) && end > timeMinutes(day.startTime)));
+    })) return false;
+    return canStartLessonAt({ date, startTime: time, coachRoleId: role });
+  }
+
   function originAdd(role, date, time) {
-    return `<button type="button" data-v2-add data-date="${escapeHtml(date)}" data-time="${escapeHtml(time)}" data-coach-role-id="${escapeHtml(role)}" data-duration-minutes="${defaultAddDurationMinutes}" aria-label="${escapeHtml(date + " " + time + " 수업 등록")}">+ 등록</button>`;
+    if (!canRegisterOrigin(role, date, time)) return "";
+    return `<button type="button" data-v2-add data-v2-kind="makeup" data-v2-origin-add data-date="${escapeHtml(date)}" data-time="${escapeHtml(time)}" data-coach-role-id="${escapeHtml(role)}" data-duration-minutes="${defaultAddDurationMinutes}" aria-label="${escapeHtml(date + " " + time + " 보강·원데이 등록")}">+ 등록</button>`;
+  }
+
+  function absenceDetailActions(row, button) {
+    if (row.kind !== "absence") return [];
+    const card = button.closest(".tn-origin-cell.is-restorable");
+    const record = card?.querySelector("[data-v2-lesson-id]");
+    const restore = card?.querySelector("[data-v2-restore-absence]");
+    if (record?.dataset.v2LessonId !== row.lesson_id || restore?.dataset.v2RestoreAbsence !== row.lesson_id) return [];
+    return [{ label: "수업 기록 보기", target: record }, { label: "원래 수업 복원", target: restore }];
   }
 
   function withAbsence(lesson, style, card) {
     const rows = scheduleLaneTools?.originsAt?.(lesson.lessonDate, String(lesson.startTime).slice(0, 5), lesson.coachRoleId, lesson.id);
     if (!rows?.length) return card;
     const group = lesson.participants?.length > 1;
-    return scheduleLaneTools.originSlot(rows, style, card, escapeHtml, true, group);
+    const restorable = lesson.status === "cancelled" && lessonAbsenceCanBeRestored(lesson);
+    return scheduleLaneTools.originSlot(rows, style, card, escapeHtml, true, group, restorable);
   }
 
   function moveOriginMarkup(move) {
@@ -5047,6 +5084,8 @@
           const slotIndex = Math.max(0, Math.min(slotCount - 1, Math.floor(((event.clientY - bounds.top) / Math.max(1, bounds.height)) * slotCount)));
           time = minutesTime(timeMinutes(add.dataset.startTime || add.dataset.time) + slotIndex * 10);
         }
+        if (add.hasAttribute("data-v2-origin-add")
+          && !canRegisterOrigin(add.dataset.coachRoleId, add.dataset.date, time)) return;
         openEditor({
           date: add.dataset.date,
           time,
