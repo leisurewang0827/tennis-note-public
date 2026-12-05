@@ -79,7 +79,162 @@
     };
   }
 
+  // 이동 이력에는 이름이 없다. 원래 칸에는 최종 수업의 표시명만 붙이고 수업 목록은 합치지 않는다.
+  async function resolveMoveOrigins(moves, workspace, { branchId, from, to, coachRoleId, readDay }) {
+    const rows = moves.map((move) => ({ ...move, originLabel: "" }));
+    if (!branchId || workspace?.branchId !== branchId || (coachRoleId
+      && (!workspace.actor?.userId || workspace.actor.coachRoleId !== coachRoleId))) return rows;
+    const missing = new Map();
+    const match = (move, source) => {
+      if (source?.branchId !== branchId || !Array.isArray(source.lessons)) return;
+      if (coachRoleId && (source.actor?.coachRoleId !== coachRoleId
+        || source.actor?.userId !== workspace.actor?.userId)) return;
+      const matches = source.lessons.filter((lesson) => lesson.id === move.lesson_id
+        && lesson.coachRoleId === move.coach_role_id
+        && lesson.lessonDate === move.current_lesson_date
+        && String(lesson.startTime || "").slice(0, 5) === move.current_start_time.slice(0, 5)
+        && ["scheduled", "pending_change", "completed"].includes(lesson.status));
+      if (matches.length !== 1) return;
+      const lesson = matches[0];
+      if (coachRoleId && (lesson.permissions?.canProcess === false
+        || (lesson.substitute?.coachRoleId || lesson.coachRoleId) !== coachRoleId)) return;
+      if (!Array.isArray(lesson.participants)) return;
+      const names = lesson.participants.map((item) => String(item?.name || "").trim()).filter(Boolean);
+      if (names.length === 1 && lesson.participants.length === 1) move.originLabel = names.join(" · ") + " · 이동";
+    };
+    for (const move of rows) {
+      const date = move.current_lesson_date;
+      if (!move.lesson_id || !move.coach_role_id || !["approved", "auto_approved"].includes(move.status)
+        || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}/.test(move.current_start_time)
+        || !(move.original_lesson_date >= from && move.original_lesson_date <= to)) continue;
+      match(move, workspace);
+      if (move.originLabel || (date >= from && date <= to)) continue;
+      if (!missing.has(date)) missing.set(date, []);
+      missing.get(date).push(move);
+    }
+    await Promise.all([...missing].map(async ([date, group]) => {
+      let result;
+      try { result = await readDay(date); } catch { return; }
+      for (const move of group) match(move, Array.isArray(result) ? result[0] : result);
+    }));
+    return rows;
+  }
+
+  // Scoped to the active staff calendar. Reasons are fetched only after a tap.
+  const originTypes = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", coach: "코치 변경", admin: "관리자 변경", absence: "불참" };
+  let activeOrigins;
+  let originDialog;
+  const originTime = (date, time) => date && time ? date.slice(5).replace("-", "/") + " " + time.slice(0, 5) : "일정 없음";
+  const sameOrigin = (row, day, time, role) => row.original_lesson_date === day
+    && row.original_start_time.slice(0, 5) === time && row.coach_role_id === role;
+
+  function useOrigins(rows, read, valid) {
+    if (typeof document === "undefined") return;
+    if (activeOrigins) document.removeEventListener("click", activeOrigins.open, true);
+    originDialog?.close();
+    const records = (Array.isArray(rows) ? rows : []).filter(r => r?.event && r.name && r.original_start_time && originTypes[r.kind]);
+    // A week can render thousands of cells. Recheck the session once per synchronous render,
+    // and independently on every detail request and response.
+    let checked;
+    const validForRender = () => {
+      if (!records.length) return false;
+      if (checked === undefined) {
+        checked = Boolean(valid());
+        queueMicrotask(() => { checked = undefined; });
+      }
+      return checked;
+    };
+    const scope = { records, validForRender, open: async (event) => {
+      const button = event.target.closest?.("[data-tn-origin]");
+      if (!button) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const row = records[Number(button.dataset.tnOrigin)];
+      if (!row || row.event !== button.dataset.originEvent || !valid()) return;
+      const dialog = document.createElement("dialog");
+      dialog.className = "tn-origin-dialog";
+      dialog.setAttribute("aria-label", "일정 변경 내역");
+      const line = (tag, text, parent = dialog) => {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        parent.append(el);
+        return el;
+      };
+      const close = line("button", "닫기");
+      close.type = "button";
+      close.onclick = () => dialog.close();
+      line("h2", row.name + " · " + originTypes[row.kind]);
+      line("p", "원래 시간 " + originTime(row.original_lesson_date, row.original_start_time));
+      line("p", "최종 시간 " + originTime(row.current_lesson_date, row.current_start_time));
+      const status = line("p", "변경 내역을 확인하고 있습니다.");
+      status.setAttribute("role", "status");
+      document.body.append(dialog);
+      originDialog = dialog;
+      const guard = () => { if (!button.isConnected || !valid()) dialog.close(); };
+      window.addEventListener("storage", guard);
+      window.addEventListener("focus", guard);
+      const watch = new MutationObserver(() => { if (!button.isConnected) dialog.close(); });
+      watch.observe(document.body, { childList: true, subtree: true });
+      dialog.onclose = () => {
+        watch.disconnect();
+        window.removeEventListener("storage", guard);
+        window.removeEventListener("focus", guard);
+        dialog.remove();
+        if (originDialog === dialog) originDialog = null;
+        if (button.isConnected) button.focus({ preventScroll: true });
+      };
+      dialog.showModal();
+      try {
+        const result = await read(row.event);
+        if (!valid() || scope !== activeOrigins || !dialog.open) return dialog.close();
+        const match = result?.find(item => item.event === row.event && item.lesson_id === row.lesson_id
+          && item.kind === row.kind && item.name === row.name && item.coach_role_id === row.coach_role_id
+          && item.original_lesson_date === row.original_lesson_date && item.original_start_time === row.original_start_time
+          && item.current_lesson_date === row.current_lesson_date && item.current_start_time === row.current_start_time);
+        if (!match?.history?.some(step => step.selected)) throw Error("stale");
+        status.textContent = match.linked ? "같은 요청으로 함께 이동 · " + match.linked : "확인된 이력";
+        for (const step of match.history) {
+          const block = line("article", "");
+          if (step.selected) block.className = "is-selected";
+          line("strong", (step.selected ? "선택한 기록 · " : "") + originTypes[step.kind], block);
+          line("p", originTime(step.date, step.time) + (step.toDate ? " → " + originTime(step.toDate, step.toTime) : ""), block);
+          line("p", step.reason?.trim() ? "사유 · " + step.reason.trim() : "사유 미입력", block);
+        }
+      } catch {
+        status.textContent = "변경 내역을 확인할 수 없습니다. 시간표를 새로고침해 주세요.";
+      }
+    } };
+    activeOrigins = scope;
+    if (records.length) document.addEventListener("click", scope.open, true);
+  }
+
+  function originsAt(day, time, role, lessonId) {
+    if (!activeOrigins?.validForRender()) return [];
+    return activeOrigins.records.filter(row => sameOrigin(row, day, time, role)
+      && (!lessonId || (row.lesson_id === lessonId && row.kind === "absence")));
+  }
+
+  function originTracks(times, dates, normal, visible) {
+    if (!activeOrigins?.validForRender()) return "";
+    const expanded = new Set(activeOrigins.records.filter(r => dates.includes(r.original_lesson_date)
+      && visible(r)).map(r => r.original_start_time.slice(0, 5)));
+    return expanded.size ? times.map(t => expanded.has(t) ? "124px" : normal).join(" ") : "";
+  }
+
+  function originSlot(rows, style, control, escape, occupied = false) {
+    if (!rows.length) return control;
+    const cards = rows.map(row => {
+      const label = originTypes[row.kind];
+      const final = originTime(row.current_lesson_date, row.current_start_time);
+      return `<button type="button" class="tn-origin-card" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(row.name + " · " + label + " · " + final + " · 내역 보기")}"><strong>${escape(row.name)}</strong><span>${label}</span><time>${escape(final)}</time></button>`;
+    }).join("");
+    return `<div class="tn-origin-cell${occupied ? " with-lesson" : ""}" style="${style}"><div class="tn-origin-list">${cards}</div>${control}</div>`;
+  }
+
+
   const api = {
+    useOrigins, originsAt, originTracks, originSlot,
+    resolveMoveOrigins,
     assignStableLanes,
     coachIdentity,
     laneOrderValue,

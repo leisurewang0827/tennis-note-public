@@ -173,15 +173,28 @@ async function syncCoachScheduleV2(options = {}) {
   if (!client?.rpc || !client.getSession?.()?.access_token || !branchId) return false;
   const week = activeScheduleWeek();
   const syncRange = coachScheduleV2SyncRange(week);
-  const cacheKey = `${branchId}:${syncRange.startDate}:${syncRange.endDate}`;
+  const moveActor = state.coach;
+  const moveProfile = state.liveProfileId;
+  const moveRole = moveActor.coachRoleId;
+  const sameOriginActor = () => {
+    const session = client.getSession?.();
+    return Boolean(moveProfile && moveRole && state.liveProfileId === moveProfile && session?.access_token
+      && state.coach?.coachRoleId === moveRole && state.coach?.branchId === branchId
+      && (!moveActor.authUserId || client.sessionSubject?.(session) === moveActor.authUserId));
+  };
+  const readOrigins = (event = null) => client.rpc("tn_schedule_v2_origin_history", {
+    target_branch_id: branchId, target_from: week.startDate, target_to: week.endDate, target_event: event,
+  });
+  const cacheKey = `${moveProfile}:${moveActor.coachRoleId}:${branchId}:${week.startDate}:${syncRange.startDate}:${syncRange.endDate}`;
   const cached = coachScheduleV2WorkspaceCache;
   if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
     const verified = cached.pastAbsenceScope?.sameIdentity?.() && activateCoachPastAbsenceScope(pastAbsenceScope, cached.workspace?.branchId);
     cached.pastAbsenceScope = verified ? pastAbsenceScope : null;
+    window.TennisNoteScheduleLanes?.useOrigins?.(cached.originRows, readOrigins, sameOriginActor);
     return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
-    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves, memberMoves] = await Promise.all([
+    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves, memberMoves, originRows] = await Promise.all([
       client.rpc("tn_schedule_v2_coach_workspace", {
         target_branch_id: branchId,
         target_from: syncRange.startDate,
@@ -217,6 +230,7 @@ async function syncCoachScheduleV2(options = {}) {
         target_from: syncRange.startDate,
         target_to: syncRange.endDate,
       }).catch(() => null),
+      sameOriginActor() ? readOrigins().catch(() => null) : null,
     ]);
     if (requestId !== coachScheduleV2RequestSequence) return false;
     if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
@@ -257,7 +271,23 @@ async function syncCoachScheduleV2(options = {}) {
     workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
     workspace.adminMoves = Array.isArray(adminMoves) ? adminMoves : [];
     workspace.memberMoves = Array.isArray(memberMoves) ? memberMoves : null;
+    if (!Array.isArray(originRows) && Array.isArray(memberMoves) && memberMoves.length && workspace.branchId === branchId && coachRoleId
+      && moveProfile && workspace.actor?.userId === moveProfile
+      && coachRoleId === moveActor.coachRoleId && window.TennisNoteScheduleLanes?.resolveMoveOrigins) {
+      workspace.memberMoves = await window.TennisNoteScheduleLanes.resolveMoveOrigins(memberMoves, workspace, {
+        branchId, from: week.startDate, to: week.endDate, coachRoleId,
+        readDay: (date) => client.rpc("tn_schedule_v2_coach_workspace", {
+          target_branch_id: branchId, target_from: date, target_to: date,
+        }),
+      });
+      if (requestId !== coachScheduleV2RequestSequence || state.coach !== moveActor || state.liveProfileId !== moveProfile) return false;
+    }
+    if (state.coach !== moveActor || state.liveProfileId !== moveProfile) return false;
+    const safeOrigins = workspace.branchId === branchId && workspace.actor?.userId === moveProfile && coachRoleId === moveRole
+      ? originRows : [];
+    window.TennisNoteScheduleLanes?.useOrigins?.(safeOrigins, readOrigins, sameOriginActor);
     coachScheduleV2WorkspaceCache = {
+      originRows: safeOrigins,
       key: cacheKey,
       loadedAt: Date.now(),
       workspace,

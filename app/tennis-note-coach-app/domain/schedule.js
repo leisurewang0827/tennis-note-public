@@ -335,17 +335,23 @@ function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "
   const lockedOverride = access.reason === "locked_time_override";
   const date = coachWeekDateForDay(day);
   const overrideClass = canAdd && lockedOverride ? " locked-override" : "";
+  const laneTools = window.TennisNoteScheduleLanes;
+  const origins = laneTools?.originsAt?.(date, time, String(coach.roleId || coach.id)) || [];
   const moved = (state.memberScheduleMoveOrigins || []).find((row) =>
     row.coach_role_id === String(coach.roleId || coach.id)
     && row.original_lesson_date === date
     && String(row.original_start_time || "").slice(0, 5) === time);
-  const movedLabel = moved ? "회원 변경" : "";
-  const moveDetail = moved ? ` · 회원 변경 → ${moved.current_lesson_date || moved.requested_lesson_date} ${String(moved.current_start_time || moved.requested_start_time || "").slice(0, 5)}` : "";
+  const movedLabel = moved?.originLabel || (moved ? "회원 변경" : "");
+  const moveDetail = moved ? ` · ${movedLabel} → ${moved.current_lesson_date || moved.requested_lesson_date} ${String(moved.current_start_time || moved.requested_start_time || "").slice(0, 5)}` : "";
   const content = canAdd
-    ? `<span aria-hidden="true">+</span><small>${movedLabel || (lockedOverride ? "수동" : "")}</small>`
+    ? `<span aria-hidden="true">+</span><small>${escapeHtml(movedLabel || (lockedOverride ? "수동" : ""))}</small>`
     : (movedLabel || label) ? `<span>${escapeHtml(movedLabel || label)}</span>` : "";
   const styleAttr = style ? ` style="${style}"` : "";
   const slotLabel = `${day}요일 ${time} ${shortCoachName(coach.name)}`;
+  if (origins.length) {
+    const add = canAdd ? `<button class="coach-add-slot${overrideClass}" type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${escapeHtml(slotLabel + " 수업 추가")}">${"+ 등록"}</button>` : "";
+    return laneTools.originSlot(origins, style, add, escapeHtml);
+  }
   if (!canAdd) return `<div class="${className}${overrideClass}"${styleAttr} aria-label="${escapeHtml(`${slotLabel} ${label || "빈 시간"}${moveDetail}`)}">${content}</div>`;
   return `<button class="${className} coach-add-slot${overrideClass}"${styleAttr} type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${escapeHtml(`${slotLabel} ${lockedOverride ? "브레이크·상담 시간 수동 등록" : "수업 추가"}${moveDetail}`)}">${content}</button>`;
 }

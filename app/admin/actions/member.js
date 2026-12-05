@@ -617,6 +617,7 @@ async function confirmMemberPurchaseIdentity(form, record, schedules, operationK
   const branchId = activeOperationBranchId();
   if (!branchId || record.branchId !== branchId) throw new Error("purchase_identity_branch_mismatch");
   const onsite = kind === "onsite";
+  const session = onsite ? client.getSession?.()?.access_token : null;
   const action = onsite ? "onsite" : memberManagementModalState.action;
   const selectedId = onsite ? record.userId : memberManagementModalState.purchaseTargetUserId;
   const request = JSON.stringify({ record, schedules, operationKey, kind });
@@ -624,6 +625,8 @@ async function confirmMemberPurchaseIdentity(form, record, schedules, operationK
   const formValues = currentFormValues();
   if (expectedFormValues !== null && formValues !== expectedFormValues) throw new Error("purchase_identity_selection_changed");
   const stillExact = () => (!expectedCurrent || expectedCurrent())
+    && (!onsite || (client === window.TennisNoteDataClient && (!client.getSession
+      || (session && session === client.getSession()?.access_token))))
     && form.isConnected && $(onsite ? "#onsitePaymentForm" : "#memberManagementForm") === form
     && (onsite ? !$("#onsitePaymentModal")?.hidden : memberManagementModalState.action === action)
     && activeOperationBranchId() === branchId
@@ -639,7 +642,7 @@ async function confirmMemberPurchaseIdentity(form, record, schedules, operationK
   const proof = normalizedRpcResult(await client.rpc("tn_admin_preview_purchase_identity", {
     target_record: record, target_schedules: schedules,
     target_operation_key: operationKey, target_kind: kind,
-  }, expectedCurrent ? { requireCurrentSession: true, retryAuth: false } : {}));
+  }, (expectedCurrent || onsite) ? { requireCurrentSession: true, retryAuth: false } : {}));
   if (!stillExact() || !/^[a-f0-9]{64}$/.test(proof.revision || "")
     || proof.branchId !== branchId || (proof.userId || null) !== (record.userId || null)
     || !Array.isArray(proof.people) || !proof.people.length) {
@@ -652,7 +655,16 @@ async function confirmMemberPurchaseIdentity(form, record, schedules, operationK
     const mark = /^[a-f0-9]{8}$/.test(person.identityTag || "") ? person.identityTag : "신규";
     return `${index ? "파트너" : "대상"}: ${providers} / ${contact} / 전화 인증 ${person.phoneVerified ? "확인" : "미확인"} / 구분 ${mark}`;
   });
-  if (!window.confirm(`회원권을 받을 계정을 확인해 주세요. 이름이 같아도 다른 로그인 계정일 수 있습니다.\n${lines.join("\n")}\n현재 선택 지점에 등록합니다. 이 계정이 맞습니까?`)) {
+  const selectedLabel = id => form.querySelector("#" + id)?.selectedOptions?.[0]?.textContent?.trim() || "";
+  const summary = onsite ? [
+    "현장 수납 · " + (record.sourceTicketId ? "기존권 연장" : "새 회원권"),
+    "회원 " + record.name + " · " + selectedLabel("onsitePaymentProduct"),
+    "담당 " + selectedLabel("onsitePaymentCoach") + " · " + (record.keepSchedule ? "기존 고정시간 유지" : "고정시간 미유지"),
+    record.sourceTicketId ? "기존권 " + selectedLabel("onsitePaymentSourceTicket") : "",
+    "총 수납액 " + record.paymentAmount.toLocaleString("ko-KR") + "원 · " + (record.paymentMethod === "card" ? "현장 카드" : "계좌이체"),
+    "수납일 " + record.paymentDate + " · 시작일 " + (record.startsOn || "자동 결정"),
+  ].filter(Boolean).join("\n") + "\n" : "";
+  if (!window.confirm(`회원권을 받을 계정을 확인해 주세요. 이름이 같아도 다른 로그인 계정일 수 있습니다.\n${summary}${lines.join("\n")}\n현재 선택 지점에 등록합니다. 이 계정이 맞습니까?`)) {
     throw new Error("purchase_identity_confirmation_cancelled");
   }
   if (!stillExact()) throw new Error("purchase_identity_selection_changed");
