@@ -150,3 +150,49 @@ test("원래 칸의 처리 유형과 등록은 분리하고 재점유·권한 �
   await Promise.resolve();
   assert.equal(api.originsAt(day, "10:00", "c").length, 0);
 });
+
+test("10분 눈금은 균일하고 같은 불참은 원래 카드의 사유로만 연결한다", () => {
+  const ctx = { window: {}, document: { addEventListener() {}, removeEventListener() {} }, queueMicrotask };
+  vm.runInNewContext(readFileSync("app/shared/tennisnote-schedule-lanes.js", "utf8"), ctx);
+  const api = ctx.window.TennisNoteScheduleLanes;
+  const day = "2026-12-06";
+  const origin = { event: "first", lesson_id: "a", coach_role_id: "c", kind: "absence",
+    name: "A", original_lesson_date: day, original_start_time: "10:20:00" };
+  api.useOrigins([origin, { ...origin }, { ...origin, event: "second", name: "B" },
+    { ...origin, event: "another", lesson_id: "b" },
+    { ...origin, kind: "approved", event: "move1" }, { ...origin, kind: "approved", event: "move2" }],
+    async () => assert.fail("no eager read"), () => true);
+  const times = ["10:00", "10:10", "10:20", "10:30", "10:40"];
+  const tracks = api.originTracks(times, [day], "38px", () => true).split(" ");
+  assert.equal(tracks.length, times.length);
+  assert.equal(new Set(tracks).size, 1);
+  const rows = api.originsAt(day, "10:20", "c", "a");
+  assert.deepEqual(Array.from(rows, row => row.event), ["first", "second"]);
+  assert.equal(api.originsAt(day, "10:20", "c").length, 5);
+  const markup = api.originSlot(rows, "", "<button>original</button>", String, true);
+  assert.doesNotMatch(markup, /tn-origin-card/);
+  assert.match(markup, /original/);
+  assert.equal(markup.match(/data-tn-origin=/g).length, 2);
+});
+
+test("코치가 이미 그린 종료 불참은 등록 권한과 다른 참가자의 이력을 바꾸지 않는다", () => {
+  const index = script.indexOf("function coachQuickAddSlotMarkup(");
+  const source = script.slice(index, script.indexOf("\n}\n", index) + 3);
+  const rows = [{ kind: "absence", lesson_id: "old" }];
+  let allowed = true;
+  const render = vm.runInNewContext(source + "\ncoachQuickAddSlotMarkup", {
+    window: { TennisNoteScheduleLanes: { originsAt: () => rows, originSlot: list => list.map(r => r.lesson_id).join(",") } },
+    coachSlotAccess: () => ({ allowed }), coachWeekDateForDay: () => "2026-12-06",
+    shortCoachName: String, scheduleBlockMinutes: 10, state: {}, escapeHtml: String,
+  });
+  const slot = { day: "일", time: "10:20", coach: { id: "c" }, policy: {}, label: "빈 시간" };
+  const history = { time: slot.time, lessonDate: "2026-12-06", status: "cancelled", sourceLessonId: "old" };
+  const draw = row => render({ ...slot, renderedLessons: [row] });
+  assert.match(draw(history), /data-coach-add-lesson/);
+  allowed = false;
+  assert.match(draw({ ...history, sourceLessonId: "", serverLessonId: "old" }), /^<div/);
+  assert.equal(draw({ ...history, time: "10:30" }), "old");
+  assert.equal(draw({ ...history, lessonDate: "2026-12-07" }), "old");
+  rows.push({ kind: "absence", lesson_id: "other" }, { kind: "approved", lesson_id: "old" });
+  assert.equal(draw(history), "other,old");
+});

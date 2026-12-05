@@ -2786,7 +2786,8 @@ body.schedule-v2-editor-open {
 /* A released start time stays actionable independently of its read-only history. */
 .tn-origin-cell {
   display: grid;
-  grid-template-rows: minmax(68px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   align-self: stretch;
@@ -2798,28 +2799,28 @@ body.schedule-v2-editor-open {
 }
 .tn-origin-list {
   display: grid;
-  grid-auto-rows: minmax(68px, 1fr);
+  grid-auto-rows: 100%;
   overflow: auto;
   min-width: 0;
   min-height: 0;
-  scroll-snap-type: y proximity;
+  scroll-snap-type: y mandatory;
 }
-.tn-origin-cell .tn-origin-card {
+.tn-origin-cell .tn-origin-card, .tn-origin-cell .tn-origin-reason {
   display: grid;
   width: 100%;
+  box-sizing: border-box;
   min-width: 0;
-  min-height: 68px;
+  min-height: 44px;
   margin: 0;
-  padding: 4px 2px;
+  padding: 2px;
   align-content: center;
   justify-items: center;
-  gap: 2px;
-  background: #edf7f3;
-  color: #114637;
-  border: 1px solid #a1cdbf;
-  border-left: 3px solid #218067;
-  border-radius: 7px;
-  line-height: 1.25;
+  gap: 1px;
+  background: #fff;
+  color: #314f47;
+  border: 1px dashed #73aa96;
+  border-radius: 5px;
+  line-height: 1.2;
   font-size: 11px;
   scroll-snap-align: start;
   cursor: pointer;
@@ -2846,15 +2847,18 @@ body.schedule-v2-editor-open {
 .tn-origin-cell:not(.with-lesson) > button {
   display: grid;
   place-items: center;
-  background: transparent;
+  width: 46px;
+  padding: 0;
+  background: #fff;
   color: #176e58;
   border: 1px dashed #80ad9f;
   font-size: 12px;
   font-weight: 700;
 }
 .tn-origin-cell:not(.with-lesson) > button::before, .tn-origin-cell:not(.with-lesson) > button::after { display: none; }
-.tn-origin-cell.with-lesson { grid-template-rows: 70px minmax(44px, 1fr); }
-.tn-origin-cell.with-lesson .schedule-v2-history-actions button { min-height: 44px; }
+.tn-origin-cell.with-lesson .tn-origin-list { width: 46px; grid-auto-rows: minmax(44px, 1fr); }
+.tn-origin-cell .tn-origin-reason { overflow-wrap: anywhere; }
+
 .tn-origin-dialog {
   width: min(380px, calc(100vw - 28px));
   max-height: 82dvh;
@@ -2879,3 +2883,31 @@ body.schedule-v2-editor-open {
 .tn-origin-dialog article.is-selected { border-left: 4px solid #248f74; }
 [data-theme="dark"] .tn-origin-dialog, [data-theme="dark"] .tn-origin-cell .tn-origin-card,
 [data-theme="dark"] .tn-origin-cell:not(.with-lesson) > button { background: #14362f; color: #e6fff9; }
+
+[data-theme="dark"] .tn-origin-cell .tn-origin-card,
+[data-theme="dark"] .tn-origin-cell .tn-origin-reason,
+[data-theme="dark"] .tn-origin-cell:not(.with-lesson) > button,
+[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card {
+  background: #202d33;
+  border-color: #95b5ad;
+  color: #f1faf7;
+}
+[data-theme="dark"] .tn-origin-cell .schedule-v2-history-card button { color: #f1faf7; }
+
+.schedule-v2-week-sheet.has-origins { --v2-week-row-height: 60px; }
+.schedule-v2-period-grid.has-origins {
+  --v2-row-height: 60px;
+  min-width: calc(56px + var(--v2-coach-count) * 156px);
+}
+.tn-origin-cell .schedule-v2-history-actions { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+.tn-origin-cell .schedule-v2-history-actions button { min-height: 44px; padding: 2px; }
+.tn-origin-cell .schedule-v2-history-open { min-height: 44px; }
+
+.tn-origin-cell .schedule-v2-history-open span {
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tn-origin-cell .schedule-v2-history-open strong { font-size: 13px; }
+.tn-origin-cell .schedule-v2-history-actions button { font-size: 11px; }

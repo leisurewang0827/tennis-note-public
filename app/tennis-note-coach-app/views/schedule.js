@@ -276,7 +276,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
       && minutesFromTime(lesson.time) + lessonDuration(lesson) > segment.startMinutes);
     return worksHere || hasLesson;
   });
-  const tracks = lanes?.originTracks?.(times, [originDay], "38px", row => {
+  const tracks = lanes?.originTracks?.(times, [originDay], "60px", row => {
     const lane = coaches.find(coach => String(coach.roleId || coach.id) === row.coach_role_id);
     return lane && !dayLessons.some(lesson => coachFromLesson(lesson, policy).id === lane.id
       && coachLessonOccupiesSlot(lesson, row.original_start_time.slice(0, 5))
@@ -286,7 +286,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   return `
     <section class="coach-mobile-segment">
       <div class="coach-mobile-segment-title"><strong>${segment.start}~${segment.end}</strong><span>${coaches.length}명 · 레슨 ${dayLessons.length}개</span></div>
-      <div class="coach-mobile-lane-board" style="--coach-count:${coaches.length}; --slot-count:${times.length};${tracks ? "--origin-tracks:" + tracks : ""}">
+      <div class="coach-mobile-lane-board${tracks ? " has-origins" : ""}" style="--coach-count:${coaches.length}; --slot-count:${times.length};${tracks ? "--origin-tracks:" + tracks : ""}">
         <div class="coach-mobile-lane-head time">시간</div>
         ${coaches.map((coach) => `<div class="coach-mobile-lane-head ${coachColorClass(coach.name)}">${escapeHtml(shortCoachName(coach.name))}</div>`).join("")}
         <div class="coach-mobile-time-rail">${times.map((time) => `<span>${time}</span>`).join("")}</div>
@@ -305,6 +305,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const closure = coachClosureForSlot(day, time);
                 const lockedRule = blockedRule || breakRule;
                 return coachQuickAddSlotMarkup({
+                  renderedLessons: coachLessons,
                   coach,
                   day,
                   time,
@@ -337,10 +338,10 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const cardNote = lesson.releasedMakeupSlot
                   ? (lesson.historicalReleasedSlot ? (lesson.pastAbsenceOnly ? "" : "차감 없음") : "보강·원데이 가능")
                   : note;
-                const card = `<button class="coach-mobile-lesson lesson-source lesson-kind-${coachLessonVisualKind(lesson)} ${lesson.releasedMakeupSlot ? "released-makeup-slot" : ""} ${coachColorClass(laneCoach.name)} ${coachLessonStateClass(lesson)}" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="${coachLessonColorStyle(lesson, policy)};grid-row:${startIndex + 1} / span ${span};"><strong>${primaryMarkup}</strong><span>${escapeHtml([lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · "))}</span><small class="schedule-card-note ${cardNote ? "" : "is-empty"}">${escapeHtml(cardNote || "-")}</small></button>`;
-                const sourceId = lesson.serverLessonId || lesson.sourceLessonId || lesson.id;
-                const history = sourceId && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
-                return history?.length ? lanes.originSlot(history, `grid-row:${startIndex + 1} / span ${span}`, card, escapeHtml, true) : card;
+                const card = `<button class="coach-mobile-lesson lesson-source ${lesson.pastReadOnlyHistory || lesson.pastAbsenceGroup ? "is-origin-history" : ""} lesson-kind-${coachLessonVisualKind(lesson)} ${lesson.releasedMakeupSlot ? "released-makeup-slot" : ""} ${coachColorClass(laneCoach.name)} ${coachLessonStateClass(lesson)}" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="${coachLessonColorStyle(lesson, policy)};grid-row:${startIndex + 1} / span ${span};"><strong>${primaryMarkup}</strong><span>${escapeHtml([lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · "))}</span><small class="schedule-card-note ${cardNote ? "" : "is-empty"}">${escapeHtml(cardNote || "-")}</small></button>`;
+                const sourceId = lesson.sourceLessonId || lesson.serverLessonId || lesson.id;
+                const history = sourceId && (!lesson.lessonDate || lesson.lessonDate === originDay) && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
+                return history?.length ? lanes.originSlot(history, `grid-row:${startIndex + 1} / span ${span}`, card, escapeHtml, true, lesson.pastAbsenceGroup || lesson.v2Participants?.length > 1) : card;
               }).join("")}
             </div>`;
         }).join("")}

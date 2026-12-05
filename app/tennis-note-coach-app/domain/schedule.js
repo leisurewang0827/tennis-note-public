@@ -329,14 +329,18 @@ function coachCanAddToSlot(coach, day, time, durationMinutes = scheduleBlockMinu
   return coachSlotAccess(coach, day, time, durationMinutes, policy).allowed;
 }
 
-function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "", policy = loadCoachSchedulePolicy() }) {
+function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "", renderedLessons = [], policy = loadCoachSchedulePolicy() }) {
   const access = coachSlotAccess(coach, day, time, scheduleBlockMinutes, policy);
   const canAdd = access.allowed;
   const lockedOverride = access.reason === "locked_time_override";
   const date = coachWeekDateForDay(day);
   const overrideClass = canAdd && lockedOverride ? " locked-override" : "";
   const laneTools = window.TennisNoteScheduleLanes;
-  const origins = laneTools?.originsAt?.(date, time, String(coach.roleId || coach.id)) || [];
+  // Closed histories are rendered but deliberately do not reserve the slot.
+  const origins = (laneTools?.originsAt?.(date, time, String(coach.roleId || coach.id)) || [])
+    .filter(row => row.kind !== "absence" || !renderedLessons.some(lesson =>
+      lesson.time === time && (!lesson.lessonDate || lesson.lessonDate === date)
+      && (lesson.sourceLessonId || lesson.serverLessonId || lesson.id) === row.lesson_id));
   const moved = (state.memberScheduleMoveOrigins || []).find((row) =>
     row.coach_role_id === String(coach.roleId || coach.id)
     && row.original_lesson_date === date

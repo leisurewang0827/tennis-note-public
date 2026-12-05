@@ -132,7 +132,15 @@
     if (typeof document === "undefined") return;
     if (activeOrigins) document.removeEventListener("click", activeOrigins.open, true);
     originDialog?.close();
-    const records = (Array.isArray(rows) ? rows : []).filter(r => r?.event && r.name && r.original_start_time && originTypes[r.kind]);
+    // An event may be repeated by a read, but distinct participants and moves must survive.
+    const seen = new Set();
+    const records = (Array.isArray(rows) ? rows : []).filter(r => {
+      if (!r?.event || !r.name || !r.original_start_time || !originTypes[r.kind]) return false;
+      const key = JSON.stringify([r.event, r.lesson_id, r.kind, r.coach_role_id, r.original_lesson_date, r.original_start_time, r.name]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     // A week can render thousands of cells. Recheck the session once per synchronous render,
     // and independently on every detail request and response.
     let checked;
@@ -216,19 +224,28 @@
 
   function originTracks(times, dates, normal, visible) {
     if (!activeOrigins?.validForRender()) return "";
-    const expanded = new Set(activeOrigins.records.filter(r => dates.includes(r.original_lesson_date)
-      && visible(r)).map(r => r.original_start_time.slice(0, 5)));
-    return expanded.size ? times.map(t => expanded.has(t) ? "124px" : normal).join(" ") : "";
+    // A minute must have one scale across the rail, every lane and weekly hit testing.
+    const present = activeOrigins.records.some(r => dates.includes(r.original_lesson_date)
+      && times.includes(r.original_start_time.slice(0, 5)) && visible(r));
+    return present ? times.map(() => normal).join(" ") : "";
   }
 
-  function originSlot(rows, style, control, escape, occupied = false) {
+  function originReasons(rows, escape, group = false) {
+    return rows.map(row => {
+      const label = row.name + " · 불참 사유 및 내역";
+      return `<button type="button" class="tn-origin-reason" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(label)}">${group || rows.length > 1 ? escape(row.name) + " " : ""}사유</button>`;
+    }).join("");
+  }
+
+  function originSlot(rows, style, control, escape, occupied = false, group = false) {
     if (!rows.length) return control;
+    if (occupied) return `<div class="tn-origin-cell with-lesson" style="${style}">${control}<div class="tn-origin-list">${originReasons(rows, escape, group)}</div></div>`;
     const cards = rows.map(row => {
       const label = originTypes[row.kind];
       const final = originTime(row.current_lesson_date, row.current_start_time);
       return `<button type="button" class="tn-origin-card" data-tn-origin="${activeOrigins.records.indexOf(row)}" data-origin-event="${escape(row.event)}" aria-haspopup="dialog" aria-label="${escape(row.name + " · " + label + " · " + final + " · 내역 보기")}"><strong>${escape(row.name)}</strong><span>${label}</span><time>${escape(final)}</time></button>`;
     }).join("");
-    return `<div class="tn-origin-cell${occupied ? " with-lesson" : ""}" style="${style}"><div class="tn-origin-list">${cards}</div>${control}</div>`;
+    return `<div class="tn-origin-cell" style="${style}"><div class="tn-origin-list">${cards}</div>${control}</div>`;
   }
 
 
