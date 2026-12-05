@@ -446,8 +446,8 @@ function renderDynamicMemberSchedule() {
   $("#memberWeekSwitcher").innerHTML = `
     <button class="ghost-button schedule-week-arrow" type="button" data-change-member-week="-1" ${state.activeMemberWeekIndex <= memberScheduleMinWeekOffset ? "disabled" : ""} aria-label="이전 주" title="이전 주">&lt;</button>
     <div class="schedule-period-summary">
-      <strong>${activeWeek.label}</strong>
-      <span>${activeWeek.range} · 관리자 근무시간 기준</span>
+      <strong>${activeWeek.range}</strong>
+      <span>관리자 근무시간 기준</span>
     </div>
     <button class="ghost-button schedule-week-arrow" type="button" data-change-member-week="1" ${state.activeMemberWeekIndex >= memberScheduleMaxWeekOffset ? "disabled" : ""} aria-label="다음 주" title="다음 주">&gt;</button>
     <div class="member-week-quick-nav" role="group" aria-label="가까운 주차 선택">
