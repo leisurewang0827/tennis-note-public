@@ -66,7 +66,7 @@ function canUseCoachAppProfile(profile, coachRole) {
 }
 
 function memberModeUrl(openProfile = false, memberMode = true) {
-  const params = new URLSearchParams({ v: "1.0.577" });
+  const params = new URLSearchParams({ v: "1.0.578" });
   if (memberMode) params.set("mode", "member");
   if (openProfile) params.set("view", "profileView");
   return `../tennis-note-member-app/index.html?${params.toString()}`;
@@ -104,6 +104,7 @@ async function syncCoachSchedulePreview() {
 
 function resetCoachScheduleLaunchView() {
   if (coachSchedulePreferenceTouched) return;
+  state.selectedWeekIndex = 0;
   state.scheduleFilter = "mine";
   state.selectedFullScheduleDay = currentCoachScheduleDay();
 }
@@ -113,7 +114,21 @@ function setCoachPushNotificationState(permission, status, detail) {
   renderCoachPushNotificationSettings();
 }
 
+function resumeCoachScheduleToday(dayChanged = false) {
+  if (document.body.classList.contains("modal-open") || state.coachQuickAdd
+    || document.querySelector("dialog[open], input:focus, textarea:focus, select:focus, [contenteditable=true]:focus")) return false;
+  const today = currentCoachScheduleDay();
+  const changedWeek = activeWeekIndex() !== 0 || dayChanged;
+  if (!changedWeek && state.selectedFullScheduleDay === today) return false;
+  state.selectedWeekIndex = 0;
+  state.selectedFullScheduleDay = today;
+  renderFullSchedule();
+  if (changedWeek) refreshSelectedCoachScheduleWeek();
+  return changedWeek;
+}
+
 function navigateCoachView(viewId) {
+  if (viewId === "fullScheduleView" && document.body.dataset.activeView !== viewId) resumeCoachScheduleToday();
   setView(viewId, { pushHistory: true });
 }
 

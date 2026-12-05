@@ -5,8 +5,13 @@
 // 동작에는 문제가 없다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+function coachScheduleToday() {
+  const seoul = new Date(Date.now() + 9 * 3600000);
+  return new Date(seoul.getUTCFullYear(), seoul.getUTCMonth(), seoul.getUTCDate(), 12);
+}
+
 function buildScheduleWeeks() {
-  const today = new Date();
+  const today = coachScheduleToday();
   const mondayOffset = today.getDay() === 0 ? -6 : 1 - today.getDay();
   const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + mondayOffset);
   return [0, 1, 2].map((offset) => {
@@ -25,17 +30,16 @@ function buildScheduleWeeks() {
 }
 
 function scheduleWeek(offset = 0) {
-  const today = new Date();
+  const today = coachScheduleToday();
   const mondayOffset = today.getDay() === 0 ? -6 : 1 - today.getDay();
   const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + mondayOffset);
   const start = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + offset * 7);
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
-  const monthStart = new Date(start.getFullYear(), start.getMonth(), 1);
-  const monthStartOffset = monthStart.getDay() === 0 ? 6 : monthStart.getDay() - 1;
-  const weekOfMonth = Math.floor((monthStartOffset + start.getDate() - 1) / 7) + 1;
+  const day = selectedCoachScheduleDay();
+  const selected = new Date(start.getFullYear(), start.getMonth(), start.getDate() + scheduleDays.indexOf(day));
   return {
     ...(offset >= 0 ? scheduleWeeks[offset] || {} : {}),
-    label: `${start.getMonth() + 1}월 ${weekOfMonth}주차`,
+    label: `${selected.getMonth() + 1}월 ${selected.getDate()}일 (${day})`,
     range: `${start.getMonth() + 1}/${start.getDate()}~${end.getMonth() + 1}/${end.getDate()}`,
     startDate: localDateKey(start),
     endDate: localDateKey(end),
@@ -55,7 +59,7 @@ function activeScheduleWeek() {
   return scheduleWeek(activeWeekIndex());
 }
 
-function coachScheduleV2SyncRange(week = activeScheduleWeek(), today = new Date()) {
+function coachScheduleV2SyncRange(week = activeScheduleWeek(), today = coachScheduleToday()) {
   const feedbackCutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
   const todayKey = localDateKey(today);
   const cutoffKey = localDateKey(feedbackCutoff);
@@ -281,7 +285,7 @@ function coachScheduleExceptionLabel(lesson = {}) {
 }
 
 function currentCoachScheduleDay() {
-  const dayIndex = new Date().getDay();
+  const dayIndex = coachScheduleToday().getDay();
   return scheduleDays[dayIndex === 0 ? 6 : dayIndex - 1];
 }
 
@@ -424,7 +428,7 @@ function coachWeekOffsetForDate(value) {
   const date = value instanceof Date ? value : new Date(`${value}T12:00:00`);
   const targetDayOffset = date.getDay() === 0 ? -6 : 1 - date.getDay();
   const targetMonday = new Date(date.getFullYear(), date.getMonth(), date.getDate() + targetDayOffset);
-  const today = new Date();
+  const today = coachScheduleToday();
   const currentDayOffset = today.getDay() === 0 ? -6 : 1 - today.getDay();
   const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + currentDayOffset);
   return Math.round((targetMonday - currentMonday) / 604800000);

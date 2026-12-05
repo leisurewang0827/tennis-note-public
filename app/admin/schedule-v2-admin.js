@@ -68,8 +68,8 @@
   const scheduleLaneTools = window.TennisNoteScheduleLanes;
   const state = {
     engine: "v2",
-    weekStart: mondayOf(new Date()),
-    selectedDate: localDateKey(new Date()),
+    weekStart: mondayOf(scheduleTodayKey()),
+    selectedDate: scheduleTodayKey(),
     payload: null,
     loading: false,
     activeLoadKey: "",
@@ -1897,7 +1897,7 @@
     const totalLanes = plans.reduce((sum, plan) => sum + plan.laneCount, 0);
     const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(96px, 1fr))`).join(" ")}`;
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
-    const today = localDateKey(new Date());
+    const today = scheduleTodayKey();
     const headerCells = plans.map((plan) => {
       const value = new Date(`${plan.date}T12:00:00`);
       const operationDays = operationDaysForDate(plan.date);
@@ -5029,11 +5029,28 @@
     return true;
   }
 
-  function goToToday() {
-    if (state.engine !== "v2" || !scheduleWorkspaceIsActive()) return false;
-    const today = new Intl.DateTimeFormat("sv-SE", {
+  function scheduleTodayKey() {
+    return new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
     }).format(new Date());
+  }
+
+  function resumeScheduleToday() {
+    if (!scheduleWorkspaceIsActive() || !editor.hidden || closureEditor?.hidden === false
+      || document.querySelector("dialog[open], input:focus, textarea:focus, select:focus, [contenteditable=true]:focus")) return false;
+    const today = scheduleTodayKey();
+    if (state.selectedDate === today) return false;
+    if (weekDates().includes(today) && state.payload && !state.loading) {
+      state.selectedDate = today;
+      renderWorkspace();
+      return true;
+    }
+    return goToToday();
+  }
+
+  function goToToday() {
+    if (state.engine !== "v2" || !scheduleWorkspaceIsActive()) return false;
+    const today = scheduleTodayKey();
     state.weekStart = mondayOf(new Date(`${today}T12:00:00`));
     state.selectedDate = today;
     state.payload = null;
@@ -5387,7 +5404,12 @@
         first.focus();
       }
     });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor)) resumeScheduleToday();
+    });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) resumeScheduleToday(); });
     window.addEventListener("tennisnote:admin-view-change", (event) => {
+      if (event.detail?.view === "schedule" && event.detail.previousView !== "schedule" && resumeScheduleToday()) return;
       if (event.detail?.view !== "schedule" || state.engine !== "v2" || state.loading || state.payload) return;
       void loadWorkspace();
     });
