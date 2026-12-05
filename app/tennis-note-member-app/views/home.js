@@ -94,7 +94,7 @@ function renderMemberHomeOverview() {
     $("#remainingCount").textContent = showTicketCount ? `${currentTickets.length}개` : `${ticket.remaining}회`;
     $("#ticketStatus").textContent = showTicketCount
       ? "회원권마다 잔여횟수와 다음 수업을 따로 확인하세요."
-      : [ticket.title, renewalState || (ticket.expiresOn ? `${ticket.expiresOn}까지` : ticket.statusLabel)].filter(Boolean).join(" · ");
+      : [ticket.title, ticket.expiresOn ? `${ticket.expiresOn}까지` : "", renewalState || (!ticket.expiresOn && ticket.statusLabel)].filter(Boolean).join(" · ");
     ticketAction.textContent = renewalTicket ? "회원권 연장" : "회원권";
     ticketAction.dataset.renewalTicketId = renewalTicket?.id || "";
     ticketCard.classList.toggle("alert", Boolean(renewalTicket));
@@ -125,7 +125,7 @@ function renderMemberHomeOverview() {
     const feedbackDate = feedback.journalDate || String(feedback.submittedAt || "").slice(0, 10);
     $("#homeFeedbackEyebrow").textContent = hasNewFeedback ? "새 코치 피드백" : "코치 피드백";
     $("#pendingNoteCount").textContent = hasNewFeedback ? lessonReviewTitle(feedback) : "등록 중";
-    $("#lessonRecordNote").textContent = feedbackDate;
+    $("#lessonRecordNote").textContent = hasNewFeedback ? "" : feedbackDate;
     $("#homeFeedbackAction").textContent = hasNewFeedback ? "코멘트 보기" : "운동일지";
     feedbackCard.classList.toggle("wait", !hasNewFeedback);
   }

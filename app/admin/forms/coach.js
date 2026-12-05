@@ -25,6 +25,10 @@ function syncOnsitePaymentCoaches() {
   select.innerHTML = activeCoaches.length
     ? activeCoaches.map((coach) => `<option value="${escapeHtml(coach.serverRoleId)}">${escapeHtml(coach.name)}</option>`).join("")
     : '<option value="">승인된 담당 코치 없음</option>';
+  // Never substitute the first active coach for a missing renewal assignment.
+  if (sourceTicket && !activeCoaches.some((coach) => String(coach.serverRoleId) === sourceCoachRoleId)) {
+    select.innerHTML = '<option value="">기존 담당 코치 확인 필요</option>';
+  }
   const preferredValue = sourceCoachRoleId || previousValue;
   if (activeCoaches.some((coach) => String(coach.serverRoleId) === preferredValue)) select.value = preferredValue;
   select.disabled = Boolean(sourceTicket);

@@ -4,6 +4,63 @@
 // renderAll() 도 그대로 이 함수들을 부른다.
 // DOM 을 만지므로 domain/ 과 달리 단위 테스트 대상은 아니다.
 
+function renderFrontDeskQueue(desk, admin, showBilling) {
+  let queue = desk.querySelector(".front-desk-queue");
+  if (!queue) {
+    queue = document.createElement("section");
+    queue.className = "front-desk-queue";
+    queue.setAttribute("aria-label", "오늘 운영 바로가기");
+    desk.append(queue);
+  }
+  const visible = admin && adminLayoutSettings.dashboardMode === "summary"
+    && !adminLayoutSettings.hiddenGroups.includes("metrics")
+    && !adminLayoutSettings.hiddenGroups.includes("operations");
+  queue.hidden = !visible;
+  if (!visible) { queue.replaceChildren(); queue.renderedContent = ""; return; }
+  const today = currentBillingMonthKst();
+  const locked = isAdminLockActive() && adminLockSettings.lockedViews.includes("billing") && !isAdminUnlocked();
+  const ready = showBilling && !locked && !serverPaymentSyncState.loading && dashboardSummaryPaymentReady();
+  const items = ready ? operationBranchBillings() : [];
+  const pending = ready ? billingGroupsForMonth(items.filter(item => billingOperationalMonthMatches(item, today))).deposit.length : 0;
+  const previous = ready ? billingPreviousMonthOptions(items, today, "") : new Map();
+  const waiting = locked ? "잠금 해제 후 확인" : serverPaymentSyncState.loading ? "확인 중" : "자료 확인 필요";
+  const lessons = operationsViewAllowed("schedule") && !adminLayoutSettings.hiddenWidgets.includes("metric-lessons");
+  const lessonCount = adminDemoMode || (state.liveScheduleLoaded && !state.liveScheduleLoading && !String(state.liveScheduleMessage || "").startsWith("실서버 시간표 확인 실패"))
+    ? adminTodayLessonRows().length + "회" : "확인 중";
+  const markup = (showBilling ? `
+    <button type="button" data-desk-deposit><span>이번 달 입금 확인</span><strong>${ready ? pending + "건" : waiting}</strong></button>
+    <label><span>지난 미처리</span><select aria-label="지난 미처리 월과 상태 선택" ${previous.size ? "" : "disabled"}>
+      <option value="">${!ready ? waiting : previous.size ? "월·상태별 건수 보기" : "없음"}</option>
+      ${[...previous].map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join("")}
+    </select></label>` : "") + (lessons ? `
+    <button type="button" data-jump="schedule" data-schedule-today><span>오늘 수업</span><strong>${lessonCount}</strong></button>` : "");
+  if (queue.renderedContent === markup && queue.childElementCount) return;
+  queue.renderedContent = markup;
+  queue.innerHTML = markup;
+  const open = (month, filter) => {
+    if (!month || !filter || !operationsAccessReady() || operationsRole() !== "admin" || !operationsViewAllowed("billing")) return;
+    setView("billing");
+    if (state.view !== "billing" || adminBillingRepairContext) return;
+    const input = $("#billingMonthFilter");
+    input.value = month;
+    input.dispatchEvent(new Event("change"));
+    if (state.billingMonth !== month || adminBankTransferOrder) return;
+    if ($("#billingSheetSearch")) {
+      state.billingSearch = "";
+      $("#billingSheetSearch").value = "";
+    }
+    const tab = $$("[data-billing-filter]").find(button => button.dataset.billingFilter === filter);
+    tab?.click();
+    tab?.focus();
+  };
+  queue.querySelector("[data-desk-deposit]")?.addEventListener("click", () => open(currentBillingMonthKst(), "deposit"));
+  queue.querySelector("select")?.addEventListener("change", event => {
+    const [month, filter] = event.target.value.split("|");
+    event.target.value = "";
+    open(month, filter);
+  });
+}
+
 function renderDashboardFrontDesk() {
   const desk = $("#dashboardFrontDesk");
   if (!desk) return;
@@ -13,6 +70,7 @@ function renderDashboardFrontDesk() {
   sales.hidden = !admin || !operationsViewAllowed("billing")
     || adminLayoutSettings.hiddenGroups.includes("metrics")
     || adminLayoutSettings.hiddenWidgets.includes("metric-payments");
+  renderFrontDeskQueue(desk, admin, !sales.hidden);
   const amount = $("#dashboardSalesAmount");
   amount.textContent = "확인 중";
   if (sales.hidden) return;

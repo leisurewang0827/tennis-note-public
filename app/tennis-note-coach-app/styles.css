@@ -6694,3 +6694,44 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
 .tn-origin-dialog .tn-history-actions button.tn-primary { color: white; background: #076451; border-color: #076451; font-weight: 700; }
 .tn-origin-dialog button:disabled { opacity: .6; cursor: default; }
 .tn-origin-dialog [role="status"]:empty { display: none; }
+
+
+@media (prefers-color-scheme: dark) {
+  body:has(#fullScheduleView.is-active:not([hidden])),
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) { background: #102221; color: #ecf7f3; }
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) :is(.topbar,.tabbar,.tab) {
+    background: #172f2c; color: #deeee9; border-color: #385450;
+  }
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) .topbar :is(h1,strong,small) { color: #ecf7f3; }
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) .tab.is-active { background: #12664e; color: white; }
+
+  #fullScheduleBoard :is(.coach-week-calendar,.coach-mobile-lane-board,.coach-mobile-lane-head,.coach-mobile-day,.coach-mobile-slot,.schedule-filter,.small-button) {
+    background: #1c3030; color: #e3f4ef; border-color: #425b58;
+  }
+  #fullScheduleBoard :is(.coach-mobile-day,.schedule-filter).is-active { background: #12664e; color: #fff; border-color: #90dac2; }
+  #fullScheduleBoard :is(.coach-mobile-day,.schedule-period-summary,.coach-mobile-lane-head,.coach-mobile-slot) :is(strong,span,small) { color: #deeee9; }
+  #fullScheduleBoard .coach-day-schedule-guide { background: #183b35; color: #d5f6ec; }
+  #fullScheduleBoard .coach-mobile-lesson:not(.released-makeup-slot) { background: #20443f; color: #f4fffa; border-color: #67b8a3; }
+  #fullScheduleBoard .coach-mobile-lesson:not(.released-makeup-slot) :is(b,em,small,span,strong) { color: #edfdf7; }
+  #fullScheduleBoard .tn-history-cell > button.tn-history-trigger { background: white; color: #153c34; }
+}
+#fullScheduleBoard :is(.coach-mobile-day,.schedule-filter,[data-coach-schedule-today]) { min-height: 44px; }
+#coachSettlementModal .coach-settlement-details > summary { min-height: 44px; line-height: 1.45; padding-block: 12px; }
+.lesson-chart-member-tabs [data-lesson-participant-tab] { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+
+#fullScheduleBoard .coach-mobile-time-rail .coach-time-minor { font-size: 0; }
+#fullScheduleBoard .coach-mobile-time-rail .coach-time-minor::after { content: ""; width: 8px; border-top: 1px solid currentColor; }
+#fullScheduleBoard .coach-mobile-time-rail span { grid-template-rows: 1fr; }
+@media (prefers-color-scheme: dark) {
+  #fullScheduleBoard .coach-mobile-time-rail span { color: #baebdc; background: #193734; border-color: #44625a; }
+  #fullScheduleBoard .coach-mobile-segment-title :is(span,strong) { color: #cfebe3; }
+  #fullScheduleBoard .coach-mobile-lesson:not(.released-makeup-slot) .schedule-card-note { background: #375856; color: white; }
+  #fullScheduleBoard .coach-mobile-slot:is(.blocked,.off) { color: #c0ced0; background: #283234; }
+}
+
+@media (prefers-color-scheme: dark) {
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) .summary-grid article {
+    background: #1e3735; border-color: #41615c; color: #f1fcf8;
+  }
+  .coach-shell:has(#fullScheduleView.is-active:not([hidden])) .summary-grid article :is(strong,span,small) { color: #d9eee8; }
+}
