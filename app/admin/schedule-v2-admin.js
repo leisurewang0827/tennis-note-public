@@ -1881,15 +1881,13 @@
       return plan?.assignments.get(row.original_start_time.slice(0, 5))?.has(row.coach_role_id)
         && originVisible(row, dayLessonCollections(plan).activeLessons);
     }) || "";
-    const heights = tracks.split(" ");
-    const expanded = new Set(times.filter((time, i) => heights[i] === "124px"));
     let nextColumn = 2;
     plans.forEach((plan) => {
       plan.columnStart = nextColumn;
       nextColumn += plan.laneCount;
     });
     const totalLanes = plans.reduce((sum, plan) => sum + plan.laneCount, 0);
-    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(96px, 1fr))`).join(" ")}`;
+    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(${tracks ? 156 : 96}px, 1fr))`).join(" ")}`;
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
     const today = localDateKey(new Date());
     const headerCells = plans.map((plan) => {
@@ -1982,7 +1980,7 @@
               allowLockedTimeOverride: true,
             });
             const moved = valid && memberMoveFromSlot(plan.date, candidateTime, run.roleId);
-            if (expanded.has(candidateTime)) {
+            if (scheduleLaneTools?.originsAt?.(plan.date, candidateTime, run.roleId)?.length) {
               startSegments.push({ valid, moved, separate: true, startOffset: offset, slotCount: 1 });
               continue;
             }
@@ -2044,7 +2042,7 @@
       });
     });
 
-    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px ${tracks || `repeat(${times.length}, var(--v2-week-row-height))`};min-width:calc(56px + ${totalLanes} * 96px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
+    return `<section class="schedule-v2-week"><div class="schedule-v2-week-title"><strong>주간 전체</strong><span>${times[0]}~${minutesTime(timeMinutes(times[times.length - 1]) + 10)} · 날짜별 동시 근무 열</span></div><div class="schedule-v2-week-scroll" role="region" tabindex="0" aria-label="${escapeHtml(`${dateLabel(dates[0])}부터 ${dateLabel(dates[6])}까지 주간 레슨시간표, 가로와 세로로 이동 가능`)}"><div class="schedule-v2-week-sheet${tracks ? " has-origins" : ""}" style="grid-template-columns:${templateColumns};grid-template-rows:34px 46px ${tracks || `repeat(${times.length}, var(--v2-week-row-height))`};min-width:calc(56px + ${totalLanes} * ${tracks ? 156 : 96}px)"><div class="schedule-v2-week-corner" style="grid-row:1 / span 2;grid-column:1">시간</div>${headerCells}${timeCells}${bodyCells.join("")}${lessonCards.join("")}</div></div></section>`;
   }
 
   function renderPeriod(period, periodIndex) {
@@ -2147,7 +2145,7 @@
     const tracks = scheduleLaneTools?.originTracks?.(period.times, [state.selectedDate], "var(--v2-row-height)",
       row => coachIndex.has(row.coach_role_id) && originVisible(row, activeLessons));
     const endTime = minutesTime(timeMinutes(period.times[period.times.length - 1]) + 10);
-    return `<section class="schedule-v2-period"><div class="schedule-v2-period-title"><strong>${period.times[0]}~${endTime}</strong><span>${escapeHtml(period.coaches.map((coach) => coach.name.replace(/\s*코치$/, "")).join(" · "))}</span></div><div class="schedule-v2-period-scroll"><div class="schedule-v2-period-grid" style="--v2-coach-count:${period.coaches.length}${tracks ? ";grid-template-rows:var(--v2-row-height) " + tracks : ""}" data-v2-period="${periodIndex}"><div class="schedule-v2-corner" style="grid-row:1;grid-column:1">시간</div>${period.coaches.map((coach, index) => `<div class="schedule-v2-coach-head" style="grid-row:1;grid-column:${index + 2};--coach-tone:${escapeHtml(coach.color || "#08795a")}">${escapeHtml(coach.name.replace(/\s*코치$/, ""))}</div>`).join("")}${timeCells}${slots}${historyCards}${lessonCards}</div></div></section>`;
+    return `<section class="schedule-v2-period"><div class="schedule-v2-period-title"><strong>${period.times[0]}~${endTime}</strong><span>${escapeHtml(period.coaches.map((coach) => coach.name.replace(/\s*코치$/, "")).join(" · "))}</span></div><div class="schedule-v2-period-scroll"><div class="schedule-v2-period-grid${tracks ? " has-origins" : ""}" style="--v2-coach-count:${period.coaches.length}${tracks ? ";grid-template-rows:var(--v2-row-height) " + tracks : ""}" data-v2-period="${periodIndex}"><div class="schedule-v2-corner" style="grid-row:1;grid-column:1">시간</div>${period.coaches.map((coach, index) => `<div class="schedule-v2-coach-head" style="grid-row:1;grid-column:${index + 2};--coach-tone:${escapeHtml(coach.color || "#08795a")}">${escapeHtml(coach.name.replace(/\s*코치$/, ""))}</div>`).join("")}${timeCells}${slots}${historyCards}${lessonCards}</div></div></section>`;
   }
 
   function renderQueue() {
@@ -2366,7 +2364,9 @@
 
   function withAbsence(lesson, style, card) {
     const rows = scheduleLaneTools?.originsAt?.(lesson.lessonDate, String(lesson.startTime).slice(0, 5), lesson.coachRoleId, lesson.id);
-    return rows?.length ? scheduleLaneTools.originSlot(rows, style, card, escapeHtml, true) : card;
+    if (!rows?.length) return card;
+    const group = lesson.participants?.length > 1;
+    return scheduleLaneTools.originSlot(rows, style, card, escapeHtml, true, group);
   }
 
   function moveOriginMarkup(move) {
