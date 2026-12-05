@@ -2569,10 +2569,6 @@ body.schedule-v2-editor-open {
     grid-template-columns: 44px 52px 44px;
   }
 
-  .schedule-v2-head-actions #scheduleV2RefreshButton {
-    grid-column: 1 / -1;
-  }
-
   .schedule-v2-status,
   .schedule-v2-toolbar,
   .schedule-v2-policy-panel {
@@ -2693,10 +2689,6 @@ body.schedule-v2-editor-open {
 }
 
 @media (max-width: 420px) {
-  .schedule-v2-head-actions #scheduleV2RefreshButton {
-    font-size: 11px;
-  }
-
   .schedule-v2-kind-picker,
   .schedule-v2-duration-picker {
     grid-template-columns: repeat(2, 1fr);
@@ -2743,7 +2735,38 @@ body.schedule-v2-editor-open {
   gap: 6px;
   min-width: 0;
 }
-.schedule-v2-view-controls button,
+.schedule-v2-view-options {
+  min-width: 0;
+  max-width: 100%;
+}
+.schedule-v2-view-options summary,
+.schedule-v2-view-buttons button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 7px;
+  border: 1px solid #c7d8d2;
+  border-radius: 6px;
+  background: #f6faf8;
+  color: #183a30;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.schedule-v2-view-options summary {
+  width: fit-content;
+  line-height: 42px;
+}
+.schedule-v2-view-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.schedule-v2-view-options :focus-visible {
+  outline: 2px solid #087255;
+  outline-offset: 2px;
+}
 .schedule-v2-view-controls select {
   min-height: 44px;
   max-width: 100%;
@@ -2760,7 +2783,7 @@ body.schedule-v2-editor-open {
   min-width: 0;
 }
 .schedule-v2-view-controls select {
-  min-width: 0;
+  min-width: 44px;
   font-size: 16px;
 }
 @media (max-width: 980px) {
