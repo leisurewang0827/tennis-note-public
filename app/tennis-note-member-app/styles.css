@@ -11172,3 +11172,45 @@ body.modal-open {
 body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+
+
+@media (prefers-color-scheme: dark) {
+  body:has(#homeView.is-active:not([hidden])),
+  .app-shell:has(#homeView.is-active:not([hidden])) { background: #102221; color: #ecf7f3; }
+  .app-shell:has(#homeView.is-active:not([hidden])) :is(.topbar,.tabbar,.tab) {
+    background: #172f2c; color: #deeee9; border-color: #385450;
+  }
+  .app-shell:has(#homeView.is-active:not([hidden])) .topbar :is(h1,strong,small) { color: #ecf7f3; }
+  .app-shell:has(#homeView.is-active:not([hidden])) .tab.is-active { background: #12664e; color: white; }
+
+  #homeView .home-profile-shortcut, #homeView .summary-card {
+    background: #1c3030; color: #f1faf8; border-color: #395453;
+  }
+  #homeView .summary-card.primary { background: #163e35; }
+  #homeView .summary-card.primary::after { opacity: .08; }
+  #homeView :is(.home-profile-shortcut,.summary-card) :is(span,strong,small) { color: #d1e7e1; }
+  #homeView :is(#remainingCount,#nextLessonDate,#homeProfileCardName) { color: #f4fffb; }
+  #homeView .summary-card .small-button { color: #d9f4ff; background: #274651; }
+  #homeView #homeTicketCard.alert { background: #383326; border-color: #826d40; }
+  #homeView #homeTicketCard.alert #remainingCount { color: #ffdf97; }
+}
+#homeView .summary-card .small-button { min-height: 44px; }
+#homeView #homeTicketCard #homeTicketAction[data-renewal-ticket-id]:not([data-renewal-ticket-id=""]) {
+  background: #096349; color: white; border: 1px solid #6ebfa5; font-weight: 750;
+}
+#homeView .home-profile-shortcut > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #homeView #homeSummaryGrid { grid-template-columns: minmax(0,1fr); }
+  #homeView #homeSummaryGrid .summary-card { grid-column: 1; min-height: auto; }
+  #homeView #homeSummaryGrid #homeTicketAction { width: 100%; }
+  #homeView #homeFeedbackCard { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; }
+  #homeView #homeFeedbackCard > :not(button) { grid-column: 1; overflow-wrap: anywhere; }
+  #homeView #homeFeedbackAction { grid-area: 1 / 2 / 4 / 3; margin: 0; }
+  #homeView #homeSummaryGrid [hidden] { display: none; }
+}
+
+#homeView #lessonRecordNote:empty { display: none; }
+#homeView #pendingNoteCount { word-break: keep-all; text-wrap: balance; }
+@media (max-width: 360px) {
+  #homeView #homeSummaryGrid #homeFeedbackCard:not([hidden]) { display: flex; align-items: stretch; }
+}

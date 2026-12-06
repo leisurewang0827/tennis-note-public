@@ -13,6 +13,11 @@ function recentLogForLesson(lesson) {
   return state.lessonLogs.find((log) => log.member === lesson?.member || names.includes(log.member) || names.some((name) => log.member.includes(name)));
 }
 
+function coachParticipantRemaining(participant, lesson) {
+  const value = participant?.remainingSessions ?? lesson?.remaining;
+  return Math.max(0, Number(value) || 0);
+}
+
 function completionParticipantsForLesson(lesson) {
   const v2Participants = Array.isArray(lesson?.v2Participants) ? lesson.v2Participants : [];
   if (v2Participants.length) return v2Participants;

@@ -225,6 +225,26 @@ function billingGroupsForMonth(items) {
   return groups;
 }
 
+function billingPreviousMonthOptions(items, today, excludedMonth) {
+  const options = new Map();
+  const months = new Map();
+  for (const item of items) {
+    const month = billingEffectiveDate(item).slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= today || month === excludedMonth) continue;
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(item);
+  }
+  for (const month of [...months.keys()].sort().reverse()) {
+    const groups = billingGroupsForMonth(months.get(month));
+    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불" })) {
+      const entries = groups[key];
+      if (key === "refund" && !entries.some(({ primary }) => !["cancelled", "refunded"].includes(primary.status))) continue;
+      if (entries.length) options.set(month + "|" + key, month + " " + label + " " + entries.length + "건");
+    }
+  }
+  return options;
+}
+
 function renderBillingMonthNavigation(items) {
   const host = $("#billingMonthNavigation");
   if (!host) return;
@@ -241,21 +261,7 @@ function renderBillingMonthNavigation(items) {
   }
   if (state.billingMonth !== today) options.set(today + "|deposit", "이번 달 입금 보기");
   const initialOptions = options.size;
-  const months = new Map();
-  for (const item of items) {
-    const month = billingEffectiveDate(item).slice(0, 7);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= today || month === state.billingMonth) continue;
-    if (!months.has(month)) months.set(month, []);
-    months.get(month).push(item);
-  }
-  for (const month of [...months.keys()].sort().reverse()) {
-    const groups = billingGroupsForMonth(months.get(month));
-    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불" })) {
-      const entries = groups[key];
-      if (key === "refund" && !entries.some(({ primary }) => !["cancelled", "refunded"].includes(primary.status))) continue;
-      if (entries.length) options.set(month + "|" + key, month + " " + label + " " + entries.length + "건");
-    }
-  }
+  for (const [key, label] of billingPreviousMonthOptions(items, today, state.billingMonth)) options.set(key, label);
   host.hidden = !options.size;
   if (!options.size) return;
   const select = document.createElement("select");
@@ -350,6 +356,8 @@ function renderBilling() {
         const item = entry.primary;
         const index = billings.indexOf(item);
         const approval = paymentApprovalDisplay(item);
+        const requested = isFrontDeskDeposit(item)
+          ? billingEffectiveDate({ requestedAt: item.requestedAt || item.requested_at, createdAt: item.createdAt || item.created_at }) : "";
         const depositDeadline = String(item.method || "").toLowerCase() === "bank_transfer" && item.status === "server_ready" && item.depositDueAt
           ? notificationDateTimeLabel(item.depositDueAt) : "";
         const inlineContext = billingMemberTicketContext(item);
@@ -359,12 +367,12 @@ function renderBilling() {
           ? memberOperationalTickets(inlineContext.member).length
           : 0;
         return `
-        <tr class="payment-sheet-row ${billingSafeUiTone(approval.tone)}">
+        <tr class="payment-sheet-row ${billingSafeUiTone(approval.tone)}" ${isFrontDeskDeposit(item) ? "data-deposit-row" : ""}>
           <td>${badge(billingSafeUiTone(approval.tone), approval.label)}${approval.detail && billingNeedsProcessingDetail(item) ? `<br><small>${escapeHtml(approval.detail)}</small>` : ""}</td>
           <td><strong>${escapeHtml(item.member || "회원")}</strong><br><small>${paymentEnvironmentBadge(item)}</small></td>
           <td>${billingMembershipDetail(item)}${entry.attemptCount > 1 ? `<br><small>${escapeHtml(billingAttemptSummary(entry))}</small>` : ""}</td>
-          <td><strong>${money.format(Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(billingEffectiveDate(item) || "일자 미입력")}</small>${item.discountTitle ? `<br><small>${escapeHtml(item.discountTitle)} · ${money.format(Number(item.discountAmount) || 0)}원 할인</small>` : ""}</td>
-          <td>${paymentConfirmationMarkup(item)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
+          <td><strong>${money.format(Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(requested ? "신청 " + requested : billingEffectiveDate(item) || "일자 미입력")}</small>${item.discountTitle ? `<br><small>${escapeHtml(item.discountTitle)} · ${money.format(Number(item.discountAmount) || 0)}원 할인</small>` : ""}</td>
+          <td>${paymentConfirmationMarkup(item)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${item.status === "refunded" ? "환불 완료 · " : "취소 완료 · "}${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
           <td class="payment-sheet-approval">${adminBillingRepairContext ? "기존 목록에서 상세 확인" : `${paymentActionFor(item, index)}${billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen)}`}</td>
           <td class="billing-settlement-cell"><strong>${escapeHtml(billingCoachLabel(item))}</strong><br>${billingSettlementApprovalMarkup(item)}</td>
         </tr>
@@ -475,7 +483,7 @@ function renderRefundModal() {
         <div><span>사용 회차 차감</span><strong>-${money.format(numericValue(preview.usedAmount))}원</strong></div>
         <div><span>위약금 ${numericValue(preview.penaltyRate)}%</span><strong>-${money.format(numericValue(preview.penaltyAmount))}원</strong></div>
         ${numericValue(preview.reservationFee) ? `<div><span>첫 수업 월 예약금</span><strong>-${money.format(numericValue(preview.reservationFee))}원</strong></div>` : ""}
-        <div class="refund-total"><span>최종 환불액</span><strong>${money.format(numericValue(preview.refundAmount))}원</strong></div>
+        <div class="refund-total"><span>예상 환불액</span><strong>${money.format(numericValue(preview.refundAmount))}원</strong></div>
       </div>
       <p class="refund-policy-line">실납부액 - 할인 전 사용 회차 - 할인 전 원가의 위약금 - 첫 수업 월 예약금 · 환불 완료 시 연결 이용권의 잔여 횟수는 0회가 됩니다.</p>
       ${manualCashRefund ? `<div class="refund-fallback-confirmation"><strong>${refundFlowState.manualTransferPending ? "환불 접수됨" : "현금·계좌이체 환불"}</strong><span>${refundFlowState.manualTransferPending ? "실제 송금을 완료한 뒤에만 송금완료를 확인하세요. 그 전에는 이용권 사용이 잠시 정지되고 원데이 자리는 반환됩니다." : "이 버튼은 돈을 자동 송금하지 않습니다. 접수 즉시 이용권 사용을 잠그고, 직접 송금 후 별도로 완료 확인해야 합니다."}</span></div>` : ""}`;

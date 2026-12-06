@@ -16839,3 +16839,79 @@ html[data-theme="dark"] #singleSheetPreviewModal {
     right: auto;
   }
 }
+
+/* Summary shortcuts share the payment list's month and grouping rules. */
+.front-desk-queue:not([hidden]) {
+  display: grid; flex: 1 0 100%; min-width: 0; border: 1px solid var(--line);
+  border-radius: 12px; overflow: hidden; background: var(--panel);
+}
+.front-desk-queue > :is(button,label) {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px; min-height: 48px; padding: 8px 14px; color: inherit; font: inherit;
+  background: transparent; border: 0; border-radius: 0; margin: 0; text-align: left;
+}
+.front-desk-queue > * + * { border-top: 1px solid var(--line); }
+.front-desk-queue select { width: auto; max-width: 100%; min-height: 44px; font-size: 16px; }
+.front-desk-queue button:focus-visible { outline-offset: -3px; }
+#dashboardView:has(#dashboardDetailToggle:not([hidden])[aria-expanded="false"]):has(.front-desk-queue:not([hidden]) [data-desk-deposit]) #dashboardSales,
+#dashboardView:has(#dashboardDetailToggle:not([hidden])[aria-expanded="false"]):has(.front-desk-queue:not([hidden]) [data-desk-deposit]) [data-dashboard-widget="metric-payments"],
+#dashboardView:has(#dashboardDetailToggle:not([hidden])[aria-expanded="false"]):has(.front-desk-queue:not([hidden]) [data-schedule-today]) [data-dashboard-widget="metric-lessons"],
+#dashboardView:has(#dashboardDetailToggle:not([hidden])[aria-expanded="false"]):has(.front-desk-queue:not([hidden])) .today-command-panel [data-settings-tab="layout"] { display: none; }
+#dashboardView:has(#dashboardDetailToggle:not([hidden])[aria-expanded="false"]):has(.front-desk-queue:not([hidden])) .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@media (max-width: 600px) {
+  #billingView .billing-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  #billingView .billing-settings-actions > button { flex: 1 1 auto; width: auto; min-height: 44px; }
+  #billingView .payment-queue-panel .panel-heading h2 { display: none; }
+  #billingView .payment-queue-panel, #billingView .payment-sheet-panel { padding: 10px; }
+  #billingView .payment-sheet-panel .panel-heading { margin-bottom: 6px; }
+  #billingView .billing-status-tabs button { min-height: 44px; }
+  #billingRows tr[data-deposit-row] td:nth-child(2) { order: -2; }
+  #billingRows tr[data-deposit-row] td:nth-child(4) { order: -1; }
+}
+
+/* Use the device palette only on daily work surfaces. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body:has(#adminAppShell:not([hidden]) :is(#dashboardView,#billingView,#scheduleView).is-active) { background: #102221; }
+html:not([data-theme="light"]) #adminAppShell:has(:is(#dashboardView,#billingView,#scheduleView).is-active) {
+  --ink: #edf7f4; --muted: #bbd0ca; --paper: #1c3030; --wash: #102221;
+  --panel: #1c3030; --line: #435c5a; --soft-green: #20463c;
+  --soft-amber: #463623; --soft-blue: #213b50; --soft-red: #482d32;
+  --green: #8ee4be; --blue: #acd8ff; --amber: #ffd390; --red: #ffb5b5;
+  color: var(--ink); background: var(--wash);
+  & :is(.workspace,.topbar) { color: var(--ink); background: var(--wash); }
+  & :is(.search-box,.admin-menu-button,.metric-card,.panel,.front-desk-queue,.ops-card,.member-payment-workspace-tabs,.segmented-control,.payment-sync-card,.payment-sheet-row,.schedule-v2-advanced-tools,.schedule-v2-period-scroll) {
+    color: var(--ink); background: var(--paper); border-color: var(--line);
+  }
+  & :is(.front-desk-queue select,.billing-month-toolbar select,#billingMonthFilter,.search-box input,.schedule-v2-workspace select,#scheduleV2LessonSearch) {
+    color-scheme: dark; color: var(--ink); background: #162928; border-color: var(--line);
+  }
+  & :is(.admin-menu-button,.ghost-button,.small-button,.segment,.member-payment-workspace-tabs button,.schedule-v2-day-tabs button,#scheduleV2TodayButton,.schedule-v2-status,.schedule-v2-advanced-tools summary) {
+    background: #25413f; color: #dbf6ee; border-color: var(--line);
+  }
+  & :is(.primary-button,.segment.is-active,.member-payment-workspace-tabs button.is-active,.schedule-v2-day-tabs button.is-active) { background: #12664e; color: #fff; }
+  & :is(.metric-card,.ops-card,.payment-sheet-row,.schedule-v2-head,.schedule-v2-day-tabs button) :is(strong,small,span):not(.badge) { color: var(--ink); }
+  & .payment-sheet-row td { background: var(--paper); color: var(--ink); border-color: var(--line); }
+  & .payment-sync-card .badge, & .segment span { background: #365958; color: white; }
+  & .ops-card.danger { background: #452e31; border-color: #8f555c; }
+  & .ops-card.warn { background: #443926; border-color: #80683b; }
+  & .schedule-v2-workspace :is(.schedule-v2-corner,.schedule-v2-coach-head,.schedule-v2-time) { background: #20443f; color: #e7faf5; }
+  & .search-box input::placeholder, & #scheduleV2LessonSearch::placeholder { color: #b1c7c1; opacity: 1; }
+  & :is(.schedule-v2-legend,.schedule-v2-week-title,.schedule-v2-period-title,.schedule-v2-advanced-tools,.schedule-v2-head,.schedule-v2-search) :is(small,span,strong),
+  & .schedule-v2-head p, & .schedule-v2-legend { color: #cce1db; }
+  & :is(.schedule-v2-view-options > summary,.schedule-v2-head-actions button,.schedule-v2-week-scroll,.schedule-v2-week-day-head,.schedule-v2-week-corner,.schedule-v2-week-time,.schedule-v2-week-coach-head) {
+    background: #21433e; color: #edf8f3; border-color: #48675f;
+  }
+  & .schedule-v2-week-day-head.is-today { background: #125842; }
+  & :is(.schedule-v2-week-day-head,.schedule-v2-week-coach-head) :is(strong,span) { color: #ebf8f4; }
+  & :is(.schedule-v2-add,.schedule-v2-week-add):not(.is-closure,.is-locked-override) { background-color: #183431; color: #a6e4ce; border-color: #375752; }
+  & .schedule-v2-slot:not(.is-closure,.is-break) { background-color: #1a3331; border-color: #395852; }
+  & .schedule-v2-week-slot:not(.is-unavailable,.is-closure,.is-break) { background-color: #1a3331; border-color: #506965; }
+  & .schedule-v2-week-slot.is-unavailable { background: repeating-linear-gradient(135deg,#2c393b 0 8px,#344346 8px 10px); }
+  & .schedule-v2-advanced-tools > summary :is(small,b) { color: #b5d8cf; }
+  & .schedule-v2-queue, & .schedule-v2-queue-head { background: #203e39; color: #f2fffa; border-color: #45635c; }
+  & .schedule-v2-queue-head :is(small,strong) { color: #d4f4e9; }
+  & .schedule-v2-queue-head::after { color: #b6dfd5; }
+  & .schedule-v2-workspace :is(.schedule-v2-archived-history, .schedule-v2-integrity-panel) { color: #152f29; }
+  & .billing-status-tabs .segment.is-active { border: 2px solid #90e6ca; }
+}
+}
