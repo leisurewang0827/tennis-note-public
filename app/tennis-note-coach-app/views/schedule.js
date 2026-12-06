@@ -227,6 +227,8 @@ function renderScheduleEditPanel() {
       </div>
       <div class="actions lesson-completion-actions wide${activeLessonTab === "feedback" && feedbackPrimaryAction ? "" : " is-close-only"}" data-tn-feedback-footer-contract="v1-0-428-pair">
         <button class="small-button lesson-completion-close" type="button" data-cancel-schedule-edit>닫기</button>
+        ${activeLessonTab === "feedback" && feedbackPrimaryAction && canFinalize
+          ? `<p class="lesson-feedback-progress" data-lesson-feedback-progress="${escapeHtml(lesson.id)}" role="status"></p>` : ""}
         ${activeLessonTab === "feedback" ? feedbackPrimaryAction : ""}
       </div>
     </section>`;

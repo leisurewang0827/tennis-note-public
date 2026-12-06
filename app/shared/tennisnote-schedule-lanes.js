@@ -197,7 +197,8 @@
       const messages = {
         occupied: "원래 시간에 다른 수업, 원데이 또는 예정된 정규 수업이 있습니다.",
         closed: "휴무 또는 근무 시간 외에는 복원할 수 없습니다.",
-        past: "원래 수업 시간이 지났습니다.",
+        past: "복원할 시간이 이미 지났습니다.",
+        latest_member_move_required: "직전 변경 상태가 달라졌어요. 시간표를 새로 열어 주세요.",
         lesson_locked: "이미 시작했거나 완료된 수업 또는 변경 대기 중인 수업입니다.",
         ticket: "회원권 상태와 기간을 확인해 주세요.",
         linked_lesson: "연결된 수업이나 대체 코치 배정을 먼저 확인해 주세요.",
@@ -218,7 +219,7 @@
         const absence = selected.kind === "absence";
         const original = originTime(selected.original_lesson_date, selected.original_start_time);
         const latest = absence && !selected.current_lesson_date ? "불참" : originTime(selected.current_lesson_date, selected.current_start_time);
-        const request = proof => staff.rpc("tn_schedule_v2_restore_origin", {
+        const request = (method, proof) => staff.rpc(method, {
           target_lesson_id: selected.lesson_id, target_event: selected.event,
           target_origin_date: selected.original_lesson_date, target_admin_view: staff.admin === true, expected_proof: proof,
         });
@@ -230,6 +231,12 @@
             "original_start_time","current_lesson_date","current_start_time"].every(key => item[key] === selected[key]));
           const step = match?.history?.find(item => item.selected);
           if (!step) throw Error("origin_stale");
+          const lastStep = match.history[match.history.length - 1];
+          const undoLast = !absence && match.history.length > 1 && lastStep === step
+            && match.history.every(({ kind }) => kind === "approved" || kind === "auto_approved");
+          const method = undoLast ? "tn_schedule_v2_undo_last_move" : "tn_schedule_v2_restore_origin";
+          const restoreTarget = undoLast ? lastStep : match.history[0];
+          const requestedTime = originTime(restoreTarget.date, restoreTarget.time);
           status.textContent = "";
           if (group.length > 1) {
             const choices = line("div", "", body);
@@ -238,8 +245,9 @@
           }
           line("strong", absence ? "불참" : "변경 확정", body);
           const info = line("dl", "", body);
-          field(info, "원래 시간", original);
+          field(info, absence ? "원래 시간" : "선택한 이전 시간", original);
           field(info, "현재 일정", latest);
+          if (!absence) field(info, "복원 대상", requestedTime);
           field(info, "사유", step.reason?.trim() || "미입력");
           if (match.linked) field(info, "함께 이동", match.linked);
           const history = line("details", "", body);
@@ -258,21 +266,22 @@
           const add = "add" in options ? options.add : (target && !target.disabled ? () => target.click() : null);
           const addButton = action(actions, "다른 회원 수업 등록", () => leave(add), true);
           addButton.disabled = !add;
-          const restore = action(actions, "원래 시간으로 복원", () => confirmRestore());
+          const restore = action(actions, undoLast ? "직전 변경 취소" : absence ? "원래 시간으로 복원" : "최초 시간으로 복원", () => confirmRestore());
           restore.disabled = true;
           if (options.move) action(actions, "다른 날짜로 변경", () => leave(options.move));
           if (options.record) action(actions, "수업 기록 보기", () => leave(options.record));
           if (!add) line("p", "이 시간에는 새 수업을 등록할 수 없습니다.", body);
           if (!staff.rpc) { status.textContent = messages.forbidden; return; }
-          const preview = await request(null);
+          const preview = await request(method, null);
           if (!fresh()) return;
           if (!preview || preview.event !== selected.event || (preview.currentDate || "") !== (selected.current_lesson_date || "")
             || (preview.currentTime || "") !== (selected.current_start_time || "")) throw Error("origin_stale");
+          const destination = originTime(preview.date, preview.time);
+          if (preview.date !== restoreTarget.date || preview.time?.slice(0, 5) !== restoreTarget.time?.slice(0, 5)) throw Error("origin_stale");
           if (!preview.allowed || !preview.proof) {
             status.textContent = messages[preview.reason] || messages.stale;
             return;
           }
-          const destination = originTime(preview.date, preview.time);
           function confirmRestore() {
             if (!fresh() || !preview?.allowed || !preview.proof) return;
             body.replaceChildren();
@@ -282,7 +291,7 @@
             field(info, "현재 일정", latest);
             field(info, "복원할 시간", destination);
             line("p", absence ? (preview.booked ? "예약한 보강을 취소하고 원래 수업에 참석합니다." : "불참 처리와 보강 대기를 취소합니다.")
-              : "마지막 변경 시간에서 최초 시간으로 돌아갑니다.", body);
+              : undoLast ? "마지막 변경을 취소하고 직전 시간으로 돌아갑니다." : "최초 시간으로 돌아갑니다.", body);
             const bar = line("div", "", body);
             bar.className = "tn-history-actions";
             const submit = action(bar, "복원 확인", async () => {
@@ -290,9 +299,9 @@
               saving = close.disabled = submit.disabled = back.disabled = true;
               status.textContent = "복원 중입니다.";
               try {
-                const result = await request(preview.proof);
+                const result = await request(method, preview.proof);
                 if (!fresh()) return;
-                if (result?.ok !== true || result.lessonId !== selected.lesson_id) throw Error("origin_stale");
+                if (result?.ok !== true || result.lessonId !== selected.lesson_id || result.date !== preview.date || result.time?.slice(0, 5) !== preview.time?.slice(0, 5)) throw Error("origin_stale");
                 returnFocus = false;
                 dialog.close();
                 await staff.refresh();
@@ -321,9 +330,28 @@
       window.addEventListener("focus", guard);
       const watch = new MutationObserver(() => { if (!button.isConnected) dialog.close(); });
       watch.observe(document.body, { childList: true, subtree: true });
+      const viewport = window.visualViewport;
+      const fitVisibleViewport = () => {
+        if (!viewport || viewport.scale <= 1) {
+          dialog.style.removeProperty("inset");
+          dialog.style.removeProperty("width");
+          dialog.style.removeProperty("max-height");
+          dialog.style.removeProperty("margin");
+          return;
+        }
+        const width = Math.min(380, viewport.width - 24);
+        dialog.style.inset = `${viewport.offsetTop + 12}px auto auto ${viewport.offsetLeft + (viewport.width - width) / 2}px`;
+        dialog.style.width = `${width}px`;
+        dialog.style.maxHeight = `${viewport.height - 24}px`;
+        dialog.style.margin = "0";
+      };
+      viewport?.addEventListener("resize", fitVisibleViewport);
+      viewport?.addEventListener("scroll", fitVisibleViewport);
       let returnFocus = true;
       dialog.onclose = () => {
         watch.disconnect();
+        viewport?.removeEventListener("resize", fitVisibleViewport);
+        viewport?.removeEventListener("scroll", fitVisibleViewport);
         window.removeEventListener("storage", guard);
         window.removeEventListener("focus", guard);
         dialog.remove();
@@ -331,6 +359,7 @@
         if (returnFocus && button.isConnected) button.focus({ preventScroll: true });
       };
       dialog.showModal();
+      fitVisibleViewport();
       await display(row);
     } };
     activeOrigins = scope;

@@ -6735,3 +6735,36 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   }
   .coach-shell:has(#fullScheduleView.is-active:not([hidden])) .summary-grid article :is(strong,span,small) { color: #d9eee8; }
 }
+
+.lesson-feedback-progress {
+  order: -1;
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.lesson-feedback-progress:empty { display: none; }
+
+#fullScheduleView, #fullScheduleBoard, #membersView, #memberDetailModal .modal-card {
+  min-width: 0;
+  max-width: 100%;
+}
+#fullScheduleBoard :is(.coach-schedule-board, .coach-mobile-segment) {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+}
+#membersView .member-grid { overflow-x: visible; }
+#membersView .member-row .member-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tn-origin-dialog > button { position: sticky; top: 0; z-index: 1; background: inherit; }
+#membersView .member-row-summary,
+#memberDetailModal .member-chart-body { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  #lessonEditModal :is(input, select, textarea),
+  #memberDetailModal :is(input, select, textarea) { font-size: max(1em, 16px); }
+}
