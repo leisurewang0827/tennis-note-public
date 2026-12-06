@@ -932,6 +932,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.592')) {
         const { verifyWebRelease592 } = await import('./check_web_release_574.mjs');
         verifyWebRelease592(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-prod-594-admin-week-end-20261206' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'c7b62d31042b0d5f53f998354120154a06cc67fe' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.594')) {
+        const { verifyWebRelease594 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease594(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
