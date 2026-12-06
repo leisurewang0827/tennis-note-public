@@ -1,15 +1,15 @@
 {
   "new": {
-    "preparedAt": "2026-12-06T21:49:24+09:00",
-    "releaseId": "2026.12.06.19",
-    "version": "1.0.604"
+    "preparedAt": "2026-12-06T22:01:32+09:00",
+    "releaseId": "2026.12.06.21",
+    "version": "1.0.605"
   },
   "sites": {
     "admin": {
       "changes": {
-        "index.html": "44279b7e2303fe8eed8c59edd2b91d88d9a12602470b420e1db0347f662c76a6",
-        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
-        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa"
+        "index.html": "04192dc514b63a6ad60d314c38db75c8310d190a4f4d477a7825d3f691a1026e",
+        "release.json": "edbf614b6c9709b34dad55b96c5b2b4e4e1e111e8de942b2603e4d09094183f8",
+        "shared/tennisnote-release.js": "c896a20de154c74db5077ff572f786716482e3a74b6375dc6672d8fe6e74886d"
       },
       "checksums": {
         "_headers": "92051102a879f33e2809a235e4824546cb8f3340011403bd92c2a4f84a71e76c",
@@ -63,7 +63,7 @@
         "forms/policy.js": "a40eb9069c188aea3199eb800b0e84d3e80040523dd869894e4b945493254b7b",
         "forms/schedule.js": "9d91f9993e70f1cdf6a1bfc331f32dbf9386f00a88f71f93503ef522f74bbc21",
         "forms/tickets.js": "9793818d50cabdb58ed4e494eb27154164df0deea1b6333e4d6200976c774ca5",
-        "index.html": "f993687b2ad1c09cf8aeac18700d75da0f43202d821a20a117890e6288f4002a",
+        "index.html": "44279b7e2303fe8eed8c59edd2b91d88d9a12602470b420e1db0347f662c76a6",
         "privacy.html": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
         "qa-sample-excel.html": "917cc97eac9f94211c9a0b0128573c3c4c62e7ea3f5ad5fc4997d71127f6ffd0",
         "qa-sample-excel.js": "9a76f63b236432d149ac43d18b78b5c46a1a86f6fbf4e803cdd814f4a1f90bb6",
@@ -79,7 +79,7 @@
         "r4-selfserve-client.js": "4da7498e721a2cb05cd76b88826633353c59c3ed296f9a7ded526d8726266d66",
         "r4-ui-finish.css": "e08ab69885bd1aabe8995f8f54a5b3b3227576c2a9c76c07a004602e0a7530ea",
         "r4-ui-finish.js": "5508d19c7c573d6a4809b751e9b54a3af948e4d3ecab27ed5b41b45d7412a3f2",
-        "release.json": "94b2f44801d5eecfc3b2e66ea114878f5008856f1449c21d02778485ea3cc078",
+        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
         "schedule-v2-admin.css": "c079062674eb3313b13ad4e8a10fcd89573713a5ecf97fb65ac0cacda793452c",
         "schedule-v2-admin.js": "71ca06a8f33f88a670e594ac9e9c032da60e2399df066684a410b0e7456763e8",
         "settings.js": "9ff0b0747442524dfda48e3daaa3b5a64950350169f4a3ab1bd34a01aa4b2896",
@@ -103,7 +103,7 @@
         "shared/tennisnote-r4-marketplace.css": "50efa674179c42107181fd6f7167043f882d8982f923e5751d6a47d0da6d63dd",
         "shared/tennisnote-r4-marketplace.js": "8733e25012bfb2c1f42ce8caebbeddac33a4a16fe994e204ed70ed306cdaa188",
         "shared/tennisnote-release-updater.js": "4e622f94b097f923ac62f8b5f56d8ed6508cb67e3625562782cc22d761814763",
-        "shared/tennisnote-release.js": "5bd7504b56cedf4783379887b422df3144ea0acff7fbbe99fb39b7864f4e4949",
+        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa",
         "shared/tennisnote-runtime-environment.js": "eebb7c1a6ae4e039f8570bca161cfbf513fad3cb205b6a19a59ef7a47516e89b",
         "shared/tennisnote-schedule-lanes.js": "84a6a25297c2f6a199b726a981ccedb9174df2c06588c1cabf15734a1651ee91",
         "shared/tennisnote-schedule-revision.js": "bf21215aa4205943b2bf63f44cfaa8c99e4efd2319db3eef5a45d8fc7134e93f",
@@ -188,7 +188,7 @@
         "views/settings.js": "af0b0ef25ab364f2ee0f720d05b339c8842d0e6e9a25a22d5c46ca759e5ce1ae",
         "views/tickets.js": "2c496d5ddab4c5cdacbbd0259abfb53755449279839179f20a8da0f0c0f3ef32"
       },
-      "deployment": "769eee00-5761-4394-980c-cc775100d360",
+      "deployment": "3240c841-6d04-42ac-a3c7-717629f6452d",
       "project": "tennisnote-admin-dev",
       "transport": {
         "_headers": "LyoKICBYLUNvbnRlbnQtVHlwZS1PcHRpb25zOiBub3NuaWZmCiAgWC1GcmFtZS1PcHRpb25zOiBTQU1FT1JJR0lOCiAgUmVmZXJyZXItUG9saWN5OiBzdHJpY3Qtb3JpZ2luLXdoZW4tY3Jvc3Mtb3JpZ2luCiAgUGVybWlzc2lvbnMtUG9saWN5OiBjYW1lcmE9KHNlbGYpLCBtaWNyb3Bob25lPSgpLCBnZW9sb2NhdGlvbj0oKQogIENvbnRlbnQtU2VjdXJpdHktUG9saWN5OiBiYXNlLXVyaSAnc2VsZic7IG9iamVjdC1zcmMgJ25vbmUnOyBmcmFtZS1hbmNlc3RvcnMgJ3NlbGYnCiAgQ2FjaGUtQ29udHJvbDogbm8tY2FjaGUKICBBY2Nlc3MtQ29udHJvbC1BbGxvdy1PcmlnaW46ICoKCi9hc3NldHMvKgogIENhY2hlLUNvbnRyb2w6IHB1YmxpYywgbWF4LWFnZT04NjQwMAoKL3NoYXJlZC9jb25maWcubG9jYWwuanMKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQoKL3NoYXJlZC90ZW5uaXNub3RlLXJlbGVhc2UuanMKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQoKL3NoYXJlZC90ZW5uaXNub3RlLXJlbGVhc2UtdXBkYXRlci5qcwogIENhY2hlLUNvbnRyb2w6IG5vLWNhY2hlLCBuby1zdG9yZSwgbXVzdC1yZXZhbGlkYXRlCgovcmVsZWFzZS5qc29uCiAgQ2FjaGUtQ29udHJvbDogbm8tY2FjaGUsIG5vLXN0b3JlLCBtdXN0LXJldmFsaWRhdGUKCi9hZG1pbi1kZXYud2VibWFuaWZlc3QKICBDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL21hbmlmZXN0K2pzb247IGNoYXJzZXQ9dXRmLTgKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQo=",
@@ -198,12 +198,12 @@
     },
     "member": {
       "changes": {
-        "index.html": "f13ee448e37946ed912e780dbfcfbb3d89b7ee93b3f981e79eb89fa9dbdc17d5",
-        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
-        "service-worker.js": "d7e53d1f2d2cde8f99dd4c66840da2666c38dceb8e7b81aa35a1903bb86024c3",
-        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa",
-        "tennis-note-coach-app/index.html": "999a38547b21637e9f5321b9eac02e4610f12b32fba6a1d4a4686ee9467be095",
-        "tennis-note-coach-app/service-worker.js": "b1dc9cca1c9dd404abd39302b77a88faf2ee8afd93687dc668bc4f5a3c0ff6a3"
+        "index.html": "ee27e158459d4b04fa995ddfd7e9fa184eea9df64e0d403f1a20b73fd3447326",
+        "release.json": "edbf614b6c9709b34dad55b96c5b2b4e4e1e111e8de942b2603e4d09094183f8",
+        "service-worker.js": "f8ff3f30a2cb65f3287464dad8c88c4abc902527ecdaea4973252227b87cb598",
+        "shared/tennisnote-release.js": "c896a20de154c74db5077ff572f786716482e3a74b6375dc6672d8fe6e74886d",
+        "tennis-note-coach-app/index.html": "55966614f46f902ece55c80090a7a9627fa653c088fafabc0381af118791eb7d",
+        "tennis-note-coach-app/service-worker.js": "065c7c8089f628a7bc1668cffefd8eab515e9c8b9fa789d591df1a6dd4d0d9cd"
       },
       "checksums": {
         "_headers": "9767d8cbe17f90610ba5605fa0359aa36c2f65cf96e9a86f2b957314f55d8121",
@@ -299,12 +299,12 @@
         "forms/payment.js": "4c0f36d815dca219d83c96b148c4385ff02ac898d08c030f0e67f1d1f1ed9c68",
         "forms/schedule.js": "eafad0e85bd8269836343427ad97b1c51da820c088fd7b869b944a1d09e63198",
         "forms/tickets.js": "2386134839d40b2359b23263ca8e8d84f34a302760371eff08fa0959dae6c019",
-        "index.html": "c1bb1bff2f5cc5a8349a977c11b8237cc6ca450adc2f220d6e55a150fc237261",
+        "index.html": "f13ee448e37946ed912e780dbfcfbb3d89b7ee93b3f981e79eb89fa9dbdc17d5",
         "manifest.webmanifest": "6cdfe35247ba08350851b3916f9349aee7e9f009b099a46c8c406cfc7af21172",
         "native-oauth-callback.html": "5887fcba247f67bd770a3531015f52aec9556387890cc36d6c093ce0d5042b35",
         "privacy.html": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
-        "release.json": "94b2f44801d5eecfc3b2e66ea114878f5008856f1449c21d02778485ea3cc078",
-        "service-worker.js": "b929f7d9799b01ec0e68fdeb3eff88251b905be0a55a7c6d31336f617c707979",
+        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
+        "service-worker.js": "d7e53d1f2d2cde8f99dd4c66840da2666c38dceb8e7b81aa35a1903bb86024c3",
         "settings.js": "19e26a6331373bdb2b9d3e9ada2c7be0e5851233957e11c576a742104bf3fc1a",
         "shared/config.local.js": "9dd2a24cadcaa98dd89361b9ebdd398da8fa1a6c263188cc645bae4768248909",
         "shared/tennisnote-app-common.js": "8fb546c9886105dd9c883d4f6224fdb9cca2b02a13de9ff5b5617f3bc0f52393",
@@ -327,7 +327,7 @@
         "shared/tennisnote-r4-marketplace.css": "50efa674179c42107181fd6f7167043f882d8982f923e5751d6a47d0da6d63dd",
         "shared/tennisnote-r4-marketplace.js": "8733e25012bfb2c1f42ce8caebbeddac33a4a16fe994e204ed70ed306cdaa188",
         "shared/tennisnote-release-updater.js": "4e622f94b097f923ac62f8b5f56d8ed6508cb67e3625562782cc22d761814763",
-        "shared/tennisnote-release.js": "5bd7504b56cedf4783379887b422df3144ea0acff7fbbe99fb39b7864f4e4949",
+        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa",
         "shared/tennisnote-runtime-environment.js": "dc3e63b87e64f331af39ca37143e1bdb9798ca86e0e5b49b81dab2a563db1979",
         "shared/tennisnote-schedule-lanes.js": "84a6a25297c2f6a199b726a981ccedb9174df2c06588c1cabf15734a1651ee91",
         "shared/tennisnote-schedule-revision.js": "bf21215aa4205943b2bf63f44cfaa8c99e4efd2319db3eef5a45d8fc7134e93f",
@@ -379,11 +379,11 @@
         "tennis-note-coach-app/events/delegated.js": "46b5220d9436d286cb64b7755fe296ad66fe3e81ed0fdd06207db58b8a43f7ed",
         "tennis-note-coach-app/forms/coaches.js": "f82567dec2367b80f9be6d539b59fc99b83adb039b268c70110cf3aa8738513b",
         "tennis-note-coach-app/forms/common.js": "123356438c8a2feada26f392bfffa5dabdea6d3e5707562b56b1e53f5deabf36",
-        "tennis-note-coach-app/index.html": "e02d849499d13b21d4e49cccae0dc79704a16e5ee75f8b870b68b9ed96bc6666",
+        "tennis-note-coach-app/index.html": "999a38547b21637e9f5321b9eac02e4610f12b32fba6a1d4a4686ee9467be095",
         "tennis-note-coach-app/r4-scoped-workspace.css": "cce20c1ec9f7b111be6254351e85e9e5b96fec0db08c6f1a3211f2510f03654e",
         "tennis-note-coach-app/r4-ui-finish.css": "e08ab69885bd1aabe8995f8f54a5b3b3227576c2a9c76c07a004602e0a7530ea",
         "tennis-note-coach-app/r4-ui-finish.js": "5508d19c7c573d6a4809b751e9b54a3af948e4d3ecab27ed5b41b45d7412a3f2",
-        "tennis-note-coach-app/service-worker.js": "cb388ca861b13f6f5001ce3bddaeade83a5ad84ad76840974d2ad851fa388499",
+        "tennis-note-coach-app/service-worker.js": "b1dc9cca1c9dd404abd39302b77a88faf2ee8afd93687dc668bc4f5a3c0ff6a3",
         "tennis-note-coach-app/settings.js": "f6de2ab39008de63eb11e50e87204ee6aa6dbf7f000b4d4eb85e69f655d2cb25",
         "tennis-note-coach-app/storage.js": "c3a49b5d4cd5f928891d46a11e4339a3430f8c78558b835b522a1459ff08e725",
         "tennis-note-coach-app/styles.css": "1443d0cbb627e4ec1398a6637068c8af263d3b98fd74924175e1f603388e6f24",
@@ -461,7 +461,7 @@
         "views/schedule.js": "afea097e234b5199007b7a0e4d0be4b7d57ca5b1f48c05127341b44be781f3bb",
         "views/tickets.js": "51ef5b6584362b4f2b02661ab40dab9b4246d2d2f9d0b85f69e2ac55e782362f"
       },
-      "deployment": "5f53cceb-7e60-48bd-ab1f-e5cc5bf6f20c",
+      "deployment": "abc418fe-fe76-4a99-88d0-d2a4f1cfa445",
       "project": "tennisnote-app-dev",
       "transport": {
         "_headers": "LyoKICBYLUNvbnRlbnQtVHlwZS1PcHRpb25zOiBub3NuaWZmCiAgWC1GcmFtZS1PcHRpb25zOiBTQU1FT1JJR0lOCiAgUmVmZXJyZXItUG9saWN5OiBzdHJpY3Qtb3JpZ2luLXdoZW4tY3Jvc3Mtb3JpZ2luCiAgUGVybWlzc2lvbnMtUG9saWN5OiBjYW1lcmE9KHNlbGYpLCBtaWNyb3Bob25lPSgpLCBnZW9sb2NhdGlvbj0oKQogIENvbnRlbnQtU2VjdXJpdHktUG9saWN5OiBiYXNlLXVyaSAnc2VsZic7IG9iamVjdC1zcmMgJ25vbmUnOyBmcmFtZS1hbmNlc3RvcnMgJ3NlbGYnCiAgQ2FjaGUtQ29udHJvbDogbm8tY2FjaGUKICBBY2Nlc3MtQ29udHJvbC1BbGxvdy1PcmlnaW46ICoKCi9hc3NldHMvKgogIENhY2hlLUNvbnRyb2w6IHB1YmxpYywgbWF4LWFnZT04NjQwMAoKL3NoYXJlZC9jb25maWcubG9jYWwuanMKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQoKL3NoYXJlZC90ZW5uaXNub3RlLXJlbGVhc2UuanMKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQoKL3NoYXJlZC90ZW5uaXNub3RlLXJlbGVhc2UtdXBkYXRlci5qcwogIENhY2hlLUNvbnRyb2w6IG5vLWNhY2hlLCBuby1zdG9yZSwgbXVzdC1yZXZhbGlkYXRlCgovcmVsZWFzZS5qc29uCiAgQ2FjaGUtQ29udHJvbDogbm8tY2FjaGUsIG5vLXN0b3JlLCBtdXN0LXJldmFsaWRhdGUKCgovc2VydmljZS13b3JrZXIuanMKICBDYWNoZS1Db250cm9sOiBuby1jYWNoZSwgbm8tc3RvcmUsIG11c3QtcmV2YWxpZGF0ZQo=",
