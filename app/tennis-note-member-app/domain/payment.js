@@ -164,6 +164,8 @@ function paymentServerErrorMessage(error) {
     purchase_slot_outside_adjacent_anchor: "기존 수업과 실제 빈 시간이 40분 이내인 시간을 선택해 주세요.",
     purchase_slot_temporarily_held: "방금 다른 결제에서 선택한 시간입니다. 가능한 시간을 다시 선택해 주세요.",
     purchase_slot_occupied: "이미 예약된 시간입니다. 최신 가능한 시간을 다시 선택해 주세요.",
+    regular_renewal_priority_reserved: "재등록 우선 시간이니 다른 시간을 선택해 주세요.",
+    regular_renewal_time_unavailable: "기존 시간에 다른 예약이 있습니다. 다른 시간을 선택해 주세요.",
     purchase_slot_must_be_future: "지난 날짜는 선택할 수 없습니다. 가능한 시간을 다시 선택해 주세요.",
     purchase_slot_blocked: "선택한 시간에는 현재 수업을 신청할 수 없습니다.",
     coach_not_working: "선택한 시간은 담당 코치의 근무시간이 아닙니다.",

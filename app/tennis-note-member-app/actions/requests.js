@@ -476,6 +476,7 @@ async function requestMakeup() {
         same_lesson_time: "현재 수업과 다른 시간을 선택해주세요.",
         no_nearby_coach_lesson: "담당 코치의 기존 수업과 40분 이내인 시간만 신청할 수 있습니다.",
         target_time_occupied: "방금 다른 수업이 배정된 시간입니다. 다른 시간을 선택해주세요.",
+        regular_renewal_priority_reserved: "재등록 우선 시간이니 다른 시간을 선택해 주세요.",
         target_time_blocked: "브레이크 또는 운영 중지 시간입니다.",
         coach_not_working: "담당 코치의 근무시간이 아닙니다.",
         schedule_scope_mismatch: "평일권은 평일, 주말권은 주말 시간만 변경할 수 있습니다.",

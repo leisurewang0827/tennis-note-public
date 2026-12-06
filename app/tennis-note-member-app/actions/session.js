@@ -34,6 +34,7 @@ function updatePwaInstallButtons() {
 }
 
 function applyScheduleV2MemberWorkspace(workspace = {}, releasedMakeupSlots = [], oneDaySlots = [], ownOneDayBookingIds = new Set()) {
+  state.renewalPrioritySlots = Array.isArray(workspace.renewalPrioritySlots) ? workspace.renewalPrioritySlots : [];
   if (!workspace?.actorUserId || !Array.isArray(workspace.lessons)) return false;
   state.scheduleOperationDays = Array.isArray(workspace.operationDays) ? workspace.operationDays : [];
   const ticketsById = new Map((workspace.tickets || []).map((ticket) => [ticket.id, ticket]));

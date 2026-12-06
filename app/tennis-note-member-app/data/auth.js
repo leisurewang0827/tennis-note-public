@@ -421,6 +421,7 @@ async function logout() {
   state.liveLessons = [];
   state.liveMakeupEntitlements = [];
   state.liveReleasedMakeupSlots = [];
+  state.renewalPrioritySlots = [];
   state.ticketSyncStatus = { tone: "wait", text: "로그인 후 실제 회원권을 확인합니다" };
   state.lastLiveTicketKey = "";
   sessionStorage.removeItem(appModePreferenceKey);

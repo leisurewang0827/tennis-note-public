@@ -210,6 +210,7 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
         })) return;
         if (memberBreakRuleOverlaps(policy, day, time, durationMinutes)) return;
         if (!isMemberCoachWorking(coach, day, time, durationMinutes)) return;
+        if (memberSlotHasRenewalPriority(lessonDate, time, coach.serverRoleId || coach.id, durationMinutes)) return;
         if (hasMemberCoachLessonAt(scheduleLessons, day, time, coach, durationMinutes, policy)) return;
         const releasedSlot = memberReleasedMakeupSlot(lessonDate, time, coach.id, durationMinutes);
         if (!memberSlotInsideAnchorWindow(scheduleLessons, policy, sourceLesson, day, time, coach)) return;
@@ -411,7 +412,8 @@ function memberChangeCandidateRange(source = null, week = activeMemberWeek()) {
 function memberChangeCandidateInActiveWeek(candidate = {}) {
   const week = activeMemberWeek();
   const lessonDate = String(candidate.lessonDate || "");
-  return Boolean(lessonDate && lessonDate >= week.startDate && lessonDate <= week.endDate);
+  return Boolean(lessonDate && lessonDate >= week.startDate && lessonDate <= week.endDate)
+    && !memberSlotHasRenewalPriority(lessonDate, candidate.time, candidate.coachRoleId, candidate.durationMinutes);
 }
 
 function memberChangeCandidateKey(source = null, week = activeMemberWeek()) {
@@ -588,6 +590,16 @@ function memberOpenMakeupEntitlements() {
   return (state.liveMakeupEntitlements || []).filter((item) => (
     item.status === "open" && !memberTicketRefundHeld(item.ticketId)
   ));
+}
+
+function memberSlotHasRenewalPriority(lessonDate, time, coachRoleId, durationMinutes) {
+  const start = minutesFromTime(time);
+  const now = Date.now();
+  return state.renewalPrioritySlots.some((slot) => {
+    if (slot.lessonDate !== lessonDate || slot.coachRoleId !== coachRoleId || !(Date.parse(slot.deadline) > now)) return false;
+    const reservedStart = minutesFromTime(slot.startTime);
+    return start < reservedStart + slot.durationMinutes && start + durationMinutes > reservedStart;
+  });
 }
 
 function memberReleasedMakeupSlot(lessonDate, time, coachRoleId, durationMinutes) {

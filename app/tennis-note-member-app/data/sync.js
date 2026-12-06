@@ -72,6 +72,7 @@ async function readMemberLessonsFromServer(profile = null, options = {}) {
     state.liveLessons = [];
     state.liveMakeupEntitlements = [];
     state.liveReleasedMakeupSlots = [];
+    state.renewalPrioritySlots = [];
   }
   state.liveLessonsLoaded = true;
   state.scheduleV2SyncError = "시간표를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.";
@@ -571,6 +572,7 @@ async function syncLegacyMemberLessonsFromServer(profile = null) {
     state.liveLessons = [];
     state.liveMakeupEntitlements = [];
     state.liveReleasedMakeupSlots = [];
+    state.renewalPrioritySlots = [];
     state.liveLessonsLoaded = state.dataMode === "live";
     return false;
   }
