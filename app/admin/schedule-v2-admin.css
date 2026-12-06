@@ -877,6 +877,7 @@
 }
 
 .schedule-v2-week-scroll {
+  container-type: inline-size;
   --v2-week-lane-width: 136px;
   width: 100%;
   max-height: min(72vh, 900px);
@@ -885,6 +886,13 @@
   border: 1px solid #b9cbc5;
   background: #fff;
   overscroll-behavior: contain;
+}
+
+@container (max-width: 328px) {
+  .schedule-v2-week-sheet {
+    /* Keep the final two lanes beside the sticky 56px time rail. */
+    --v2-week-lane-width: max(96px, calc(50cqi - 28px));
+  }
 }
 
 .schedule-v2-week-sheet {

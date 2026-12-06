@@ -81,10 +81,11 @@ async function assertMemberNameOnScroll(page) {
     "가로 스크롤 시작·중간·끝에서 회원 이름이 전부 보인다 " + JSON.stringify(checks.results));
 }
 
-async function assertWeekNameOnScroll(page) {
+async function assertWeekNameOnScroll(page, narrow = false) {
   const scroller = page.locator(".schedule-v2-week-scroll").first();
   await scroller.scrollIntoViewIfNeeded();
-  const check = await scroller.evaluate(async (scroll, names) => {
+  const check = await scroller.evaluate(async (scroll, { names, narrow }) => {
+    if (narrow) scroll.style.width = "min(100%, 314px)";
     const grid = scroll.querySelector(".schedule-v2-week-sheet");
     const columns = getComputedStyle(grid).gridTemplateColumns.split(" ");
     const card = document.createElement("button");
@@ -104,25 +105,41 @@ async function assertWeekNameOnScroll(page) {
     historyName.className = "tn-move-names";
     trigger.append(historyName);
     history.append(trigger);
-    grid.append(card, history);
+    const adjacent = history.cloneNode(true);
+    adjacent.style.gridColumn = columns.length - 1;
+    const pair = adjacent.querySelector("strong");
+    pair.innerHTML = "가나다 ·<wbr> 라마바";
+    const caption = document.createElement("span");
+    caption.textContent = "09:00 → 10:00";
+    pair.after(caption);
+    grid.append(card, history, adjacent);
     scroll.scrollLeft = scroll.scrollWidth;
     await new Promise(resolve => requestAnimationFrame(resolve));
     const viewport = scroll.getBoundingClientRect();
-    const visible = [text, historyName].every(name => {
+    const edge = grid.querySelector(".schedule-v2-week-time").getBoundingClientRect().right;
+    const targets = [text, historyName, pair];
+    const visible = targets.every(name => {
       const box = name.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(name);
       const lines = [...range.getClientRects()];
       const fullNameFits = lines.length > 0 && lines.every(rect =>
         rect.left >= box.left - 1 && rect.right <= box.right + 1 && rect.bottom <= box.bottom + 1);
-      return fullNameFits && box.left >= viewport.left + 55 && box.right <= viewport.right + 1;
+      return fullNameFits && box.left >= edge - 0.5 && box.right <= viewport.right + 1;
     });
+    const range = document.createRange();
+    range.selectNodeContents(pair);
+    const first = range.getBoundingClientRect().left;
+    const result = { width: innerWidth, client: scroll.clientWidth, edge, first, visible };
+    adjacent.remove();
+    if (narrow) scroll.style.removeProperty("width");
     card.remove();
     history.remove();
     scroll.scrollLeft = 0;
-    return visible;
-  }, lessonNames);
-  assert(check, "주간표 오른쪽 끝에서 수업과 변경 이력의 두 이름이 시간 열에 가려지지 않는다");
+    return result;
+  }, { names: lessonNames, narrow });
+  console.log(check);
+  assert(check.visible, "주간표 오른쪽 끝에서 수업과 변경 이력의 두 이름이 시간 열에 가려지지 않는다 " + JSON.stringify(check));
 }
 
 async function openWithoutMoving(page, selector, reference) {
@@ -253,6 +270,13 @@ test("관리자 좁은 창에서 메뉴와 회원권 표를 읽을 수 있다", 
         const weekly = await openWithoutMoving(page, ".schedule-v2-view-options", ".schedule-v2-layout");
         await weekly.panel.locator('[data-v2-view-mode="weekly"]').click();
         await assertWeekNameOnScroll(page);
+        if (width === 390) {
+          await assertWeekNameOnScroll(page, true);
+          for (const extra of [411, 768, 1132]) {
+            await page.setViewportSize({ width: extra, height });
+            await assertWeekNameOnScroll(page);
+          }
+        }
       }
     } finally {
       await browser.close();
