@@ -136,9 +136,9 @@ function rejectMemberScheduleIdentity(issue, integrity = null) {
 function activeMemberScheduleLoadState() {
   if (state.dataMode !== "live" || !state.member?.profileId) return "ready";
   const activeKey = memberScheduleV2Context().key;
+  if (state.scheduleV2LoadedKey === activeKey) return "ready";
   if (state.scheduleV2TargetKey === activeKey && state.scheduleV2SyncStatus === "loading") return "loading";
   if (state.scheduleV2TargetKey === activeKey && state.scheduleV2SyncStatus === "error") return "error";
-  if (state.scheduleV2LoadedKey === activeKey) return "ready";
   return state.scheduleV2WorkspaceLoaded ? "ready" : "loading";
 }
 
