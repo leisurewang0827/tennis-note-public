@@ -159,6 +159,7 @@ function bindDelegatedEvents() {
       });
       const activePanel = [...(panel?.querySelectorAll("[data-lesson-participant-panel]") || [])]
         .find((participantPanel) => participantPanel.dataset.lessonParticipantPanel === key);
+      if (state.editingLessonId) updateLessonCompletionUi(state.editingLessonId);
       activePanel?.querySelector("textarea, button")?.focus({ preventScroll: true });
       return;
     }

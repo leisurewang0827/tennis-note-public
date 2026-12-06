@@ -3,11 +3,15 @@
 // 코치가 누른 것을 처리한다. 화면을 읽고 서버를 부르고 상태를 바꾼다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
-function renderCoachFeedbackProgress(status, entries) {
+function renderCoachFeedbackProgress(status, entries, selectedEntry) {
   if (!status) return;
   const remaining = entries.filter(({ missing }) => missing);
   const progress = entries.length > 1 ? `${entries.length - remaining.length}/${entries.length}명 작성 · ` : "";
-  status.textContent = progress + (remaining[0]?.missing || "저장할 수 있어요.");
+  const focus = selectedEntry === undefined ? remaining[0] : selectedEntry;
+  const message = remaining.length
+    ? focus?.missing || "다른 회원의 입력을 확인해 주세요."
+    : "저장할 수 있어요.";
+  status.textContent = progress + message;
 }
 
 function updateLessonCompletionUi(id) {
@@ -29,7 +33,13 @@ function updateLessonCompletionUi(id) {
     return { missing };
   });
   const rowsReady = entries.length > 0 && entries.every(({ missing }) => !missing);
-  renderCoachFeedbackProgress(activeViewField(`[data-lesson-feedback-progress="${id}"]`), entries);
+  const activeTab = participantRows[0]?.closest(".lesson-action-panel")
+    ?.querySelector('[data-lesson-participant-tab][aria-selected="true"]');
+  const selectedIndex = activeTab ? participantRows.findIndex(
+    (row) => row.dataset.lessonParticipantPanel === activeTab.dataset.lessonParticipantTab,
+  ) : -1;
+  const selectedEntry = activeTab ? entries[selectedIndex] || null : undefined;
+  renderCoachFeedbackProgress(activeViewField(`[data-lesson-feedback-progress="${id}"]`), entries, selectedEntry);
   const ready = Boolean(lesson && canProcessLesson(lesson) && lessonOutcomeWindowOpen(lesson) && rowsReady);
   if (submit) submit.disabled = !ready;
 }

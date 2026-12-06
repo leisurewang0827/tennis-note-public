@@ -84,13 +84,16 @@ test("공개 상태가 미확인으로 바뀌면 Android store 안내는 fail cl
 test("iOS 공개 버전은 확인값을 사용하고 빌드 번호는 추정하지 않는다", () => {
   assert.deepEqual(productionCandidate.nativePlatforms.ios, {
     minimumVersion: "1.0.260", minimumBuild: 59,
-    latestVersion: "1.0.474", latestBuild: null,
+    latestVersion: "1.0.563", latestBuild: null,
     availability: "available", latestBuildVerification: "not_verified",
     preparedVersion: null, preparedBuild: null, preparedAvailability: "not_verified",
     storeUrl: "https://apps.apple.com/app/id6790994818",
   });
   assert.equal(updater().evaluateNativeUpdate(productionCandidate, { platform: "ios", version: "1.0.428", build: 101 }).status, "optional");
-  for (const app of [{ version: "1.0.474", build: 101 }, { version: "1.0.507", build: 1 }]) {
+  const former = updater().evaluateNativeUpdate(productionCandidate, { platform: "ios", version: "1.0.474", build: 101 });
+  assert.equal(former.status, "optional");
+  assert.equal(former.policy.storeUrl, "https://apps.apple.com/app/id6790994818");
+  for (const app of [{ version: "1.0.563", build: 1 }, { version: "1.0.600", build: 157 }]) {
     assert.equal(updater().evaluateNativeUpdate(productionCandidate, { platform: "ios", ...app }).status, "current");
   }
 });

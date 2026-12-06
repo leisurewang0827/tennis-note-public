@@ -460,6 +460,10 @@ function memberManagementDatabasePayload(form, member, ticket, reason) {
   const recordStatus = ticketStatus === "expired"
     ? "historical"
     : form.elements.recordStatus?.value || record?.record_status || (ticket || form.elements.productId ? "active" : "pending");
+  const lessonType = form.elements.lessonType?.value || record?.lesson_type || ticket?.lessonTypeCode || "one_on_one";
+  const groupLesson = lessonType === "one_on_two";
+  const partnerMode = groupLesson && hasControl("partnerMode") ? form.elements.partnerMode.value : null;
+  const newPartner = partnerMode === "new";
   return {
     userId: member?.serverUserId || null,
     ticketId: ticket?.serverTicketId || null,
@@ -483,7 +487,7 @@ function memberManagementDatabasePayload(form, member, ticket, reason) {
     weeklyFrequency: hasControl("weeklyFrequency")
       ? memberManagementNullableNumber(form.elements.weeklyFrequency)
       : record?.lesson_frequency_per_week ?? ticket?.weeklyCount ?? null,
-    lessonType: form.elements.lessonType?.value || record?.lesson_type || ticket?.lessonTypeCode || "one_on_one",
+    lessonType,
     lessonDays: hasControl("lessonDays")
       ? memberManagementSelectedDays(form)
       : record?.lesson_days || ticket?.lessonDays || [],
@@ -502,14 +506,16 @@ function memberManagementDatabasePayload(form, member, ticket, reason) {
     paymentOverrideReason: hasControl("paymentOverrideReason") ? form.elements.paymentOverrideReason.value.trim() || null : null,
     existingPaymentId: hasControl("existingPaymentId") ? form.elements.existingPaymentId.value || null : null,
     note: hasControl("note") ? form.elements.note.value.trim() || null : record?.admin_note || null,
-    partnerUserId: hasControl("partnerUserId")
-      ? form.elements.partnerUserId.disabled ? null : form.elements.partnerUserId.value || null
-      : memberTicketPartnerUserId(ticket, member) || null,
-    partnerMode: hasControl("partnerMode") ? form.elements.partnerMode.value : null,
-    partnerName: hasControl("partnerName") ? form.elements.partnerName.value.trim() : null,
-    partnerPhone: hasControl("partnerPhone") ? form.elements.partnerPhone.value.trim() : null,
-    partnerBirthYear: hasControl("partnerBirthYear") ? memberManagementNullableNumber(form.elements.partnerBirthYear) : null,
-    partnerGender: hasControl("partnerGender") ? form.elements.partnerGender.value || null : null,
+    partnerUserId: groupLesson && !newPartner
+      ? hasControl("partnerUserId")
+        ? form.elements.partnerUserId.disabled ? null : form.elements.partnerUserId.value || null
+        : memberTicketPartnerUserId(ticket, member) || null
+      : null,
+    partnerMode,
+    partnerName: newPartner ? form.elements.partnerName?.value.trim() || null : null,
+    partnerPhone: newPartner ? form.elements.partnerPhone?.value.trim() || null : null,
+    partnerBirthYear: newPartner ? memberManagementNullableNumber(form.elements.partnerBirthYear) : null,
+    partnerGender: newPartner ? form.elements.partnerGender?.value || null : null,
     ticketStatus: ticketStatus || null,
     recordStatus,
     reason,

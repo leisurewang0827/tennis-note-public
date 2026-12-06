@@ -2773,9 +2773,23 @@ body.schedule-v2-editor-open {
   white-space: nowrap;
   cursor: pointer;
 }
-.schedule-v2-view-options summary {
+.schedule-v2-view-options > summary {
+  display: block;
   width: fit-content;
   line-height: 42px;
+}
+.schedule-v2-view-options > summary::-webkit-details-marker {
+  display: none;
+}
+.schedule-v2-view-options > summary::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline-start: 0.55em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-0.15em) rotate(45deg);
 }
 .schedule-v2-view-options .schedule-v2-toolbar-actions {
   flex-wrap: wrap;
