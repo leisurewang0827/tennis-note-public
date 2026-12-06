@@ -3,11 +3,18 @@
 // 코치가 누른 것을 처리한다. 화면을 읽고 서버를 부르고 상태를 바꾼다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+function renderCoachFeedbackProgress(status, entries) {
+  if (!status) return;
+  const remaining = entries.filter(({ missing }) => missing);
+  const progress = entries.length > 1 ? `${entries.length - remaining.length}/${entries.length}명 작성 · ` : "";
+  status.textContent = progress + (remaining[0]?.missing || "저장할 수 있어요.");
+}
+
 function updateLessonCompletionUi(id) {
   const lesson = ensureCoachLessonRecord(id);
   const participantRows = $$('[data-modal-participant-row]').filter((row) => row.dataset.modalParticipantRow === id);
   const submit = activeViewField(`[data-complete-lesson-from-modal="${id}"]`);
-  const rowsReady = participantRows.length > 0 && participantRows.every((row) => {
+  const entries = participantRows.map((row) => {
     const comment = row.querySelector("[data-modal-coach-comment]")?.value.trim() || "";
     const curriculumId = coachCurriculumForRow(row, id, "modal");
     const count = row.querySelector("[data-modal-comment-count]");
@@ -16,8 +23,13 @@ function updateLessonCompletionUi(id) {
       count.classList.toggle("is-ready", comment.length >= 5);
     }
     row.classList.toggle("is-ready", comment.length >= 5 && Boolean(curriculumId));
-    return comment.length >= 5 && Boolean(curriculumId);
+    const name = participantRows.length > 1 ? `${row.dataset.participantName || "회원"} 님의 ` : "";
+    const missing = comment.length < 5 ? name + "피드백을 입력해 주세요."
+      : !curriculumId ? name + "다음 목표를 골라 주세요." : "";
+    return { missing };
   });
+  const rowsReady = entries.length > 0 && entries.every(({ missing }) => !missing);
+  renderCoachFeedbackProgress(activeViewField(`[data-lesson-feedback-progress="${id}"]`), entries);
   const ready = Boolean(lesson && canProcessLesson(lesson) && lessonOutcomeWindowOpen(lesson) && rowsReady);
   if (submit) submit.disabled = !ready;
 }
@@ -167,8 +179,9 @@ function updateLogCompletionUi(log) {
   const logCard = document.querySelector(`#todayRecordPanel [data-log-card="${log.id}"]`);
   const participantRows = [...(logCard?.querySelectorAll(`[data-log-participant-row="${log.id}"]`) || [])];
   const submit = activeViewField(`[data-confirm-log="${log.id}"]`);
+  const status = logCard?.querySelector("[data-log-feedback-progress]");
   if (participantRows.length) {
-    const ready = participantRows.every((row) => {
+    const entries = participantRows.map((row) => {
       const length = String(row.querySelector("[data-log-participant-comment]")?.value || "").trim().length;
       const curriculumId = coachCurriculumForRow(row, log.id, "log");
       const count = row.querySelector("[data-log-participant-comment-count]");
@@ -176,8 +189,13 @@ function updateLogCompletionUi(log) {
         count.textContent = `${length}/5자`;
         count.classList.toggle("is-ready", length >= 5);
       }
-      return length >= 5 && Boolean(curriculumId);
+      const name = participantRows.length > 1 ? `${row.dataset.participantName || "회원"} 님의 ` : "";
+      const missing = length < 5 ? name + "피드백을 입력해 주세요."
+        : !curriculumId ? name + "다음 목표를 골라 주세요." : "";
+      return { missing };
     });
+    renderCoachFeedbackProgress(status, entries);
+    const ready = entries.every(({ missing }) => !missing);
     if (submit) submit.disabled = log.status === "서버 처리 중" || log.status === "확인 완료" || !ready;
     return;
   }
@@ -187,6 +205,8 @@ function updateLogCompletionUi(log) {
     count.textContent = `${length}/5자`;
     count.classList.toggle("is-ready", length >= 5);
   }
+  renderCoachFeedbackProgress(status, [{ missing: length < 5 ? "피드백을 입력해 주세요."
+    : !log.nextCurriculumId ? "다음 목표를 골라 주세요." : "" }]);
   if (submit) submit.disabled = log.status === "서버 처리 중" || log.status === "확인 완료" || length < 5 || !log.nextCurriculumId;
 }
 

@@ -426,7 +426,7 @@ function recordProcessingMarkup() {
               <div class="actions">
                 ${needsStateRefresh
                   ? `<button class="small-button" type="button" data-refresh-log-completion="${escapeHtml(log.id)}">${escapeHtml(processingState.actionLabel)}</button>`
-                  : `<button class="approve-button" type="button" data-confirm-log="${log.id}" ${confirmed || log.status === "서버 처리 중" || !participantDraftsReady ? "disabled" : ""}>${escapeHtml(["동기화 대기", "동기화 실패"].includes(log.status) ? "다시 동기화" : processingState.actionLabel)}</button>`}
+                  : `<p class="lesson-feedback-progress" data-log-feedback-progress role="status">${participantDraftsReady ? "저장할 수 있어요." : "피드백과 다음 목표를 입력해 주세요."}</p><button class="approve-button" type="button" data-confirm-log="${log.id}" ${confirmed || log.status === "서버 처리 중" || !participantDraftsReady ? "disabled" : ""}>${escapeHtml(["동기화 대기", "동기화 실패"].includes(log.status) ? "다시 동기화" : processingState.actionLabel)}</button>`}
               </div>
             </div>
           </article>`;
