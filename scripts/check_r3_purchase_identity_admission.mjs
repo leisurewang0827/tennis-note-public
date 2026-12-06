@@ -937,6 +937,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.594')) {
         const { verifyWebRelease594 } = await import('./check_web_release_574.mjs');
         verifyWebRelease594(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-prod-596-admin-scrollbar-20261206' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'd05392d14f688411ed3139312364cb59db05aaef' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.596')) {
+        const { verifyWebRelease596 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease596(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
