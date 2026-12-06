@@ -1906,7 +1906,7 @@
       nextColumn += plan.laneCount;
     });
     const totalLanes = plans.reduce((sum, plan) => sum + plan.laneCount, 0);
-    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(var(--v2-week-lane-width), 1fr))`).join(" ")}`;
+    const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(96px, 1fr))`).join(" ")}`;
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
     const today = scheduleTodayKey();
     const headerCells = plans.map((plan) => {

@@ -130,7 +130,11 @@ async function assertWeekNameOnScroll(page, narrow = false) {
     const range = document.createRange();
     range.selectNodeContents(pair);
     const first = range.getBoundingClientRect().left;
-    const result = { width: innerWidth, client: scroll.clientWidth, edge, first, visible };
+    const result = {
+      width: innerWidth, outer: viewport.width, client: scroll.clientWidth,
+      scrollbar: scroll.offsetWidth - scroll.clientWidth - 2,
+      lane: parseFloat(columns.at(-1)), first, edge, visible,
+    };
     adjacent.remove();
     if (narrow) scroll.style.removeProperty("width");
     card.remove();
@@ -138,8 +142,9 @@ async function assertWeekNameOnScroll(page, narrow = false) {
     scroll.scrollLeft = 0;
     return result;
   }, { names: lessonNames, narrow });
-  console.log(check);
+  console.log(JSON.stringify(check));
   assert(check.visible, "주간표 오른쪽 끝에서 수업과 변경 이력의 두 이름이 시간 열에 가려지지 않는다 " + JSON.stringify(check));
+  return check;
 }
 
 async function openWithoutMoving(page, selector, reference) {
@@ -281,5 +286,46 @@ test("관리자 좁은 창에서 메뉴와 회원권 표를 읽을 수 있다", 
     } finally {
       await browser.close();
     }
+  }
+});
+
+test("주간표에서 세로 스크롤바가 차지한 폭을 빼고 끝 두 열을 배치한다", { timeout: 30000 }, async () => {
+  const { chromium } = require("playwright");
+  const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const browser = await chromium.launch({
+    ...(existsSync(chrome) ? { executablePath: chrome } : {}),
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route("**/*", serveFixture);
+    await page.goto(origin + "/admin/index.html?demoAdmin=1");
+    await page.waitForFunction(() => !document.querySelector(".brand-splash:not(.is-hidden):not([hidden])"));
+    await page.addStyleTag({ content: `
+      .schedule-v2-week-scroll { width: calc(100vw - 57.227px) !important; max-width: 100%; }
+      .schedule-v2-week-scroll::-webkit-scrollbar { width: 19px; height: 19px; }
+    ` });
+    await page.evaluate(() => {
+      window.syncAdminLiveData = async () => true;
+      window.loadServerPaymentsIntoBilling = async () => true;
+      setView("schedule");
+    });
+    await page.locator(".schedule-v2-view-options > summary").click();
+    await page.locator('button[data-v2-view-mode="weekly"]').click();
+    for (const width of [390, 411, 768, 1132, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const check = await assertWeekNameOnScroll(page);
+      if (width === 390) {
+        assert(Math.abs(check.outer - 332.773) < 0.1);
+        assert.equal(check.scrollbar, 19);
+        assert.equal(check.client, 312);
+        assert(Math.abs(check.lane - 128) < 0.5);
+        assert(check.first > check.edge);
+      } else {
+        assert.equal(check.lane, 136);
+      }
+    }
+  } finally {
+    await browser.close();
   }
 });
