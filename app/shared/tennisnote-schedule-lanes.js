@@ -121,10 +121,14 @@
   }
 
   // Scoped to the active staff calendar. Reasons are fetched only after a tap.
-  const originTypes = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", coach: "코치 변경", admin: "관리자 변경", absence: "불참" };
+  const originTypes = { auto_approved: "회원 자동 변경", approved: "회원 요청 승인", coach: "코치 변경", admin: "관리자 변경", absence: "불참", cancelled: "취소" };
   let activeOrigins;
   let originDialog;
   const originTime = (date, time) => date && time ? date.slice(5).replace("-", "/") + " " + time.slice(0, 5) : "일정 없음";
+  const cancellationDeduction = count => count === 0 ? "차감 없음" : Number.isFinite(count) ? `${count}회 차감` : "차감 내역 미확인";
+  const originTimestamp = value => new Intl.DateTimeFormat("ko-KR", {
+    dateStyle: "short", timeStyle: "short", timeZone: "Asia/Seoul",
+  }).format(new Date(value));
   const sameOrigin = (row, day, time, role) => row.original_lesson_date === day
     && row.original_start_time.slice(0, 5) === time && row.coach_role_id === role;
 
@@ -161,7 +165,7 @@
       if (!row || row.event !== button.dataset.originEvent || !valid()) return;
       const dialog = document.createElement("dialog");
       dialog.className = "tn-origin-dialog";
-      dialog.setAttribute("aria-label", "일정 변경 내역");
+      dialog.setAttribute("aria-label", "수업 이력");
       const line = (tag, text, parent = dialog) => {
         const el = document.createElement(tag);
         el.textContent = text;
@@ -203,6 +207,7 @@
         ticket: "회원권 상태와 기간을 확인해 주세요.",
         linked_lesson: "연결된 수업이나 대체 코치 배정을 먼저 확인해 주세요.",
         absence_locked: "현재 불참 처리 상태에서는 참석으로 되돌릴 수 없습니다.",
+        makeup_booked: "보강 예약을 먼저 취소해야 이 수업의 불참을 되돌릴 수 있습니다.",
         forbidden: "담당 코치 또는 관리자만 복원할 수 있습니다.",
         stale: "일정이 달라졌습니다. 시간표를 새로고침해 주세요.",
       };
@@ -217,6 +222,7 @@
         name.textContent = selected.name;
         status.textContent = "변경 내역을 확인하고 있습니다.";
         const absence = selected.kind === "absence";
+        const cancelled = selected.kind === "cancelled";
         const original = originTime(selected.original_lesson_date, selected.original_start_time);
         const latest = absence && !selected.current_lesson_date ? "불참" : originTime(selected.current_lesson_date, selected.current_start_time);
         const request = (method, proof) => staff.rpc(method, {
@@ -232,7 +238,7 @@
           const step = match?.history?.find(item => item.selected);
           if (!step) throw Error("origin_stale");
           const lastStep = match.history[match.history.length - 1];
-          const undoLast = !absence && match.history.length > 1 && lastStep === step
+          const undoLast = !absence && !cancelled && match.history.length > 1 && lastStep === step
             && match.history.every(({ kind }) => kind === "approved" || kind === "auto_approved");
           const method = undoLast ? "tn_schedule_v2_undo_last_move" : "tn_schedule_v2_restore_origin";
           const restoreTarget = undoLast ? lastStep : match.history[0];
@@ -243,21 +249,33 @@
             choices.className = "tn-origin-choices";
             for (const entry of group) action(choices, entry.name + " · " + originTypes[entry.kind], () => display(entry)).disabled = entry === selected;
           }
-          line("strong", absence ? "불참" : "변경 확정", body);
+          line("strong", cancelled ? "취소" : absence ? "불참" : "변경 확정", body);
           const info = line("dl", "", body);
-          field(info, absence ? "원래 시간" : "선택한 이전 시간", original);
-          field(info, "현재 일정", latest);
-          if (!absence) field(info, "복원 대상", requestedTime);
+          field(info, absence || cancelled ? "수업 시간" : "선택한 이전 시간", original);
+          if (cancelled) {
+            if (match.cancelled_at && Number.isFinite(Date.parse(match.cancelled_at))) {
+              field(info, "취소 시각", originTimestamp(match.cancelled_at));
+            }
+            field(info, "차감", cancellationDeduction(match.deducted_sessions));
+          } else {
+            field(info, "현재 일정", latest);
+            if (!absence) field(info, "복원 대상", requestedTime);
+          }
           field(info, "사유", step.reason?.trim() || "미입력");
           if (match.linked) field(info, "함께 이동", match.linked);
-          const history = line("details", "", body);
-          line("summary", "전체 이력 보기", history);
-          for (const h of match.history) {
-            const block = line("article", "", history);
-            if (h.selected) block.className = "is-selected";
-            line("strong", originTypes[h.kind] || "변경", block);
-            line("p", originTime(h.date,h.time) + (h.toDate ? " → " + originTime(h.toDate,h.toTime) : ""), block);
-            line("p", "사유 · " + (h.reason?.trim() || "미입력"), block);
+          const restorations = Array.isArray(match.restore_history) ? match.restore_history : [];
+          if (!cancelled) {
+            const history = line("details", "", body);
+            line("summary", "전체 이력 보기", history);
+            for (const h of [...restorations, ...match.history]) {
+              const block = line("article", "", history);
+              if (h.selected) block.className = "is-selected";
+              const action = h.kind === "restored" ? "최초 시간으로 복원 완료"
+                : h.kind === "last_move_undone" ? "직전 변경 취소 완료" : originTypes[h.kind] || "변경";
+              line("strong", action, block);
+              line("p", originTime(h.date,h.time) + (h.toDate ? " → " + originTime(h.toDate,h.toTime) : ""), block);
+              if (h.selected || h.reason) line("p", "사유 · " + (h.reason?.trim() || "미입력"), block);
+            }
           }
           const actions = line("div", "", body);
           actions.className = "tn-history-actions";
@@ -266,11 +284,12 @@
           const add = "add" in options ? options.add : (target && !target.disabled ? () => target.click() : null);
           const addButton = action(actions, "다른 회원 수업 등록", () => leave(add), true);
           addButton.disabled = !add;
-          const restore = action(actions, undoLast ? "직전 변경 취소" : absence ? "원래 시간으로 복원" : "최초 시간으로 복원", () => confirmRestore());
-          restore.disabled = true;
-          if (options.move) action(actions, "다른 날짜로 변경", () => leave(options.move));
+          if (!cancelled && options.move) action(actions, "다른 날짜로 변경", () => leave(options.move));
           if (options.record) action(actions, "수업 기록 보기", () => leave(options.record));
           if (!add) line("p", "이 시간에는 새 수업을 등록할 수 없습니다.", body);
+          if (cancelled) return;
+          const restore = action(actions, undoLast ? "직전 변경 취소" : absence ? "불참 취소" : "최초 시간으로 복원", () => confirmRestore());
+          restore.disabled = true;
           if (!staff.rpc) { status.textContent = messages.forbidden; return; }
           const preview = await request(method, null);
           if (!fresh()) return;
@@ -279,7 +298,13 @@
           const destination = originTime(preview.date, preview.time);
           if (preview.date !== restoreTarget.date || preview.time?.slice(0, 5) !== restoreTarget.time?.slice(0, 5)) throw Error("origin_stale");
           if (!preview.allowed || !preview.proof) {
-            status.textContent = messages[preview.reason] || messages.stale;
+            if (preview.reason === "past" && absence) {
+              restore.remove();
+              status.textContent = `${destination}은 이미 지났어요.`
+                + (match.makeup_available ? " 보강 1회가 남아 있어요. 미래의 빈 시간에 보강을 등록할 수 있습니다." : "");
+            } else {
+              status.textContent = messages[preview.reason] || messages.stale;
+            }
             return;
           }
           function confirmRestore() {
@@ -290,7 +315,7 @@
             const info = line("dl", "", body);
             field(info, "현재 일정", latest);
             field(info, "복원할 시간", destination);
-            line("p", absence ? (preview.booked ? "예약한 보강을 취소하고 원래 수업에 참석합니다." : "불참 처리와 보강 대기를 취소합니다.")
+            line("p", absence ? (preview.booked ? "예약한 보강을 취소하고 원래 수업에 참석합니다." : `${destination} 수업을 다시 잡고 보강 대기를 취소합니다.`)
               : undoLast ? "마지막 변경을 취소하고 직전 시간으로 돌아갑니다." : "최초 시간으로 돌아갑니다.", body);
             const bar = line("div", "", body);
             bar.className = "tn-history-actions";
@@ -386,10 +411,13 @@
     const indexes = rows.map(item => activeOrigins.records.indexOf(item));
     const names = [...new Set(rows.map(item => item.name))].join(" · ");
     const absence = row.kind === "absence";
+    const cancelled = row.kind === "cancelled";
     const final = originTime(row.current_lesson_date, row.current_start_time);
     const availability = restorable || control.includes("data-restore-absence-id=") || control.includes("data-coach-add-lesson") || control.includes("data-v2-origin-add");
-    const caption = absence ? (row.current_lesson_date ? "불참 · 보강 예약" : availability ? "불참 · 보강 가능" : "불참") : row.original_start_time.slice(0, 5) + " → " + final;
-    const detail = names + " · " + originTypes[row.kind] + " · " + (absence ? caption : "변경 · " + caption);
+    const caption = cancelled ? "취소 · " + cancellationDeduction(row.deducted_sessions)
+      : absence ? (row.current_lesson_date ? "불참 · 보강 예약" : (row.makeup_available ?? availability) ? "불참 · 보강 가능" : "불참")
+      : row.original_start_time.slice(0, 5) + " → " + final;
+    const detail = names + " · " + (absence || cancelled ? caption : originTypes[row.kind] + " · " + caption);
     // 표시용 구분점에서만 줄바꿈한다. 신청자·참가자 관계는 서버에서만 판단한다.
     const wrap = rows.length === 1 && ["approved", "auto_approved"].includes(row.kind) && names.includes("·");
     const heading = wrap
