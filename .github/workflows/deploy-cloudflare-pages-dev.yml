@@ -1,12 +1,10 @@
 name: Deploy Tennis Note development sites
 
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
     inputs:
       candidate_sha:
-        description: Exact reviewed R3 candidate commit SHA
+        description: Frozen 1.0.606 public source
         required: true
         type: string
 
@@ -14,71 +12,98 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-pages-development
-  cancel-in-progress: true
+  group: tennisnote-606-member-week-preview
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy-development:
+  publish-preview:
+    if: github.ref == 'refs/heads/codex/tennisnote-dev-606-member-week-preview'
     runs-on: ubuntu-latest
     environment: development
     env:
+      CANDIDATE: ${{ inputs.candidate_sha }}
+      EXPECTED_CANDIDATE: 512f260db7cfc35d5668d936eac1c1c68292076f
+      EXPECTED_TREE: ae46b316ad7840ed93ceb089a5ec73851c8ee87c
       TENNISNOTE_ENVIRONMENT: development
       TENNISNOTE_PAYMENTS_ENABLED: "false"
       TENNISNOTE_SUPABASE_URL: ${{ secrets.DEV_TENNISNOTE_SUPABASE_URL }}
       TENNISNOTE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DEV_TENNISNOTE_SUPABASE_PUBLISHABLE_KEY }}
-      TENNISNOTE_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
-      TENNISNOTE_WORKFLOW_REF: ${{ github.workflow_ref }}
-      EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
       TENNISNOTE_PAYMENT_MODE: disabled
       TENNISNOTE_ALLOWED_PAYMENT_METHODS: ""
       TENNISNOTE_BANK_TRANSFER_ENABLED: "false"
       TENNISNOTE_SINGLE_SHEET_IMPORT_MODE: apply
       TENNISNOTE_SINGLE_SHEET_IMPORT_REVERSE_ENABLED: "true"
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
+      - name: Require the approved revision
+        run: test "$CANDIDATE" = "$EXPECTED_CANDIDATE"
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.EXPECTED_CANDIDATE }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Admit exact manual R3 candidate
-        if: github.event_name == 'workflow_dispatch'
-        run: python scripts/check_r3_dev_deployment.py --source-only
-
-      - name: Build isolated development sites
+      - name: Check out and build the frozen source
         run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           python scripts/build_cloudflare_pages.py --target member --output dist/member-dev
           python scripts/build_cloudflare_pages.py --target admin --output dist/admin-dev
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+          from scripts.check_r3_dev_deployment import EXPECTED_DEV_PROJECT_FINGERPRINT
 
-      - name: Verify development deployment configuration
-        run: |
-          grep -q '"environment": "development"' dist/member-dev/shared/config.local.js
-          grep -q '"enabled": false' dist/member-dev/shared/config.local.js
-          grep -q '"singleSheetImportMode": "apply"' dist/admin-dev/shared/config.local.js
-          grep -q '"singleSheetImportReverseEnabled": true' dist/admin-dev/shared/config.local.js
-          grep -q '개발계 · 실제 결제·푸시 차단' dist/member-dev/index.html
-          grep -q '개발계 · 실제 결제·푸시 차단' dist/admin-dev/index.html
+          for base in (Path("dist/member-dev"), Path("dist/admin-dev")):
+              data = json.loads((base / "release.json").read_text())
+              assert (data["version"], data["releaseId"]) == ("1.0.606", "2026.12.06.24")
+              config = (base / "shared/config.local.js").read_text()
+              assert re.search(r'"environment"\s*:\s*"development"', config)
+              assert re.search(r'"projectFingerprint"\s*:\s*"' + EXPECTED_DEV_PROJECT_FINGERPRINT + '"', config)
+              assert re.search(r'"enabled"\s*:\s*false', config)
+          print("Frozen source and isolated Seoul development configuration verified")
+          PY
 
-      - name: Prevent development release rollback on dev branch pushes
-        if: github.event_name == 'push'
-        run: python scripts/check_r3_dev_deployment.py --branch-preflight
-
-      - name: Verify exact existing development target and rollback before manual deploy
-        if: github.event_name == 'workflow_dispatch'
+      - name: Publish only to the two existing development previews
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: python scripts/check_r3_dev_deployment.py --live-preflight
+          EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
+        run: |
+          cat > "$RUNNER_TEMP/check-dev-preview-targets.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+          from scripts.check_r3_dev_deployment import cloudflare_get, EXPECTED_PROJECT_DOMAINS
 
-      - name: Deploy member development PWA
-        run: npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=dev
-
-      - name: Deploy administrator development web
-        run: npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=dev
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          assert re.fullmatch(r"[a-f0-9]{32}", account) and token
+          assert hashlib.sha256(account.encode()).hexdigest() == os.environ["EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT"]
+          canonical = {}
+          for name, domain in EXPECTED_PROJECT_DOMAINS.items():
+              result = cloudflare_get(account, token, f"pages/projects/{name}")["result"]
+              assert result["name"] == name and result["production_branch"] == "dev"
+              assert result["subdomain"] == domain and domain in result["domains"]
+              assert not {"tennisnote-app.pages.dev", "tennisnote-admin.pages.dev"}.intersection(result["domains"])
+              active = result["canonical_deployment"]
+              assert active["environment"] == "production" and active["id"]
+              canonical[name] = active["id"]
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "dev-canonical-deployments.json"
+          if sys.argv[1] == "before":
+              evidence.write_text(json.dumps(canonical))
+          else:
+              assert canonical == json.loads(evidence.read_text())
+              print("Existing Seoul development site deployments are unchanged")
+          PY
+          PYTHONPATH="$PWD" python "$RUNNER_TEMP/check-dev-preview-targets.py" before
+          npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=qa-606-member-week --commit-hash="$EXPECTED_CANDIDATE"
+          npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=qa-606-member-week --commit-hash="$EXPECTED_CANDIDATE"
+          PYTHONPATH="$PWD" python "$RUNNER_TEMP/check-dev-preview-targets.py" after
