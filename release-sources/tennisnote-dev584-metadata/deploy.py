@@ -17,13 +17,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TRANSPORT = {"_headers", "_redirects", "_worker.js"}
 PROJECT = {"admin": "tennisnote-admin-dev", "member": "tennisnote-app-dev"}
-BASELINE = {"admin": "1d8a410b-49e5-4fa1-92a3-04e76f5cd325", "member": "880fd64b-4736-4d62-a3f0-4224caa44da2"}
+BASELINE = {"admin": "769eee00-5761-4394-980c-cc775100d360", "member": "5f53cceb-7e60-48bd-ab1f-e5cc5bf6f20c"}
 COUNTS = {"admin": 175, "member": 254}
 ORDER = ("member", "admin")
-VERSION = "1.0.603"
-RELEASE = "2026.12.06.16"
-BASE_VERSION = "1.0.601"
-BASE_RELEASE = "2026.12.06.14"
+VERSION = "1.0.604"
+RELEASE = "2026.12.06.19"
+BASE_VERSION = "1.0.603"
+BASE_RELEASE = "2026.12.06.16"
 DEV_PROJECT = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
@@ -141,13 +141,13 @@ def changed_release(site, baseline, change_digests, new):
 
     html = ["index.html"] if site == "admin" else ["index.html", "tennis-note-coach-app/index.html"]
     for path in html:
-        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.603', baseline[path])
+        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.604', baseline[path])
         require(count == 1, "html_metadata_reference_mismatch")
         changed[path] = result
 
     for path in (() if site == "admin" else ("service-worker.js", "tennis-note-coach-app/service-worker.js")):
         result, count = re.subn(rb'(?m)^(const CACHE_NAME = "[^"\r\n]+)(")',
-                                lambda match: match[1] + b"-dev603-2026120616" + match[2], baseline[path])
+                                lambda match: match[1] + b"-dev604-2026120619" + match[2], baseline[path])
         require(count == 1, "cache_key_mismatch")
         changed[path] = result
 
@@ -234,7 +234,7 @@ def main():
     baseline = download_bases(sites)
     candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"]) for site in ORDER}
     require(candidate["admin"]["release.json"] == candidate["member"]["release.json"], "candidate_pair_mismatch")
-    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev603"
+    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev604"
     for site in ORDER:
         for name, body in candidate[site].items():
             target = root / site / name
