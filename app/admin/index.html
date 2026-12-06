@@ -43,7 +43,7 @@
     <link rel="icon" href="../tennis-note-member-app/assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tennis-note-member-app/assets/brand/app-icon-180.png" />
     <link rel="stylesheet" href="./styles.css?v=1.0.590" />
-    <link rel="stylesheet" href="./schedule-v2-admin.css?v=schedule-v2-18" />
+    <link rel="stylesheet" href="./schedule-v2-admin.css?v=schedule-v2-23" />
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.590" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
   </head>
@@ -101,12 +101,6 @@
           <button id="adminMoreMenuButton" class="nav-item admin-more-toggle" type="button" aria-controls="adminMoreMenu" aria-expanded="false">
             <span>더보기</span><span class="admin-more-toggle-icon" aria-hidden="true">⌄</span>
           </button>
-          <div id="adminMoreMenu" class="admin-nav-section admin-more-menu" aria-label="더보기 메뉴" hidden>
-            <button class="nav-item" type="button" data-view="reports">경영 리포트</button>
-            <button class="nav-item" type="button" data-view="notes">기록/차감 확인</button>
-            <button class="nav-item" type="button" data-view="issues">개선·오류 접수</button>
-            <button class="nav-item" type="button" data-view="settings">운영 설정</button>
-          </div>
           <label class="admin-theme-control">
             <span>화면 모드</span>
             <select id="adminThemeMode">
@@ -115,6 +109,12 @@
               <option value="dark">어둡게</option>
             </select>
           </label>
+          <div id="adminMoreMenu" class="admin-nav-section admin-more-menu" aria-label="더보기 메뉴" hidden>
+            <button class="nav-item" type="button" data-view="reports">경영 리포트</button>
+            <button class="nav-item" type="button" data-view="notes">기록/차감 확인</button>
+            <button class="nav-item" type="button" data-view="issues">개선·오류 접수</button>
+            <button class="nav-item" type="button" data-view="settings">운영 설정</button>
+          </div>
         </nav>
         <div class="sidebar-footer">
           <button id="adminSidebarLogoutButtonBottom" class="ghost-button" type="button" data-admin-auth-action="logout" hidden>로그아웃</button>
@@ -277,9 +277,9 @@
               <button class="segment" type="button" data-member-filter="expiring"><span>만료임박</span><strong data-member-filter-count="expiring">…</strong></button>
               <button class="segment" type="button" data-member-filter="journal" data-admin-only-member-filter><span>앱가입</span><strong data-member-filter-count="journal">…</strong></button>
             </div>
-            <details class="member-more-filters">
+            <details class="member-more-filters" data-admin-floating-menu>
               <summary class="ghost-button">기타 상태 · 만료/삭제</summary>
-              <div class="member-more-filter-panel">
+              <div class="member-more-filter-panel admin-floating-panel">
                 <button class="segment" type="button" data-member-filter="expired" title="과거 DB에서 이관한 만료 회원 포함"><span>만료회원</span><strong data-member-filter-count="expired">…</strong></button>
                 <button class="segment" type="button" data-member-filter="pending"><span>가입대기</span><strong data-member-filter-count="pending">…</strong></button>
                 <button class="segment" type="button" data-member-filter="app_link" data-admin-only-member-filter><span>앱 연결 필요</span><strong data-member-filter-count="app_link">…</strong></button>
@@ -289,9 +289,9 @@
             </details>
             <div class="toolbar-actions">
               <button id="openSingleSheetPreviewButton" class="ghost-button" type="button">엑셀 등록</button>
-              <details class="compact-action-menu member-data-menu">
+              <details class="compact-action-menu member-data-menu" data-admin-floating-menu>
                 <summary class="ghost-button">도구</summary>
-                <div class="compact-action-menu-panel">
+                <div class="compact-action-menu-panel admin-floating-panel">
                   <button id="downloadMemberImportTemplateButton" class="ghost-button" type="button">빈 양식 다운로드</button>
                   <button id="uploadMemberImportWorkbookButton" class="ghost-button" type="button">작성 파일 올리기</button>
                   <button id="openDataToolsButton" class="ghost-button" type="button">검증·반영 화면</button>
@@ -410,29 +410,31 @@
                 <button id="deleteSelectedMembers" class="small-button danger-button" type="button">선택 삭제</button>
                 <button id="clearMemberBulkSelection" class="ghost-button" type="button">선택 해제</button>
               </div>
-              <table id="memberDirectoryTable" class="member-directory-table is-simple">
-                <thead>
-                  <tr>
-                    <th class="row-select-cell member-select-column"><input id="selectVisibleMembers" type="checkbox" aria-label="현재 목록 전체 선택" /></th>
-                    <th class="member-status-column">상태</th>
-                    <th class="member-name-column">회원</th>
-                    <th class="member-auth-column">앱 연결</th>
-                    <th class="member-ticket-column">상품</th>
-                    <th class="member-scope-column">평일/주말</th>
-                    <th class="member-coach-column">코치</th>
-                    <th class="member-partner-column">파트너</th>
-                    <th class="member-date-column">시작일</th>
-                    <th class="member-date-column">만료일</th>
-                    <th class="member-usage-column">총/사용/잔여</th>
-                    <th class="member-payment-date-column">결제일</th>
-                    <th class="member-payment-method-column">결제 상태</th>
-                    <th class="member-payment-amount-column">금액·정산</th>
-                    <th class="member-settlement-column">정산</th>
-                    <th class="member-actions-column">처리</th>
-                  </tr>
-                </thead>
-                <tbody id="memberRows"></tbody>
-              </table>
+              <div class="member-table-scroll" role="region" aria-label="회원권 목록 표" tabindex="0">
+                <table id="memberDirectoryTable" class="member-directory-table is-simple">
+                  <thead>
+                    <tr>
+                      <th class="row-select-cell member-select-column"><input id="selectVisibleMembers" type="checkbox" aria-label="현재 목록 전체 선택" /></th>
+                      <th class="member-status-column">상태</th>
+                      <th class="member-name-column">회원</th>
+                      <th class="member-auth-column">앱 연결</th>
+                      <th class="member-ticket-column">상품</th>
+                      <th class="member-scope-column">평일/주말</th>
+                      <th class="member-coach-column">코치</th>
+                      <th class="member-partner-column">파트너</th>
+                      <th class="member-date-column">시작일</th>
+                      <th class="member-date-column">만료일</th>
+                      <th class="member-usage-column">총/사용/잔여</th>
+                      <th class="member-payment-date-column">결제일</th>
+                      <th class="member-payment-method-column">결제 상태</th>
+                      <th class="member-payment-amount-column">금액·정산</th>
+                      <th class="member-settlement-column">정산</th>
+                      <th class="member-actions-column">처리</th>
+                    </tr>
+                  </thead>
+                  <tbody id="memberRows"></tbody>
+                </table>
+              </div>
               <div id="memberQuickEditPopover" class="member-quick-edit-popover" role="dialog" aria-modal="false" aria-label="회원 빠른 편집" hidden></div>
               <div id="memberListPager" class="dashboard-pager member-list-pager" aria-label="회원 목록 페이지" hidden></div>
             </section>
@@ -484,12 +486,12 @@
               </div>
             </header>
             <div id="scheduleV2Status" class="schedule-v2-status" role="status">로그인과 지점을 확인하고 있습니다.</div>
-            <details id="scheduleV2AdvancedTools" class="schedule-v2-advanced-tools">
+            <details id="scheduleV2AdvancedTools" class="schedule-v2-advanced-tools" data-admin-floating-menu>
               <summary>
                 <span><strong>고급 관리</strong><small>회원 연결 점검 · 정리 기록 · 운영 규칙</small></span>
                 <b>필요할 때 열기</b>
               </summary>
-              <div class="schedule-v2-advanced-tools-body">
+              <div class="schedule-v2-advanced-tools-body admin-floating-panel">
                 <details id="scheduleV2IntegrityPanel" class="schedule-v2-integrity-panel">
                   <summary><span>회원 연결 점검</span><strong id="scheduleV2IntegritySummary">확인 전</strong></summary>
                   <p>먼저 읽기 전용으로 점검하며 점검만으로는 자동 수정하지 않습니다. 충돌 없이 전부 생성 가능한 회원권만 관리자가 별도로 확정하고, 규칙 누락·시간 충돌 항목은 변경하지 않습니다.</p>
@@ -552,17 +554,19 @@
             </details>
             <div class="schedule-v2-toolbar">
               <div class="schedule-v2-view-controls" role="group" aria-label="시간표 보기">
-                <details class="schedule-v2-view-options">
+                <details class="schedule-v2-view-options" data-admin-floating-menu>
                   <summary>보기 옵션<span id="scheduleV2FilterHint" hidden> · 미작성만</span></summary>
-                  <div class="schedule-v2-view-buttons">
-                    <button type="button" data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
-                    <button type="button" data-v2-view-mode="daily" aria-pressed="false">하루</button>
-                    <button type="button" data-v2-view-mode="weekly" aria-pressed="false">주간</button>
-                    <button type="button" id="scheduleV2RefreshButton" title="서버에서 다시 불러오기">새로고침</button>
-                  </div>
-                  <div class="schedule-v2-toolbar-actions">
-                    <button id="scheduleV2FeedbackFilter" type="button" aria-pressed="false">피드백 미작성만</button>
-                    <button id="scheduleV2ClosureButton" type="button">운영일·휴무</button>
+                  <div class="admin-floating-panel schedule-v2-options-panel">
+                    <div class="schedule-v2-view-buttons">
+                      <button type="button" data-admin-dismiss-menu data-v2-view-mode="auto" aria-pressed="true" title="화면 너비에 따라 하루 또는 주간으로 표시">자동</button>
+                      <button type="button" data-admin-dismiss-menu data-v2-view-mode="daily" aria-pressed="false">하루</button>
+                      <button type="button" data-admin-dismiss-menu data-v2-view-mode="weekly" aria-pressed="false">주간</button>
+                      <button type="button" data-admin-dismiss-menu id="scheduleV2RefreshButton" title="서버에서 다시 불러오기">새로고침</button>
+                    </div>
+                    <div class="schedule-v2-toolbar-actions">
+                      <button data-admin-dismiss-menu id="scheduleV2FeedbackFilter" type="button" aria-pressed="false">피드백 미작성만</button>
+                      <button data-admin-dismiss-menu id="scheduleV2ClosureButton" type="button">운영일·휴무</button>
+                    </div>
                   </div>
                 </details>
                 <label id="scheduleV2DailyCoachField" hidden><span>코치</span><select id="scheduleV2DailyCoach"></select></label>
@@ -755,9 +759,9 @@
             </div>
             <div class="toolbar-actions schedule-primary-actions">
               <span class="schedule-save-status" role="status">등록·수정 시 서버에 자동 저장</span>
-              <details class="compact-action-menu schedule-tools-menu">
+              <details class="compact-action-menu schedule-tools-menu" data-admin-floating-menu>
                 <summary class="ghost-button">편집 도구</summary>
-                <div class="compact-action-menu-panel">
+                <div class="compact-action-menu-panel admin-floating-panel">
                   <button id="openScheduleSettingsButton" class="ghost-button" type="button">근무시간·브레이크</button>
                   <button id="openSubstituteModal" class="ghost-button" type="button">대타 지정</button>
                   <button id="toggleScheduleBulkMode" class="ghost-button" type="button" aria-pressed="false">여러 수업 수정</button>
@@ -2360,6 +2364,6 @@
     <script src="./forms/policy.js?v=1.0.590"></script>
     <script src="./forms/tickets.js?v=1.0.590"></script>
     <script src="./app.js?v=1.0.590"></script>
-    <script src="./schedule-v2-admin.js?v=schedule-v2-22"></script>
+    <script src="./schedule-v2-admin.js?v=schedule-v2-23"></script>
   </body>
 </html>

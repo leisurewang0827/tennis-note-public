@@ -324,10 +324,6 @@
   content: "+";
 }
 
-.schedule-v2-advanced-tools[open] > summary {
-  border-bottom: 1px solid #dce7e3;
-}
-
 .schedule-v2-advanced-tools[open] > summary b::after {
   content: "−";
 }
@@ -846,6 +842,7 @@
   width: 100%;
   max-height: min(68vh, 720px);
   overflow: auto;
+  scroll-padding-inline-start: 56px;
   border: 1px solid #c6d5d0;
   background: #fff;
   overscroll-behavior: contain;
@@ -855,7 +852,7 @@
   --v2-row-height: 32px;
   display: grid;
   position: relative;
-  width: min(100%, calc(56px + var(--v2-coach-count) * 210px));
+  width: 100%;
   min-width: calc(56px + var(--v2-coach-count) * 126px);
   grid-template-columns: 56px repeat(var(--v2-coach-count), minmax(126px, 1fr));
   grid-auto-rows: var(--v2-row-height);
@@ -880,9 +877,11 @@
 }
 
 .schedule-v2-week-scroll {
+  --v2-week-lane-width: 136px;
   width: 100%;
   max-height: min(72vh, 900px);
   overflow: auto;
+  scroll-padding-inline-start: 56px;
   border: 1px solid #b9cbc5;
   background: #fff;
   overscroll-behavior: contain;
@@ -1301,6 +1300,12 @@
 
 .schedule-v2-lesson strong {
   font-size: 12px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .schedule-v2-lesson span {
@@ -3068,9 +3073,10 @@ body.schedule-v2-editor-open {
   display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: 13px; line-height: 1.28; color: #153c34; text-align: left;
 }
-.tn-history-trigger strong.tn-move-names {
+.tn-history-trigger strong {
   white-space: normal;
   word-break: keep-all;
+  overflow-wrap: anywhere;
   max-height: 2.56em;
 }
 .tn-history-trigger span { font-size: 11px; color: #36584e; }

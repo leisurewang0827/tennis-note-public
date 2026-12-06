@@ -72,9 +72,10 @@ function memberTicketRowMarkup(member, ticket, position = 1, count = 1, possible
     memberTicketCoachLabel(member, ticket),
     ticketUsageLabel(ticket),
   ].filter(Boolean).join(" · ");
+  const title = escapeHtml(getTicketDisplayProduct(ticket) || ticket.product || "회원권");
   return `<span class="member-ticket-row-summary">
     ${context ? `<small>${escapeHtml(context)}</small>` : ""}
-    <strong>${escapeHtml(getTicketDisplayProduct(ticket) || ticket.product || "회원권")}</strong>
+    <strong title="${title}">${title}</strong>
     <span>${escapeHtml(memberTicketStatusLabel(ticket))}${period ? ` · ${escapeHtml(period)}` : ""}</span>
     <small class="member-ticket-simple-context">${escapeHtml(simpleContext)}</small>
   </span>`;

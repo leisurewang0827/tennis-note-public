@@ -76,6 +76,81 @@ function closeAdminMenu() {
   toggleAdminMenu(false);
 }
 
+function bindAdminFloatingMenus() {
+  const panelFor = menu => menu.querySelector(":scope > .admin-floating-panel");
+  let activeMenu;
+
+  function closeMenu(menu, restoreFocus = false) {
+    menu.open = false;
+    panelFor(menu).removeAttribute("data-positioned");
+    if (activeMenu === menu) activeMenu = null;
+    if (restoreFocus) menu.querySelector("summary").focus({ preventScroll: true });
+  }
+
+  function positionMenu() {
+    if (!activeMenu?.open) return;
+    const summary = activeMenu.querySelector("summary");
+    const panel = panelFor(activeMenu);
+    const anchor = summary.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const gap = 8;
+    const leftEdge = (viewport?.offsetLeft || 0) + gap;
+    const topEdge = (viewport?.offsetTop || 0) + gap;
+    const rightEdge = leftEdge + (viewport?.width || document.documentElement.clientWidth) - 2 * gap;
+    const bottomEdge = topEdge + (viewport?.height || window.innerHeight) - 2 * gap;
+    if (!anchor.width || anchor.bottom < topEdge || anchor.top > bottomEdge) {
+      closeMenu(activeMenu);
+      return;
+    }
+    panel.style.maxWidth = (rightEdge - leftEdge) + "px";
+    const below = Math.max(0, bottomEdge - anchor.bottom - gap);
+    const above = Math.max(0, anchor.top - topEdge - gap);
+    const openAbove = below < panel.scrollHeight && above > below;
+    panel.style.maxHeight = (openAbove ? above : below) + "px";
+    panel.style.left = Math.max(leftEdge, Math.min(anchor.left, rightEdge - panel.offsetWidth)) + "px";
+    panel.style.top = openAbove ? "auto" : (anchor.bottom + gap) + "px";
+    panel.style.bottom = openAbove ? (window.innerHeight - anchor.top + gap) + "px" : "auto";
+    panel.setAttribute("data-positioned", "");
+  }
+
+  document.addEventListener("toggle", event => {
+    const menu = event.target;
+    if (!menu.matches("details[data-admin-floating-menu]")) return;
+    if (!menu.open) {
+      closeMenu(menu);
+      return;
+    }
+    if (activeMenu && activeMenu !== menu) closeMenu(activeMenu);
+    activeMenu = menu;
+    positionMenu();
+  }, true);
+  document.addEventListener("pointerdown", event => {
+    if (activeMenu && !activeMenu.contains(event.target)) closeMenu(activeMenu);
+  });
+  document.addEventListener("focusin", event => {
+    if (activeMenu && !activeMenu.contains(event.target)) closeMenu(activeMenu);
+  });
+  window.addEventListener("tennisnote:admin-view-change", () => {
+    if (activeMenu) closeMenu(activeMenu);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !activeMenu) return;
+    event.stopPropagation();
+    event.preventDefault();
+    closeMenu(activeMenu, true);
+  }, true);
+  document.addEventListener("click", event => {
+    if (!activeMenu?.contains(event.target.closest("[data-admin-dismiss-menu]"))) return;
+    closeMenu(activeMenu, activeMenu.contains(document.activeElement));
+  });
+  window.addEventListener("scroll", event => {
+    if (activeMenu && event.target !== panelFor(activeMenu)) positionMenu();
+  }, { capture: true, passive: true });
+  window.addEventListener("resize", positionMenu);
+  window.visualViewport?.addEventListener("resize", positionMenu);
+  window.visualViewport?.addEventListener("scroll", positionMenu);
+}
+
 function openSubstituteModal(defaultLesson = null) {
   if (operationsRole() !== "admin") {
     showToast("관리자만 대타 코치를 지정할 수 있습니다.");
