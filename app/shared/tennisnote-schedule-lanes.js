@@ -285,7 +285,7 @@
           const addButton = action(actions, "다른 회원 수업 등록", () => leave(add), true);
           addButton.disabled = !add;
           if (!cancelled && options.move) action(actions, "다른 날짜로 변경", () => leave(options.move));
-          if (options.record) action(actions, "수업 기록 보기", () => leave(options.record));
+          if (!cancelled && options.record) action(actions, "수업 기록 보기", () => leave(options.record));
           if (!add) line("p", "이 시간에는 새 수업을 등록할 수 없습니다.", body);
           if (cancelled) return;
           const restore = action(actions, undoLast ? "직전 변경 취소" : absence ? "불참 취소" : "최초 시간으로 복원", () => confirmRestore());
@@ -394,7 +394,7 @@
   function originsAt(day, time, role, lessonId) {
     if (!activeOrigins?.validForRender()) return [];
     return activeOrigins.records.filter(row => sameOrigin(row, day, time, role)
-      && (!lessonId || (row.lesson_id === lessonId && row.kind === "absence")));
+      && (!lessonId || (row.lesson_id === lessonId && (row.kind === "absence" || row.kind === "cancelled"))));
   }
 
   function originTracks(times, dates, normal, visible) {
