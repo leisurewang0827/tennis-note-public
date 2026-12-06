@@ -152,6 +152,18 @@ const web586 = {
   version: "1.0.586",
   releaseId: "2026.12.05.18",
 };
+const web588 = {
+  branch: "codex/tennisnote-prod-588-domestic-ux-20261206",
+  title: "Release Tennis Note web 1.0.588",
+  base: "584e766ce945b9e9156bc54d45bf413e34e989f7",
+  reviewed: "5ad88c8cdbc4bbca9f1f008c3190b7b718c2d6e9",
+  changes: [
+    "M\tscripts/check_r3_purchase_identity_admission.mjs",
+    "M\tscripts/check_web_release_574.mjs",
+  ].sort(),
+  version: "1.0.588",
+  releaseId: "2026.12.06.01",
+};
 const workflows = {
   "Tennis Note Public PWA CI": ".github/workflows/tennisnote-public-ci.yml",
   "Deploy Tennis Note short URLs": ".github/workflows/deploy-cloudflare-pages.yml",
@@ -255,4 +267,8 @@ export function verifyWebRelease585(mode, event, env = process.env) {
 
 export function verifyWebRelease586(mode, event, env = process.env) {
   return verifyWebRelease(mode, event, env, web586);
+}
+
+export function verifyWebRelease588(mode, event, env = process.env) {
+  return verifyWebRelease(mode, event, env, web588);
 }
