@@ -1480,26 +1480,46 @@
               <div class="panel-heading compact-heading">
                 <h2>할인권</h2>
                 <div class="segmented-control discount-view-tabs" role="group" aria-label="할인권 보기">
-                  <button class="segment is-active" type="button" data-discount-view="policies">정책</button>
-                  <button class="segment" type="button" data-discount-view="history">발급·사용 내역</button>
+                  <button class="segment is-active" type="button" data-discount-view="members" aria-pressed="true">회원 할인권</button>
+                  <button class="segment" type="button" data-discount-view="policies" aria-pressed="false">정책 관리</button>
                 </div>
               </div>
-              <p class="setting-help">할인권은 관리자가 만들고, 코치는 관리자가 지급한 수량 안에서만 사용하게 두는 방식이 가장 안전합니다.</p>
-              <section class="discount-issue-panel" aria-label="회원에게 할인 쿠폰 발급">
-                <div>
-                  <strong>회원에게 발급</strong>
-                  <span>추천 할인은 회원과 추천인을 함께 선택하면 두 사람에게 한 번에 발급됩니다.</span>
+              <section id="discountMemberPane" class="discount-issue-panel" aria-label="회원 할인권">
+                <input id="discountIssueMember" type="hidden" />
+                <div id="discountMemberSearch">
+                  <label class="discount-member-search-label" for="discountIssueMemberSearch">회원 찾기</label>
+                  <input id="discountIssueMemberSearch" type="search" autocomplete="off" placeholder="이름 또는 전화번호" aria-controls="discountMemberSearchResults" />
+                  <div id="discountMemberSearchResults" class="discount-member-results"></div>
                 </div>
-                <div class="discount-issue-grid">
-                  <label><small>할인 정책</small><select id="discountIssuePolicy"></select></label>
-                  <label><small>회원 검색</small><input id="discountIssueMemberSearch" type="search" autocomplete="off" placeholder="이름·전화번호" /></label>
-                  <label><small>발급 회원</small><select id="discountIssueMember"></select></label>
-                  <label><small>추천인(선택)</small><select id="discountIssueReferralMember"><option value="">선택 안 함</option></select></label>
-                  <label class="discount-issue-note"><small>메모</small><input id="discountIssueNote" type="text" maxlength="500" placeholder="예: 친구추천 5% · 신규회원" /></label>
-                  <button class="primary-button" type="button" id="issueDiscountCouponButton">쿠폰 발급</button>
+                <div id="discountSelectedMember" hidden>
+                  <div class="discount-selected-member">
+                    <strong id="discountSelectedMemberName"></strong>
+                    <button class="ghost-button" type="button" id="discountChangeMember">회원 바꾸기</button>
+                  </div>
+                  <section id="discountMemberIssues" aria-label="보유 할인권과 사용 이력">
+                    <p id="discountMemberIssueStatus" class="form-message" role="status"></p>
+                    <div id="discountMemberIssueList"></div>
+                    <details id="discountMemberIssueHistory" hidden>
+                      <summary>사용 이력</summary>
+                      <div id="discountMemberIssueHistoryList"></div>
+                    </details>
+                  </section>
+                  <details id="discountIssueForm">
+                    <summary>할인권 발급</summary>
+                    <div class="discount-issue-grid">
+                      <label><small>할인권</small><select id="discountIssuePolicy"></select></label>
+                      <label hidden><small>추천인</small><select id="discountIssueReferralMember"><option value="">추천인 선택</option></select></label>
+                      <details class="discount-issue-note">
+                        <summary>메모 추가</summary>
+                        <label><input id="discountIssueNote" type="text" maxlength="500" aria-label="발급 메모" /></label>
+                      </details>
+                      <button class="primary-button" type="button" id="issueDiscountCouponButton" disabled>발급</button>
+                    </div>
+                  </details>
+                  <p id="discountIssueStatus" class="form-message" role="status"></p>
                 </div>
-                <p id="discountIssueStatus" class="form-message" role="status"></p>
               </section>
+              <div id="discountPolicyPane" hidden>
               <div class="discount-filter-toolbar">
                 <input id="discountPolicySearch" type="search" placeholder="할인권 이름·대상 검색" />
                 <select id="discountPolicyStatusFilter" aria-label="할인권 상태">
@@ -1511,6 +1531,11 @@
                 </select>
               </div>
               <div id="discountPolicyCards" class="discount-policy-grid"></div>
+              <details id="discountPolicyHistory" class="discount-policy-history">
+                <summary>이 브라우저의 작업 기록</summary>
+                <div id="discountPolicyHistoryList" class="discount-history-list"></div>
+              </details>
+              </div>
             </section>
 
             <section class="panel coach-role-flow-panel settings-tab-panel" data-settings-panel="coach">

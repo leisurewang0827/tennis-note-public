@@ -7,27 +7,66 @@ function renderDiscountIssueControls() {
   const memberSelect = $("#discountIssueMember");
   const referralSelect = $("#discountIssueReferralMember");
   if (!policySelect || !memberSelect || !referralSelect) return;
-  const previousPolicy = policySelect.value;
-  const previousMember = memberSelect.value;
-  const previousReferral = referralSelect.value;
-  const policies = discountPolicies.filter((policy) => normalizeDiscountPolicy(policy).status === "사용");
+  const branchId = String(activeOperationBranchId() || "");
+  const sameBranch = policySelect.dataset.branchId === branchId;
+  const previousPolicy = sameBranch ? policySelect.value : "";
+  const previousMember = sameBranch ? memberSelect.value : "";
+  const search = $("#discountIssueMemberSearch");
+  const selectedMembers = previousMember ? discountIssueEligibleMembers() : [];
+  const selectedMember = selectedMembers.find((member) => String(member.serverUserId) === previousMember);
+  memberSelect.value = selectedMember ? previousMember : "";
+  $("#discountMemberSearch").hidden = Boolean(selectedMember);
+  $("#discountSelectedMember").hidden = !selectedMember;
+  $("#discountSelectedMemberName").textContent = selectedMember
+    ? [selectedMember.name, selectedMember.phone && maskMemberPhone(selectedMember.phone)].filter(Boolean).join(" · ")
+    : "";
+  if (!sameBranch) {
+    search.value = "";
+    $("#discountIssueForm").open = false;
+    $("#discountIssueNote").value = "";
+    $("#discountIssueStatus").textContent = "";
+    $("#discountMemberIssueHistory").open = false;
+  }
+  const previousReferral = sameBranch ? referralSelect.value : "";
+  policySelect.dataset.branchId = branchId;
+  const policies = discountPolicies.filter((policy) => (
+    String(policy.branchId || "") === branchId && branchId && normalizeDiscountPolicy(policy).status === "사용"
+  ));
   policySelect.innerHTML = policies.length
-    ? policies.map((policy) => `<option value="${escapeHtml(policy.id)}">${escapeHtml(policy.title)} · ${escapeHtml(policy.type === "percent" ? `${policy.value}%` : `${money.format(policy.value)}원`)}</option>`).join("")
+    ? '<option value="">할인 정책 선택</option>' + policies.map((policy) => `<option value="${escapeHtml(policy.id)}">${escapeHtml(policy.title)} · ${escapeHtml(policy.type === "percent" ? `${policy.value}%` : `${money.format(policy.value)}원`)}</option>`).join("")
     : '<option value="">사용 가능한 정책 없음</option>';
   if (policies.some((policy) => String(policy.id) === previousPolicy)) policySelect.value = previousPolicy;
 
-  const visibleMembers = discountIssueEligibleMembers($("#discountIssueMemberSearch")?.value || "");
-  const memberOptions = visibleMembers.map((member) => `<option value="${escapeHtml(member.serverUserId)}">${escapeHtml(member.name || "회원")} · ${escapeHtml(maskMemberPhone(member.phone || ""))}</option>`).join("");
-  memberSelect.innerHTML = memberOptions || '<option value="">검색 결과 없음</option>';
-  if (visibleMembers.some((member) => String(member.serverUserId) === previousMember)) memberSelect.value = previousMember;
-
-  const allMembers = discountIssueEligibleMembers();
-  referralSelect.innerHTML = `<option value="">선택 안 함</option>${allMembers
-    .filter((member) => String(member.serverUserId) !== String(memberSelect.value || ""))
-    .map((member) => `<option value="${escapeHtml(member.serverUserId)}">${escapeHtml(member.name || "회원")} · ${escapeHtml(maskMemberPhone(member.phone || ""))}</option>`).join("")}`;
-  if (allMembers.some((member) => String(member.serverUserId) === previousReferral) && previousReferral !== memberSelect.value) {
-    referralSelect.value = previousReferral;
+  const results = $("#discountMemberSearchResults");
+  const query = search.value.trim();
+  if (!selectedMember && query) {
+    const matches = discountIssueEligibleMembers(query);
+    results.innerHTML = matches.slice(0, 8).map((member) => `<button type="button" class="ghost-button" data-select-discount-member="${escapeHtml(member.serverUserId)}"><strong>${escapeHtml(member.name || "회원")}</strong><small>${escapeHtml(maskMemberPhone(member.phone || ""))}</small></button>`).join("")
+      + (matches.length > 8 ? '<p class="empty-text">이름이나 전화번호를 더 입력해 주세요.</p>' : "")
+      || '<p class="empty-text" role="status">검색 결과가 없습니다.</p>';
+  } else {
+    results.textContent = "";
   }
+
+  const isReferral = policies.some((policy) => String(policy.id) === policySelect.value && policy.campaignType === "referral");
+  referralSelect.closest("label").hidden = !isReferral;
+  const referralMembers = isReferral ? discountIssueEligibleMembers().filter((member) => String(member.serverUserId) !== memberSelect.value) : [];
+  referralSelect.innerHTML = '<option value="">추천인 선택</option>' + referralMembers
+    .map((member) => `<option value="${escapeHtml(member.serverUserId)}">${escapeHtml(member.name || "회원")} · ${escapeHtml(maskMemberPhone(member.phone || ""))}</option>`).join("");
+  if (referralMembers.some((member) => String(member.serverUserId) === previousReferral)) referralSelect.value = previousReferral;
+  const button = $("#issueDiscountCouponButton");
+  if (button) button.disabled = button.dataset.pending === "true" || !adminApprovalReady() || !policySelect.value || !memberSelect.value || (isReferral && !referralSelect.value);
+
+  const wallet = $("#discountMemberIssues");
+  if (selectedMember && state.discountView === "members" && wallet.dataset.context !== discountMemberIssueContext()) {
+    void loadDiscountMemberIssues();
+  } else if (!selectedMember) {
+    wallet.dataset.context = "";
+  }
+}
+
+function discountMemberIssueContext() {
+  return [activeOperationBranchId() || "", $("#discountIssueMember")?.value || ""].join("/");
 }
 
 function memberTicketListMarkup(member) {

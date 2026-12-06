@@ -4411,13 +4411,28 @@ button.purchase-timetable-cell {
   line-height: 1.55;
 }
 
-.discount-coupon-wallet-list {
-  display: grid;
-  gap: 10px;
+.discount-coupon-history > summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
 }
 
-.discount-coupon-wallet-sheet[data-coupon-wallet-empty] [data-tn-sheet-panel] {
-  height: auto;
+.discount-coupon-history-row {
+  display: grid;
+  gap: 2px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line, #dce8e3);
+  overflow-wrap: anywhere;
+}
+
+.discount-coupon-history-row small {
+  color: var(--muted);
+}
+
+.discount-coupon-wallet-list {
+  display: grid;
+  align-content: start;
+  gap: 10px;
 }
 
 .discount-coupon-wallet-empty {
@@ -4448,6 +4463,7 @@ button.purchase-timetable-cell {
 
 .discount-coupon-wallet-card > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -4463,10 +4479,6 @@ button.purchase-timetable-cell {
 .discount-coupon-wallet-card b {
   color: var(--green);
   font-size: 20px;
-}
-
-.discount-coupon-wallet-card.muted {
-  opacity: 0.68;
 }
 
 .purchase-coupon-select {

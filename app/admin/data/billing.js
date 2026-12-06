@@ -303,7 +303,7 @@ async function loadDiscountPoliciesFromServer() {
       limit: 200,
     }),
     client.selectRows("tn_discount_issues", {
-      select: "policy_id,status",
+      select: "policy_id,status,expires_at",
       filters: { branch_id: branchId },
       limit: 1000,
     }).catch(() => []),
@@ -312,6 +312,67 @@ async function loadDiscountPoliciesFromServer() {
   saveSnapshot();
   if (state.view === "settings" && state.settingsTab === "membership") renderServiceReadiness();
   return true;
+}
+
+let discountIssueRead = 0;
+
+async function loadDiscountMemberIssues() {
+  const wallet = $("#discountMemberIssues");
+  const list = $("#discountMemberIssueList");
+  const statusLine = $("#discountMemberIssueStatus");
+  const history = $("#discountMemberIssueHistory");
+  const historyList = $("#discountMemberIssueHistoryList");
+  if (!wallet || !list || !statusLine || !history || !historyList || state.discountView !== "members") return false;
+  const client = window.TennisNoteDataClient;
+  const context = discountMemberIssueContext();
+  const [branchId, memberId] = context.split("/");
+  const read = ++discountIssueRead;
+  wallet.dataset.context = context;
+  if (!adminApprovalReady() || !client?.selectRows || !branchId || !memberId) {
+    list.textContent = "할인권을 확인할 회원을 선택해 주세요.";
+    return false;
+  }
+  list.textContent = "";
+  historyList.textContent = "";
+  history.hidden = true;
+  statusLine.textContent = "할인권을 불러오는 중입니다.";
+  try {
+    const rows = await client.selectRows("tn_discount_issues", {
+      select: "id,status,issued_at,expires_at,used_payment_id,used_at,tn_discount_policies(name)",
+      filters: { branch_id: branchId, issued_to_user_id: memberId, issued_to_coach_role_id: { is: "null" } },
+      order: "issued_at.desc,id.desc",
+      limit: 101,
+      requireFresh: true,
+      requireCurrentSession: true,
+    });
+    if (read !== discountIssueRead || context !== discountMemberIssueContext() || !adminApprovalReady()) return false;
+    statusLine.textContent = rows?.length > 100 ? "최근 100건을 표시합니다." : "";
+    const labels = { issued: "사용 가능", reserved: "결제 진행 중", used: "사용 완료", expired: "기간 만료", cancelled: "회수됨" };
+    const current = [];
+    const previous = [];
+    for (const issue of (rows || []).slice(0, 100)) {
+      const expired = issue.expires_at && Date.parse(issue.expires_at) <= Date.now();
+      const status = issue.status === "issued" && expired ? "expired" : issue.status;
+      const revocable = status === "issued" && !issue.used_payment_id && !issue.used_at;
+      const name = issue.tn_discount_policies?.name || "할인권";
+      const date = status === "used" && issue.used_at ? `사용 ${memberDetailDateLabel(issue.used_at)}`
+        : (status === "issued" || status === "expired") && issue.expires_at ? `만료 ${memberDetailDateLabel(issue.expires_at)}`
+        : `발급 ${memberDetailDateLabel(issue.issued_at)}`;
+      const row = `<div class="discount-member-issue"><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(labels[status] || "확인 필요")} · ${escapeHtml(date)}</small></div>
+        ${revocable ? `<button type="button" class="ghost-button danger-button" data-revoke-discount-issue="${escapeHtml(issue.id)}" data-discount-issue-name="${escapeHtml(name)}" data-discount-issue-context="${escapeHtml(context)}">회수</button>` : ""}</div>`;
+      (status === "issued" || status === "reserved" ? current : previous).push(row);
+    }
+    list.innerHTML = '<h3>보유 할인권</h3>' + (current.join("") || '<p class="empty-text">보유 할인권이 없습니다.</p>');
+    history.hidden = previous.length === 0;
+    history.querySelector("summary").textContent = `사용 이력 ${previous.length}건`;
+    historyList.innerHTML = previous.join("");
+    return true;
+  } catch {
+    if (read === discountIssueRead && context === discountMemberIssueContext()) {
+      statusLine.innerHTML = '할인권을 불러오지 못했습니다. <button type="button" class="ghost-button" data-reload-discount-issues>다시 불러오기</button>';
+    }
+    return false;
+  }
 }
 
 async function verifyBillingPaymentItem(item) {

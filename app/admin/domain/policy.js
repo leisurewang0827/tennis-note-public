@@ -236,13 +236,14 @@ function normalizeDiscountPolicy(policy = {}) {
     status: policy.status || "사용",
     issued: numericValue(policy.issued, 0),
     used: numericValue(policy.used, 0),
+    available: Number.isFinite(policy.available) ? policy.available : null,
     branchId: policy.branchId || policy.branch_id || "",
     serverUpdatedAt: policy.serverUpdatedAt || policy.updated_at || "",
   };
 }
 
 function discountAvailableCount(policy = {}) {
-  return Math.max(0, numericValue(policy.issued, 0) - numericValue(policy.used, 0));
+  return policy.available ?? Math.max(0, numericValue(policy.issued, 0) - numericValue(policy.used, 0));
 }
 
 function normalizeMemberManagementPolicy(settings = {}) {
@@ -786,6 +787,8 @@ function discountPolicyFromServer(row = {}, issueRows = []) {
     status: discountStatusFromServer[row.status] || "검토",
     issued: related.length,
     used: related.filter((issue) => issue.status === "used").length,
+    available: related.filter((issue) => row.status === "active" && issue.status === "issued"
+      && (!issue.expires_at || Date.parse(issue.expires_at) > Date.now())).length,
     branchId: row.branch_id,
     serverUpdatedAt: row.updated_at,
   });

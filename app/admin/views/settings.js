@@ -1257,28 +1257,29 @@ function renderServiceReadiness() {
       .join("") : `<p class="empty-text product-setting-empty">${allProducts.length ? "검색 조건에 맞는 회원권 상품이 없습니다." : "이 지점에 등록된 회원권 상품이 없습니다. 새 회원권을 눌러 추가해 주세요."}</p>`;
   }
 
-  renderDiscountIssueControls();
   const discountCards = $("#discountPolicyCards");
   if (discountCards) {
-    state.discountView = state.discountView === "history" ? "history" : "policies";
+    state.discountView = state.discountView === "policies" ? "policies" : "members";
+    $("#discountMemberPane").hidden = state.discountView !== "members";
+    $("#discountPolicyPane").hidden = state.discountView !== "policies";
     state.discountStatusFilter = ["all", "사용", "검토", "중지", "보관"].includes(state.discountStatusFilter) ? state.discountStatusFilter : "all";
-    $$('[data-discount-view]').forEach((button) => button.classList.toggle("is-active", button.dataset.discountView === state.discountView));
+    $$('[data-discount-view]').forEach((button) => {
+      const active = button.dataset.discountView === state.discountView;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
     if ($("#discountPolicySearch") && $("#discountPolicySearch").value !== state.discountSearch) $("#discountPolicySearch").value = state.discountSearch || "";
     if ($("#discountPolicyStatusFilter")) {
       $("#discountPolicyStatusFilter").value = state.discountStatusFilter;
-      $("#discountPolicyStatusFilter").disabled = state.discountView === "history";
     }
     const discountSearch = String(state.discountSearch || "").trim().toLowerCase();
-    if (state.discountView === "history") {
-      const visibleLogs = discountIssueLogs.filter((log) => !discountSearch || `${log.at} ${log.text}`.toLowerCase().includes(discountSearch));
-      discountCards.innerHTML = `
-        <article class="discount-policy-card discount-history-card">
-          <div><strong>발급·사용 내역</strong><span class="status-badge ready">${visibleLogs.length}건</span></div>
-          <div class="discount-history-list">
-            ${visibleLogs.length ? visibleLogs.map((log) => `<div><time>${escapeHtml(log.at)}</time><span>${escapeHtml(log.text)}</span></div>`).join("") : '<p class="empty-text">검색된 할인권 처리 내역이 없습니다.</p>'}
-          </div>
-        </article>`;
-    } else {
+    const policyHistory = $("#discountPolicyHistoryList");
+    if (policyHistory) {
+      policyHistory.innerHTML = discountIssueLogs.length
+        ? discountIssueLogs.slice(0, 20).map((log) => `<div><time>${escapeHtml(log.at)}</time><span>${escapeHtml(log.text)}</span></div>`).join("")
+        : '<p class="empty-text">작업 기록이 없습니다.</p>';
+    }
+    if (state.discountView === "policies") {
       const visiblePolicies = discountPolicies.filter((policy) => {
       const normalized = normalizeDiscountPolicy(policy);
       const searchMatch = !discountSearch || `${normalized.title} ${normalized.target} ${normalized.payment}`.toLowerCase().includes(discountSearch);
@@ -1351,6 +1352,7 @@ function renderServiceReadiness() {
     }
   }
 
+  renderDiscountIssueControls();
   const roleFlow = $("#coachRoleFlow");
   if (roleFlow) {
     roleFlow.innerHTML = coachRegistrationFlow

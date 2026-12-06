@@ -365,6 +365,35 @@ async function resetRefundPolicySettings() {
   showToast(syncTarget === "blocked" || policySyncTarget === "blocked" ? "기본값 복원 완료 · 서버 저장 확인 필요" : "환불정책 기본값 복원 완료");
 }
 
+async function revokeDiscountCoupon(button) {
+  const context = discountMemberIssueContext();
+  if (!adminApprovalReady() || button.dataset.discountIssueContext !== context || button.disabled) return;
+  const [branchId, memberId] = context.split("/");
+  const client = window.TennisNoteDataClient;
+  if (!client?.rpc || !branchId || !memberId) return;
+  const member = $("#discountSelectedMemberName").textContent;
+  if (!window.confirm(`${member}에게 발급된 ‘${button.dataset.discountIssueName}’을 회수할까요?`)) return;
+  button.disabled = true;
+  try {
+    const result = await client.rpc("tn_admin_revoke_discount_coupon", {
+      target_branch_id: branchId,
+      target_member_id: memberId,
+      target_issue_id: button.dataset.revokeDiscountIssue,
+    });
+    if (result?.status !== "cancelled") throw new Error("discount_coupon_revoke_unconfirmed");
+    showToast("할인권을 회수했습니다.");
+    await loadDiscountPoliciesFromServer().catch(() => false);
+  } catch (error) {
+    const raw = `${error?.payload?.message || ""} ${error?.message || ""}`;
+    showToast(raw.includes("discount_coupon_not_revocable")
+      ? "결제 진행 중이거나 이미 사용·만료된 할인권은 회수할 수 없습니다."
+      : "회수 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.");
+  } finally {
+    if (context === discountMemberIssueContext()) await loadDiscountMemberIssues();
+    if (button.isConnected) button.disabled = false;
+  }
+}
+
 async function issueDiscountCoupons() {
   const client = window.TennisNoteDataClient;
   const policyId = $("#discountIssuePolicy")?.value || "";
@@ -372,14 +401,22 @@ async function issueDiscountCoupons() {
   const referralUserId = $("#discountIssueReferralMember")?.value || "";
   const note = $("#discountIssueNote")?.value.trim() || "";
   const status = $("#discountIssueStatus");
-  const userIds = [...new Set([memberUserId, referralUserId].filter(Boolean))];
-  if (!client?.rpc || !adminApprovalReady() || !policyId || !userIds.length) {
+  const branchId = activeOperationBranchId();
+  const policy = discountPolicies.find((option) => String(option.id) === policyId && option.branchId === branchId && option.status === "사용");
+  const isReferral = policy?.campaignType === "referral";
+  if (!client?.rpc || !adminApprovalReady() || !branchId || !policy || !memberUserId
+    || (isReferral && (!referralUserId || referralUserId === memberUserId))) {
     if (status) status.textContent = "할인 정책과 발급 회원을 선택해 주세요.";
     return false;
   }
+  const userIds = isReferral ? [memberUserId, referralUserId] : [memberUserId];
   const button = $("#issueDiscountCouponButton");
-  if (button) button.disabled = true;
-  if (status) status.textContent = "서버에 쿠폰을 발급하는 중입니다.";
+  if (button?.dataset.pending === "true") return false;
+  if (button) {
+    button.dataset.pending = "true";
+    button.disabled = true;
+  }
+  if (status) status.textContent = "서버에 할인권을 발급하는 중입니다.";
   try {
     const response = await client.rpc("tn_admin_issue_discount_coupons", {
       target_policy_id: policyId,
@@ -390,8 +427,8 @@ async function issueDiscountCoupons() {
     const issuedCount = Number(result.issuedCount ?? result.issued_count ?? 0);
     const skippedCount = Number(result.skippedCount ?? result.skipped_count ?? 0);
     const ineligibleCount = Number(result.ineligibleCount ?? result.ineligible_count ?? 0);
-    await loadDiscountPoliciesFromServer();
-    const policy = discountPolicies.find((item) => String(item.id) === String(policyId));
+    const refreshConfirmed = await loadDiscountPoliciesFromServer().catch(() => false);
+    await loadDiscountMemberIssues();
     const exclusionSummary = [
       skippedCount ? `중복 ${skippedCount}명 제외` : "",
       ineligibleCount ? `신규회원 아님 ${ineligibleCount}명 제외` : "",
@@ -401,15 +438,21 @@ async function issueDiscountCoupons() {
       text: `${policy?.title || "할인 쿠폰"} ${issuedCount}명 발급${exclusionSummary ? ` · ${exclusionSummary}` : ""}`,
       at: new Date().toLocaleDateString("ko-KR"),
     });
-    if (status) status.textContent = `${issuedCount}명 발급 완료${exclusionSummary ? ` · ${exclusionSummary}` : ""}`;
-    showToast(status?.textContent || "할인 쿠폰 발급 완료");
+    const message = issuedCount ? `${issuedCount}명에게 발급했습니다.` : "새로 발급된 할인권이 없습니다.";
+    const resultMessage = [message, exclusionSummary, !refreshConfirmed ? "정책 목록은 다시 불러와 주세요." : ""].filter(Boolean).join(" ");
+    if (status) status.textContent = resultMessage;
+    showToast(resultMessage);
     renderServiceReadiness();
     return true;
   } catch (error) {
-    if (status) status.textContent = `발급 실패: ${error?.payload?.code || error?.message || "server_error"}`;
+    const raw = `${error?.payload?.message || ""} ${error?.message || ""}`;
+    if (status) status.textContent = raw.includes("discount_coupon_recipient_invalid")
+      ? "발급할 수 있는 회원인지 확인해 주세요."
+      : "발급 결과를 확인하지 못했습니다. 회원 할인권 목록을 먼저 확인해 주세요.";
     return false;
   } finally {
-    if (button?.isConnected) button.disabled = false;
+    if (button) delete button.dataset.pending;
+    renderDiscountIssueControls();
   }
 }
 

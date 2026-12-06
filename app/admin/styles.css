@@ -8207,15 +8207,72 @@ body[data-operations-role="coach"] #membersView .member-directory-table {
   background: #f6fffb;
 }
 
-.discount-issue-panel > div:first-child {
-  display: grid;
-  gap: 4px;
+.discount-policy-panel [hidden] {
+  display: none;
 }
 
-.discount-issue-panel > div:first-child span {
+.discount-member-search-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+#discountIssueMemberSearch {
+  width: 100%;
+  min-height: 44px;
+}
+
+.discount-member-results {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.discount-member-results button,
+.discount-selected-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.discount-member-results button,
+.discount-selected-member button {
+  min-height: 44px;
+}
+
+.discount-selected-member {
+  padding-bottom: 8px;
+}
+
+.discount-member-results small,
+.discount-member-issue small {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
+}
+
+.discount-policy-panel details > summary {
+  cursor: pointer;
+}
+
+:is(#discountIssueForm, #discountMemberIssueHistory, #discountPolicyHistory) > summary {
+  min-height: 44px;
+  padding-block: 12px;
+}
+
+#discountIssueForm {
+  border-top: 1px solid var(--line, #b7dfd2);
+  margin-top: 4px;
+}
+
+#discountMemberIssueList h3 {
+  font-size: 1rem;
+  margin: 6px 0;
+}
+
+#discountMemberIssueStatus:empty,
+#discountIssueStatus:empty {
+  display: none;
 }
 
 .discount-issue-grid {
@@ -8223,6 +8280,42 @@ body[data-operations-role="coach"] #membersView .member-directory-table {
   grid-template-columns: repeat(2, minmax(180px, 1fr));
   gap: 10px;
   align-items: end;
+}
+
+html[data-theme="dark"] .discount-policy-panel :is(.discount-issue-panel, .discount-policy-card, .discount-history-list > div) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] #issueDiscountCouponButton:disabled {
+  background: var(--admin-control);
+  color: var(--muted);
+}
+
+.discount-issue-grid label[hidden] {
+  display: none;
+}
+
+.discount-member-issue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line, #b7dfd2);
+}
+
+.discount-member-issue > div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.discount-member-issue button {
+  min-height: 44px;
+  margin-inline-start: auto;
 }
 
 .discount-issue-grid label {

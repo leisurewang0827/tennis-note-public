@@ -318,22 +318,25 @@ function renderDiscountCouponWallet() {
   const available = availableDiscountCoupons();
   if ($("#profileCouponWalletCount")) $("#profileCouponWalletCount").textContent = `${available.length}장`;
   if ($("#profileCouponWalletSummary")) {
-    $("#profileCouponWalletSummary").textContent = available.length
-      ? `사용 가능 ${available.length}장 · 결제 적용 전 조건 확인`
-      : "현재 사용 가능한 할인 쿠폰이 없습니다";
+    $("#profileCouponWalletSummary").textContent = available.length ? `사용 가능 ${available.length}장` : "사용 가능한 할인권 없음";
   }
   const target = $("#discountCouponWalletList");
   if (!target) return;
-  $("#discountCouponWalletSheet")?.toggleAttribute("data-coupon-wallet-empty", coupons.length === 0);
-  target.innerHTML = coupons.length
-    ? coupons.map((coupon) => {
-      const status = discountCouponStatus(coupon);
-      const expires = coupon.expiresAt ? `${formatDateTimeLabel(coupon.expiresAt)} 만료` : "기간 제한 없음";
-      return `<article class="discount-coupon-wallet-card ${status.tone}">
-        <div><strong>${escapeHtml(coupon.name || "할인 쿠폰")}</strong><span>${escapeHtml(status.label)}</span></div>
-        <b>${escapeHtml(discountCouponValueLabel(coupon))}</b>
-        <small>${escapeHtml(coupon.targetLabel || "회원권")} · ${escapeHtml(expires)}</small>
-      </article>`;
-    }).join("")
-    : '<p class="discount-coupon-wallet-empty" role="status">발급된 할인 쿠폰이 없어요.</p>';
+  const historyOpen = target.querySelector(".discount-coupon-history")?.open;
+  const pending = coupons.filter((coupon) => coupon.status === "reserved");
+  const history = coupons.filter((coupon) => coupon.status !== "reserved" && discountCouponStatus(coupon).label !== "사용 가능");
+  const currentCards = available.map((coupon) => `<article class="discount-coupon-wallet-card done">
+    <div><strong>${escapeHtml(coupon.name || "할인권")}</strong><b>${escapeHtml(discountCouponValueLabel(coupon))}</b></div>
+    <small>${escapeHtml(coupon.targetLabel || "회원권")}${coupon.expiresAt ? ` · ${escapeHtml(formatDateTimeLabel(coupon.expiresAt))}까지` : ""}</small>
+  </article>`).join("");
+  const past = history.map((coupon) => {
+    const status = discountCouponStatus(coupon);
+    const date = status.label === "사용 완료" ? coupon.usedAt : status.label === "기간 만료" ? coupon.expiresAt : null;
+    return `<div class="discount-coupon-history-row"><strong>${escapeHtml(coupon.name || "할인권")}</strong><small>${escapeHtml(status.label)}${date ? ` · ${escapeHtml(formatDateTimeLabel(date))}` : ""}</small></div>`;
+  }).join("");
+  const pendingCards = pending.map((coupon) => `<article class="discount-coupon-wallet-card wait">
+    <div><strong>${escapeHtml(coupon.name || "할인권")}</strong><span>결제 진행 중</span></div>
+  </article>`).join("");
+  target.innerHTML = (currentCards || '<p class="discount-coupon-wallet-empty" role="status">사용 가능한 할인권이 없어요.</p>')
+    + pendingCards + (past ? `<details class="discount-coupon-history"${historyOpen ? " open" : ""}><summary>사용 이력 ${history.length}건</summary>${past}</details>` : "");
 }
