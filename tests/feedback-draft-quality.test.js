@@ -134,8 +134,26 @@ test("운영 후보의 코치 화면은 개인 피드백 키워드 한 칸만 �
   assert.doesNotMatch(schedule, /<summary>AI<\/summary>/);
   assert.match(actions, /window\.confirm\("작성 중인 내용을 새 초안으로 바꿀까요\?/);
   assert.match(actions, /작성 중인 내용을 유지했습니다/);
-  assert.match(actions, /직접 확인하고 수정한 뒤 저장해 주세요/);
+  assert.match(actions, /generator\.generateCoach\(keywordInput\.value/);
+  assert.match(actions, /피드백 문장을 만들었습니다/);
+  assert.doesNotMatch(actions, /수정한 뒤 저장해 주세요/);
   assert.match(foundation, /\.tn-comment-draft-tools input[\s\S]*?min-height:\s*44px/);
   assert.match(foundation, /\.tn-comment-draft-tools button[\s\S]*?min-height:\s*44px/);
   assert.match(coachStyles, /\.lesson-ai-draft summary[\s\S]*?min-height:\s*44px/);
+});
+
+test("짧은 코치 메모에서 회원에게 보낼 문장을 완성한다", () => {
+  const topic = draft.generateCoach("포핸드");
+  assert.equal(topic.complete, true);
+  assert.match(topic.comment, /포핸드를 중심으로 연습했어요/);
+  assert.match(topic.comment, /공을 몸 앞에서/);
+  assert.doesNotMatch(topic.comment, /좋아졌|안정됐|성공/);
+
+  const observation = draft.generateCoach("포핸드 스윙 안정됨, 타점 조금 늦음");
+  assert.equal(observation.comment, "포핸드 스윙이 안정됐어요. 타점이 조금 늦었어요.");
+  assert.equal(draft.generateCoach("서브 토스 일정해짐, 천천히 연습").comment,
+    "서브 토스가 일정해졌어요. 천천히 연습해 보세요.");
+  assert.match(draft.generateCoach("컨택 타이밍이 좋아졌어요").comment, /^컨택 타이밍이 좋아졌어요\./);
+  assert.doesNotMatch(observation.comment, /입력 필요|미분류/);
+  assert.equal(draft.generateCoach("바보").code, "neutral_wording_required");
 });

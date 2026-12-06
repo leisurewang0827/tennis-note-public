@@ -186,7 +186,7 @@
     { key: "personal", label: "개인 연습 중점", aliases: ["개인 연습", "개인 연습 중점", "개인연습"] },
   ]);
 
-  function sectionFactsFrom(value) {
+  function sectionFactsFrom(value, inferStrength = true) {
     const facts = Object.fromEntries(sectionDefinitions.map((section) => [section.key, ""]));
     const unassigned = [];
     const parts = String(value || "")
@@ -212,7 +212,7 @@
         const fact = keywordsFrom(part.slice(separator + 1)).join(" · ");
         if (fact) facts[definition.key] = fact;
       });
-    if (!explicitlySectioned) {
+    if (inferStrength && !explicitlySectioned) {
       const observed = unassigned.filter((fact) => isObservedPhrase(fact)
         && /(?:좋아짐|나아짐|개선됨|안정됨|성공함|좋아졌|나아졌|개선되|안정되|성공했)/u.test(fact));
       if (observed.length) facts.strength = observed.join(" · ");
@@ -374,10 +374,95 @@
     };
   }
 
+
+  // Coach notes can be complete sentences or a few comma-separated facts.
+  // Only turn explicit observations into results. A bare skill is a topic.
+  function generateCoach(value, context = {}) {
+    const rejected = hasHarshExpression(value);
+    if (rejected) return generate(value, context);
+    const draft = sectionFactsFrom(value, false);
+    const { strength, practice, personal } = draft.facts;
+    const facts = [...new Set([...Object.values(draft.facts).filter(Boolean), ...draft.unassigned])];
+    if (!facts.length) return generate(value, context);
+
+    const endings = new Map([
+      ["좋아짐", "좋아졌어요"], ["나아짐", "나아졌어요"], ["개선됨", "개선됐어요"],
+      ["안정됨", "안정됐어요"], ["성공함", "성공했어요"], ["유지됨", "유지됐어요"],
+      ["연결됨", "연결됐어요"], ["일정해짐", "일정해졌어요"], ["늦음", "늦었어요"], ["밀림", "밀렸어요"],
+      ["흔들림", "흔들렸어요"], ["부족함", "부족했어요"], ["놓침", "놓쳤어요"],
+      ["빨라짐", "빨라졌어요"], ["어려움", "어려웠어요"], ["좋음", "좋았어요"],
+      ["좋아졌어", "좋아졌어요"], ["흔들렸어", "흔들렸어요"], ["늦었어", "늦었어요"],
+      ["맞았음", "맞았어요"], ["됐음", "됐어요"], ["안됨", "안 됐어요"],
+    ]);
+    const sentenceFor = (fact) => {
+      const complete = /(?:어요|아요)$/u.test(fact) ? fact + "." : completeObservationSentence(fact);
+      if (complete) return complete;
+      for (const [ending, polished] of endings) {
+        if (fact.length > ending.length && fact.endsWith(ending)) {
+          const prefix = fact.slice(0, -ending.length).trimEnd();
+          if (/^(?:안|잘|조금|아주|더)$/u.test(prefix)) return `${prefix} ${polished}.`;
+          const parts = prefix.match(/^(.+?)( +(?:조금|아주|많이|더|잘))?$/u);
+          const subject = parts?.[1] || prefix;
+          const particle = /(?:은|는|이|가|을|를|\d+번)$/u.test(subject) ? ""
+            : hasKoreanFinalConsonant(subject) ? "이" : "가";
+          return `${subject}${particle}${parts?.[2] || ""} ${polished}.`;
+        }
+      }
+      return "";
+    };
+    const actionFor = (fact) => {
+      const action = fact.match(/^(.+?)\s*(?:연습(?:하기|해 보기)?|해\s*보기|하기)$/u);
+      if (!action || !action[1].trim()) return "";
+      const topic = action[1].trim();
+      return `${/(?:을|를|히|게|씩)$/u.test(topic) ? topic : topic + objectParticle(topic)} 연습해 보세요.`;
+    };
+    const topics = [];
+    const observations = [];
+    const recommendations = [];
+    const explicit = new Set([strength, practice, personal].filter(Boolean).flatMap((fact) => fact.split(" · ")));
+    const notes = draft.unassigned.filter((fact) => !explicit.has(fact));
+    for (const note of notes) {
+      const sentence = sentenceFor(note);
+      const action = actionFor(note);
+      if (sentence) observations.push(sentence);
+      else if (action) recommendations.push(action);
+      else topics.push(note);
+    }
+    for (const note of strength.split(" · ").filter(Boolean)) {
+      observations.push(sentenceFor(note) || `오늘 잘된 부분은 ${note}${hasKoreanFinalConsonant(note) ? "이에요" : "예요"}.`);
+    }
+    for (const item of [practice, personal]) {
+      for (const note of item.split(" · ").filter(Boolean)) {
+        recommendations.push(sentenceFor(note) || actionFor(note) || `${note}${objectParticle(note)} 한 번 더 확인해 보세요.`);
+      }
+    }
+    const topic = topics.join(", ");
+    const opener = topic && `오늘은 ${topic}${objectParticle(topic)} 중심으로 연습했어요.`;
+    if (topics.length === 1 && !observations.length && !recommendations.length) {
+      const advice = {
+        "포핸드": "다음 연습에서는 공을 몸 앞에서 가볍게 맞혀 보세요.",
+        "백핸드": "다음 연습에서는 공이 오기 전에 어깨부터 돌려 준비해 보세요.",
+        "서브": "다음 연습에서는 같은 위치에 공을 띄우는 것부터 해 보세요.",
+        "발리": "다음 연습에서는 라켓을 몸 앞에 두고 짧게 공을 받아 보세요.",
+      }[topic];
+      if (typeof advice === "string") recommendations.push(advice);
+    }
+    const sentences = [...new Set([opener, ...observations, ...recommendations].filter(Boolean))];
+    if (sentences.length === 1 && feedbackVisibleLength(sentences[0]) < minimumVisibleFeedbackLength) {
+      sentences.push("다음 연습에서도 이 부분을 한 번 더 확인해 보세요.");
+    }
+    const comment = sentences.join(" ");
+    if (!comment || comment.length > 500) {
+      return { ok: false, message: "오늘 수업에서 꼭 전할 내용을 조금 줄여 주세요.", comment: "" };
+    }
+    return { ok: true, comment, complete: true, curriculumId: curriculumContext(context.curriculum).id };
+  }
+
   window.TennisNoteCommentDraft = Object.freeze({
     keywordsFrom,
     generate,
     generateSectioned,
+    generateCoach,
     feedbackVisibleLength,
     feedbackVisibleText,
     hasAdjacentRepetition,
