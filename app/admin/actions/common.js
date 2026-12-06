@@ -885,6 +885,29 @@ function bindSingleSheetPreviewEntry() {
       ? window.TennisNoteSingleSheetLocalTransport
       : null,
   });
+  // Keep navigation separate from the signed Excel import and receipt logic.
+  const excelResults = $("#singleSheetPreviewModal [data-excel-results]");
+  if (excelResults && !excelResults.dataset.holdNavigation) {
+    excelResults.dataset.holdNavigation = "true";
+    new MutationObserver(() => {
+      const list = excelResults.querySelector(".tn-excel-rows");
+      if (!list || list.previousElementSibling?.hasAttribute("data-first-held")) return;
+      const held = [...list.querySelectorAll("li > strong")].filter((label) => label.textContent.endsWith("행 · 보류"));
+      if (!held.length) return;
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "secondary-button";
+      jump.dataset.firstHeld = "";
+      jump.textContent = `보류 ${held.length}건 · 첫 보류 행 보기`;
+      jump.addEventListener("click", () => {
+        const row = held[0].parentElement;
+        row.tabIndex = -1;
+        row.focus();
+        row.scrollIntoView({ block: "center" });
+      });
+      list.before(jump);
+    }).observe(excelResults, { childList: true });
+  }
 }
 
 async function loadAdminPostWriteMemberRows(client, userId, key, table, fallback) {

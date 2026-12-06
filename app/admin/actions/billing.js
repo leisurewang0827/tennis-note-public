@@ -548,11 +548,18 @@ function updateOnsitePaymentAmount() {
   const amount = Number(method === "card" ? product?.server?.card_price : product?.server?.cash_price) || 0;
   const source = $("#onsitePaymentSourceTicket").value;
   const needsPartner = source === "new" && Number(product?.server.group_size) === 2;
-  const ready = Boolean(source && product && !needsPartner);
+  const member = $("#onsitePaymentMember").value;
+  const coach = $("#onsitePaymentCoach").value;
+  const ready = Boolean(member && source && product && coach && !needsPartner);
   $("#onsitePaymentAmount").value = ready ? String(Math.max(0, Math.round(amount))) : "";
   for (const id of ["Amount", "Method", "Date", "StartDate"]) $("#onsitePayment" + id).disabled = !ready;
   $("#onsitePaymentCoach").disabled = !ready || source !== "new";
-  $("#onsitePaymentMessage").textContent = needsPartner ? "2:1 첫 등록은 회원권 목록에서 파트너를 연결해 주세요." : "";
+  $("#onsitePaymentMessage").textContent = !member ? "수납할 회원을 선택해 주세요."
+    : !source ? "첫 등록 또는 연장할 회원권을 선택해 주세요."
+    : !product ? "상품 설정에서 판매 중인 회원권을 확인해 주세요."
+    : needsPartner ? "2:1 첫 등록은 회원권 목록에서 파트너를 연결해 주세요."
+    : !coach ? (source === "new" ? "이 지점의 승인된 담당 코치를 확인해 주세요." : "회원권 목록에서 기존 담당 코치를 확인해 주세요.")
+    : "";
   $("#onsitePaymentForm button[type='submit']").disabled = !ready || $("#onsitePaymentForm").dataset.purchaseSubmitting === "true";
 }
 
@@ -564,6 +571,13 @@ async function submitOnsitePayment(event) {
   const sourceChoice = $("#onsitePaymentSourceTicket")?.value;
   if (!sourceChoice || (sourceChoice === "new" && $("#onsitePaymentProduct").selectedOptions[0]?.dataset.groupSize === "2")) return;
   const sourceTicketId = sourceChoice === "new" ? "" : sourceChoice;
+  if (sourceTicketId) {
+    const original = onsitePaymentSourceTickets().find((ticket) => ticket.serverTicketId === sourceTicketId);
+    if (!original?.coachRoleId || String(original.coachRoleId) !== $("#onsitePaymentCoach").value) {
+      $("#onsitePaymentMessage").textContent = "기존 담당 코치가 달라졌습니다. 회원과 회원권을 다시 선택해 주세요.";
+      return;
+    }
+  }
   const productId = $("#onsitePaymentProduct")?.value || "";
   const coachRoleId = $("#onsitePaymentCoach")?.value || "";
   const paymentMethod = $("#onsitePaymentMethod")?.value || "";

@@ -129,6 +129,8 @@ function renderCoachSettlement() {
     };
     const isCalculationOnly = (row) => Number(row.amount) === 0 && Number(row.estimatedSettlement) === 0;
     const calculationOnly = rows.filter(isCalculationOnly);
+    const summary = rowsTarget.closest("details")?.querySelector("summary");
+    if (summary) summary.textContent = rows.length ? `회원별 정산 근거 ${rows.length}건` : "회원별 정산 근거";
     rowsTarget.innerHTML = rows.length
       ? rows.filter((row) => !isCalculationOnly(row)).map(renderRow).join("")
         + (calculationOnly.length ? `<details class="settlement-calculation-only"><summary>기타 계산 근거 ${calculationOnly.length}건</summary>${calculationOnly.map(renderRow).join("")}</details>` : "")
