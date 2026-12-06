@@ -79,6 +79,7 @@ async function refreshSelectedMemberScheduleWeek() {
   const week = { ...activeMemberWeek() };
   const context = memberScheduleV2Context(state.profile, week);
   memberScheduleV2WorkspaceCache = null;
+  if (state.scheduleV2LoadedKey === context.key) state.scheduleV2LoadedKey = "";
   state.scheduleV2SyncStatus = "loading";
   state.scheduleV2TargetKey = context.key;
   state.scheduleV2SyncError = "";
