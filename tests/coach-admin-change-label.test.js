@@ -248,6 +248,6 @@ test("공통 상세는 현재 세션과 서버의 최초 자리 확인 후에만
   assert.match(shared, /preview\.allowed/);
   assert.match(shared, /scope === activeOrigins/);
   assert.match(shared, /전체 이력 보기/);
-  assert.match(shared, /원래 시간으로 복원/);
+  assert.match(shared, /undoLast \? "직전 변경 취소" : absence \? "불참 취소" : "최초 시간으로 복원"/);
   assert.match(shared, /다른 회원 수업 등록/);
 });
