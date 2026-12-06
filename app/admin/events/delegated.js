@@ -7,6 +7,7 @@
 //  원래 순서 그대로 유지한다. stopImmediatePropagation 은 쓰이지 않는다.)
 
 function bindDelegatedEvents() {
+  bindAdminFloatingMenus();
   window.addEventListener("pagehide", flushSnapshotSave);
   window.addEventListener("popstate", () => {
     if (document.body.classList.contains("admin-menu-open")) {

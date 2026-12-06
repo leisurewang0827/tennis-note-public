@@ -2205,11 +2205,12 @@ h2 {
   text-align: left;
 }
 
-.member-link-button span {
+.member-link-button > span:last-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 18ch;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .toolbar {
@@ -2657,11 +2658,11 @@ tr.is-selected td {
   background: #f7faf8;
 }
 
-#membersView[data-member-filter-view="journal"] .table-panel > table {
+#membersView[data-member-filter-view="journal"] .member-table-scroll > table {
   min-width: 0;
 }
 
-#membersView[data-member-filter-view="journal"] .table-panel > table > thead,
+#membersView[data-member-filter-view="journal"] .member-table-scroll > table > thead,
 #membersView[data-member-filter-view="journal"] #selectVisibleMembers {
   display: none;
 }
@@ -3121,10 +3122,58 @@ tr.is-selected td {
 }
 
 #membersView .table-panel {
-  overflow-x: auto;
+  min-width: 0;
+  overflow: visible;
 }
 
-#membersView .table-panel > table {
+.member-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.member-table-scroll:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
+#membersView .member-directory-table {
+  --member-select-width: 42px;
+}
+
+#membersView .member-directory-table.is-simple,
+body[data-operations-role="coach"] #membersView .member-directory-table {
+  --member-select-width: 0px;
+}
+
+#membersView .member-directory-table .member-select-column {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  width: 42px;
+  min-width: 42px;
+  background: var(--paper);
+}
+
+#membersView .member-directory-table .member-name-column {
+  position: sticky;
+  left: var(--member-select-width);
+  z-index: 3;
+  min-width: 132px;
+  background: var(--paper);
+  box-shadow: 2px 0 0 rgba(8, 114, 85, 0.12);
+}
+
+#membersView .member-directory-table tr.is-selected :is(.member-select-column, .member-name-column) {
+  background: var(--soft-blue);
+}
+
+#membersView .member-directory-table .member-ticket-column {
+  min-width: 250px;
+}
+
+#membersView .member-table-scroll > table {
   min-width: 1540px;
 }
 
@@ -3311,9 +3360,17 @@ tr.is-selected td {
   font-weight: 900;
 }
 
-.member-ticket-row-summary strong,
-.member-ticket-row-summary span {
-  overflow-wrap: anywhere;
+.member-ticket-row-summary strong {
+  display: block;
+  max-width: 32rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-ticket-row-summary :is(small, span) {
+  overflow-wrap: break-word;
+  word-break: keep-all;
 }
 
 .member-ticket-row-summary span {
@@ -3614,7 +3671,7 @@ tr.is-selected td {
     grid-column: 1 / -1;
   }
 
-  #membersView .table-panel > table {
+  #membersView .member-table-scroll > table {
     min-width: 1420px;
   }
 
@@ -14051,7 +14108,7 @@ button .schedule-member-lines > span {
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .admin-menu-button {
     display: inline-flex;
     min-height: 42px;
@@ -14107,8 +14164,13 @@ button .schedule-member-lines > span {
     display: flex;
   }
 
+  .app-shell > .sidebar {
+    overflow-y: auto;
+  }
+
   .app-shell > .sidebar .nav-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     overflow: visible;
     gap: 6px;
   }
@@ -16358,39 +16420,10 @@ body[data-operations-role="coach"] #membersView .member-db-section--billing {
     margin-left: 0;
   }
 
-  #membersView .table-panel {
-    position: relative;
-    overscroll-behavior-x: contain;
-  }
-
-  #membersView .table-panel th.member-select-column,
-  #membersView .table-panel td.member-select-column {
-    position: sticky;
-    left: 0;
-    z-index: 4;
-    width: 42px;
-    min-width: 42px;
-    background: var(--paper);
-  }
-
-  #membersView .table-panel th.member-name-column,
-  #membersView .table-panel td.member-name-column {
-    position: sticky;
-    left: 42px;
-    z-index: 3;
-    min-width: 118px;
-    background: var(--paper);
-    box-shadow: 2px 0 0 rgba(8, 114, 85, 0.12);
-  }
-
-  #membersView .table-panel tr.is-selected td.member-select-column,
-  #membersView .table-panel tr.is-selected td.member-name-column {
-    background: var(--soft-blue);
-  }
-
-  #membersView .member-directory-table.is-simple th.member-name-column,
-  #membersView .member-directory-table.is-simple td.member-name-column {
-    left: 0;
+  #membersView .table-panel td.member-actions-column,
+  #membersView .table-panel th.member-actions-column {
+    position: static;
+    box-shadow: none;
   }
 
   #membersView .member-directory-table.is-simple .member-auth-column {
@@ -16870,7 +16903,6 @@ body[data-operations-role="coach"] #membersView .member-db-section--billing {
   font-weight: 700;
   color: #f0faf7;
 }
-#adminMoreMenuButton:not([hidden])[aria-expanded="false"] ~ .admin-theme-control { display: none; }
 #adminThemeMode {
   min-height: 44px;
   width: auto;
@@ -17013,3 +17045,63 @@ html[data-theme="light"] {
 }
 html[data-theme="light"] .break-favorite-toggle:not(.is-active) { background: var(--panel); color: #354c44; }
 html[data-theme="light"] .badge.warn { color: #93520c; }
+
+/* 메뉴 높이와 관계없이 시간표와 목록의 위치를 유지합니다. */
+[data-admin-floating-menu] > .admin-floating-panel {
+  position: fixed;
+  inset: auto;
+  z-index: 105;
+  width: min(24rem, calc(100vw - 16px));
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgba(14, 38, 29, .24);
+  visibility: hidden;
+}
+
+[data-admin-floating-menu]:not([open]) > .admin-floating-panel {
+  display: none;
+}
+
+[data-admin-floating-menu][open] > .admin-floating-panel[data-positioned] {
+  visibility: visible;
+}
+
+[data-admin-floating-menu] > .schedule-v2-advanced-tools-body {
+  width: min(34rem, calc(100vw - 16px));
+}
+
+.schedule-v2-options-panel > .schedule-v2-view-buttons {
+  margin-top: 0;
+}
+
+html[data-theme="dark"] #adminAppShell .schedule-v2-view-buttons button {
+  border-color: var(--line);
+  background: var(--admin-control);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] #adminAppShell .schedule-v2-view-buttons button[aria-pressed="true"] {
+  background: var(--admin-selected);
+  color: white;
+}
+
+[data-admin-floating-menu] > :is(.member-more-filter-panel, .compact-action-menu-panel, .payment-row-options) {
+  width: min(18rem, calc(100vw - 16px));
+}
+
+[data-admin-floating-menu] > .payment-row-options {
+  display: grid;
+  gap: 6px;
+}
+
+[data-admin-floating-menu] > .payment-row-options button {
+  min-height: 44px;
+  margin: 0;
+}

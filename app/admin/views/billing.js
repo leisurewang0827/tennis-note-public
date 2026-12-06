@@ -710,12 +710,12 @@ function billingAttemptHistoryMarkup(entry = {}) {
 
 function paymentPendingMoreActions(item, index) {
   const action = paymentCancelButtonFor(index, "대기취소");
-  return action ? `<details class="payment-row-more"><summary>기타</summary>${action}</details>` : "";
+  return action ? `<details class="payment-row-more" data-admin-floating-menu><summary>기타</summary><div class="admin-floating-panel payment-row-options">${action}</div></details>` : "";
 }
 
 function paymentApprovedMoreActions(item, index) {
   const actions = `${paymentFullCancelButtonFor(item)}${paymentRefundButtonFor(item, index)}`;
-  return actions ? `<details class="payment-row-more"><summary>취소·환불</summary>${actions}</details>` : "";
+  return actions ? `<details class="payment-row-more" data-admin-floating-menu><summary>취소·환불</summary><div class="admin-floating-panel payment-row-options">${actions}</div></details>` : "";
 }
 
 function paymentConfirmationMarkup(item = {}) {
