@@ -1,6 +1,6 @@
 {
   "new": {
-    "preparedAt": "2026-12-06T21:46:18+09:00",
+    "preparedAt": "2026-12-06T21:49:24+09:00",
     "releaseId": "2026.12.06.19",
     "version": "1.0.604"
   },
@@ -8,8 +8,8 @@
     "admin": {
       "changes": {
         "index.html": "44279b7e2303fe8eed8c59edd2b91d88d9a12602470b420e1db0347f662c76a6",
-        "release.json": "9a2ab4737b2c2cdc67cb36b01cfd5760f04044bde1188419f7cb11a089577af4",
-        "shared/tennisnote-release.js": "25165b5cfa06daf6762fa7a8feb54ab861f0fa58301595f3f28e13676a67bf6b"
+        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
+        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa"
       },
       "checksums": {
         "_headers": "92051102a879f33e2809a235e4824546cb8f3340011403bd92c2a4f84a71e76c",
@@ -199,9 +199,9 @@
     "member": {
       "changes": {
         "index.html": "f13ee448e37946ed912e780dbfcfbb3d89b7ee93b3f981e79eb89fa9dbdc17d5",
-        "release.json": "9a2ab4737b2c2cdc67cb36b01cfd5760f04044bde1188419f7cb11a089577af4",
+        "release.json": "e8300436ff6f240ef976ad1cb2e081d01cb67753161a0a0c24f9382069d7d5a3",
         "service-worker.js": "d7e53d1f2d2cde8f99dd4c66840da2666c38dceb8e7b81aa35a1903bb86024c3",
-        "shared/tennisnote-release.js": "25165b5cfa06daf6762fa7a8feb54ab861f0fa58301595f3f28e13676a67bf6b",
+        "shared/tennisnote-release.js": "4ec0ac7510d2ca30b2e2decf81a86a1408025e933bfbf96d6f8910ba951b01fa",
         "tennis-note-coach-app/index.html": "999a38547b21637e9f5321b9eac02e4610f12b32fba6a1d4a4686ee9467be095",
         "tennis-note-coach-app/service-worker.js": "b1dc9cca1c9dd404abd39302b77a88faf2ee8afd93687dc668bc4f5a3c0ff6a3"
       },

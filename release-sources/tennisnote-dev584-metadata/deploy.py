@@ -222,7 +222,7 @@ def verify_published(site, current, checksums):
 
 def main():
     require(os.environ["GITHUB_REPOSITORY"] == "leisurewang0827/tennis-note-public" and
-            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-603-metadata-preserve-20261206" and
+            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-604-metadata-preserve-20261206" and
             os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ["GITHUB_RUN_ATTEMPT"] == "1" and
             os.environ["EXPECTED_INVENTORY_SHA"] == os.environ["REQUESTED_INVENTORY_SHA"], "workflow_context_mismatch")
     data = load_inventory()
