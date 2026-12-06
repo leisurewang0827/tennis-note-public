@@ -157,3 +157,26 @@ test("짧은 코치 메모에서 회원에게 보낼 문장을 완성한다", ()
   assert.doesNotMatch(observation.comment, /입력 필요|미분류/);
   assert.equal(draft.generateCoach("바보").code, "neutral_wording_required");
 });
+
+test("선택된 회원의 안내와 전체 피드백 진행 수를 함께 표시한다", () => {
+  const actions = source("app/tennis-note-coach-app/actions/records.js");
+  const start = actions.indexOf("function renderCoachFeedbackProgress(");
+  const end = actions.indexOf("\n}", start) + 2;
+  const { renderCoachFeedbackProgress: render } = vm.runInNewContext(
+    actions.slice(start, end) + "\n({ renderCoachFeedbackProgress });",
+  );
+  const status = {};
+  const first = { missing: "합성 첫째 님의 피드백을 입력해 주세요." };
+  const second = { missing: "합성 둘째 님의 피드백을 입력해 주세요." };
+  const done = { missing: "" };
+  render(status, [first, second], second);
+  assert.equal(status.textContent, "0/2명 작성 · " + second.missing);
+  render(status, [first, second], first);
+  assert.equal(status.textContent, "0/2명 작성 · " + first.missing);
+  render(status, [done, second], done);
+  assert.equal(status.textContent, "1/2명 작성 · 다른 회원의 입력을 확인해 주세요.");
+  render(status, [done, second]);
+  assert.equal(status.textContent, "1/2명 작성 · " + second.missing);
+  render(status, [done, done], done);
+  assert.equal(status.textContent, "2/2명 작성 · 저장할 수 있어요.");
+});
