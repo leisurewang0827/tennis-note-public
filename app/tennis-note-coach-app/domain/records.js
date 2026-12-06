@@ -370,8 +370,8 @@ function recordProcessingMarkup() {
                     <span>코치 코멘트 <small>필수 · 5자 이상</small></span>
                     <textarea data-log-participant-comment="${escapeHtml(log.id)}" rows="3" ${confirmed ? "disabled" : ""}>${escapeHtml(result.coachComment || "")}</textarea>
                     <div class="tn-comment-draft-tools">
-                      <input data-log-participant-keywords="${escapeHtml(log.id)}" type="text" maxlength="240" placeholder="잘된 점: …; 더 연습할 점: …; 개인 연습: …" ${confirmed ? "disabled" : ""} />
-                      <button type="button" data-generate-log-participant-comment="${escapeHtml(log.id)}" ${confirmed ? "disabled" : ""}>초안 만들기</button>
+                      <input data-log-participant-keywords="${escapeHtml(log.id)}" type="text" maxlength="240" placeholder="예: 포핸드 스윙 안정됨, 타점 조금 늦음" ${confirmed ? "disabled" : ""} />
+                      <button type="button" data-generate-log-participant-comment="${escapeHtml(log.id)}" ${confirmed ? "disabled" : ""}>문장 만들기</button>
                     </div>
                     <small class="lesson-comment-count ${resultCommentLength >= 5 ? "is-ready" : ""}" data-log-participant-comment-count="${escapeHtml(log.id)}">${resultCommentLength}/5자</small>
                   </label>
@@ -392,8 +392,8 @@ function recordProcessingMarkup() {
               <span>코치 코멘트 <small>필수 · 5자 이상</small></span>
               <textarea data-coach-comment="${log.id}" rows="3" ${confirmed ? "disabled" : ""}>${escapeHtml(log.coachComment || "")}</textarea>
               <div class="tn-comment-draft-tools">
-                <input data-log-comment-keywords="${log.id}" type="text" maxlength="240" placeholder="잘된 점: …; 더 연습할 점: …; 개인 연습: …" ${confirmed ? "disabled" : ""} />
-                <button type="button" data-generate-log-comment="${log.id}" ${confirmed ? "disabled" : ""}>초안 만들기</button>
+                <input data-log-comment-keywords="${log.id}" type="text" maxlength="240" placeholder="예: 포핸드 스윙 안정됨, 타점 조금 늦음" ${confirmed ? "disabled" : ""} />
+                <button type="button" data-generate-log-comment="${log.id}" ${confirmed ? "disabled" : ""}>문장 만들기</button>
               </div>
               <small class="lesson-comment-count ${String(log.coachComment || "").trim().length >= 5 ? "is-ready" : ""}" data-log-comment-count="${log.id}">${String(log.coachComment || "").trim().length}/5자</small>
             </label>

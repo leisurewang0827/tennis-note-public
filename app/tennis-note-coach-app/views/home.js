@@ -29,14 +29,14 @@ function renderSummary() {
       : pendingSyncCount
       ? `동기화 대기 ${pendingSyncCount}건`
       : pendingRecordTotal
-        ? `완료 처리 ${pendingRecordTotal}건`
+        ? `기록 대기 ${pendingRecordTotal}건`
         : "처리 없음";
   }
   if ($("#recordRequiredNote")) {
     $("#recordRequiredNote").textContent = pendingAuthorityLoading
       ? "서버에서 현재 미처리 수업을 확인하고 있습니다."
       : pendingRecordTotal
-      ? `미처리 ${pendingRecordTotal}건 · 완료할 수업을 선택해 처리하세요.`
+      ? "기록할 수업을 눌러 피드백을 남겨 주세요."
       : "오늘 처리할 기록이 없습니다.";
   }
 }
@@ -68,9 +68,9 @@ function renderCoachModeList() {
 function renderTodayTaskTabs({ lessonCount, makeupCount, recordCount }) {
   const active = todayTaskTab();
   const tabs = [
-    { id: "lessons", label: "오늘 내 수업", count: lessonCount },
-    { id: "makeup", label: "내 승인·보강", count: makeupCount },
-    { id: "records", label: "내 미처리", count: recordCount },
+    { id: "lessons", label: "오늘 수업", count: lessonCount },
+    { id: "makeup", label: "보강 대기", count: makeupCount },
+    { id: "records", label: "기록할 수업", count: recordCount },
   ];
   return `
     <div class="today-task-tabs" role="tablist" aria-label="오늘 처리 일정 구분">

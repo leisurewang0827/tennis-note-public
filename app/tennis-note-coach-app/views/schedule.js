@@ -123,8 +123,8 @@ function renderScheduleEditPanel() {
           <details class="lesson-ai-draft">
             <summary>초안 도우미</summary>
             <div class="tn-comment-draft-tools">
-              <input data-modal-comment-keywords="${escapeHtml(lesson.id)}" type="text" maxlength="240" placeholder="잘된 점: …; 더 연습할 점: …; 개인 연습: …" ${canProcess ? "" : "disabled"} />
-              <button type="button" data-generate-modal-comment="${escapeHtml(lesson.id)}" ${canProcess ? "" : "disabled"}>초안 만들기</button>
+              <input data-modal-comment-keywords="${escapeHtml(lesson.id)}" type="text" maxlength="240" placeholder="예: 포핸드 스윙 안정됨, 타점 조금 늦음" ${canProcess ? "" : "disabled"} />
+              <button type="button" data-generate-modal-comment="${escapeHtml(lesson.id)}" ${canProcess ? "" : "disabled"}>문장 만들기</button>
             </div>
           </details>
           <small class="lesson-comment-count" data-modal-comment-count="${escapeHtml(lesson.id)}">0/5자</small>

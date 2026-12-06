@@ -68,8 +68,8 @@ function applyCoachCommentDraft(keywordSource, commentSource) {
     || exactCoachCurriculum(curriculumSelect?.value || "")
     || coachCurriculumSearchResults(curriculumSearch?.value || keywordInput.value)[0]
     || null;
-  const result = generator.generateSectioned
-    ? generator.generateSectioned(keywordInput.value, { curriculum })
+  const result = generator.generateCoach
+    ? generator.generateCoach(keywordInput.value, { curriculum })
     : generator.generate(keywordInput.value, { curriculum });
   if (!result.ok) {
     showToast(result.message);
@@ -77,7 +77,8 @@ function applyCoachCommentDraft(keywordSource, commentSource) {
     return;
   }
   const currentComment = String(commentInput.value || "").trim();
-  if (currentComment && currentComment !== result.comment) {
+  if (currentComment && currentComment !== result.comment
+    && currentComment !== commentInput.dataset.generatedCommentDraft) {
     const replaceConfirmed = window.confirm("작성 중인 내용을 새 초안으로 바꿀까요? 현재 문장은 자동으로 저장되지 않습니다.");
     if (!replaceConfirmed) {
       showToast("작성 중인 내용을 유지했습니다.");
@@ -89,10 +90,8 @@ function applyCoachCommentDraft(keywordSource, commentSource) {
   commentInput.dataset.generatedCommentDraft = result.comment;
   commentInput.dataset.feedbackDraftIncomplete = result.complete === false ? "true" : "false";
   commentInput.dispatchEvent(new Event("input", { bubbles: true }));
-  commentInput.focus();
-  showToast(result.complete === false
-    ? "입력한 사실만 반영했습니다. ‘입력 필요’ 구획을 보완한 뒤 저장해 주세요."
-    : "문장 초안을 만들었습니다. 직접 확인하고 수정한 뒤 저장해 주세요.");
+  keywordInput.blur();
+  showToast("피드백 문장을 만들었습니다.");
 }
 
 function updateFeedbackDraft(id) {
