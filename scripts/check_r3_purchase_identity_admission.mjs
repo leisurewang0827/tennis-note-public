@@ -997,6 +997,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.610')) {
         const { verifyWebRelease610 } = await import('./check_web_release_574.mjs');
         verifyWebRelease610(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-staff-restore-616-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'b56477b5ca4ea2448218608a5a2cb73a0a758081' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.616')) {
+        const { verifyWebRelease616 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease616(process.argv[2], r563Event);
       } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-android-update-161-20261207' ||
           (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '8e53cba9d8ef5f20b0c06e5c5120e969db1b86e6' &&
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.611')) {
