@@ -2283,14 +2283,8 @@
     coachField.hidden = desktopWeekly;
     if (!desktopWeekly) {
       const coaches = (state.payload.coaches || []).filter((coach) => coach.roleId);
-      if (!coaches.some((coach) => String(coach.roleId) === state.dailyCoachRoleId)) {
-        const dayOfWeek = new Date(`${state.selectedDate}T12:00:00`).getDay();
-        const coach = coaches.find((item) => availabilityRows(item).some((row) =>
-          Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek && (row.type || row.availability_type) === "available"))
-          || coaches[0];
-        state.dailyCoachRoleId = String(coach?.roleId || "");
-      }
-      coachSelector.innerHTML = coaches.map((coach) =>
+      if (!coaches.some((coach) => String(coach.roleId) === state.dailyCoachRoleId)) state.dailyCoachRoleId = "";
+      coachSelector.innerHTML = '<option value="">전체 코치</option>' + coaches.map((coach) =>
         `<option value="${escapeHtml(coach.roleId)}">${escapeHtml(coach.name)}</option>`).join("");
       coachSelector.value = state.dailyCoachRoleId;
     }
@@ -2641,6 +2635,7 @@
   }
 
   function lessonTicketCountsMarkup(lesson) {
+    if ((lesson?.participants?.length || 0) > 1) return "";
     const text = lessonTicketCountsText(lesson);
     if (!text) return "";
     return `<small class="schedule-v2-ticket-counts" aria-label="${escapeHtml(lessonTicketCountsAria(lesson))}" title="총/사용/잔여 · 회원권 상세는 수업을 눌러 확인">${escapeHtml(text)}</small>`;
