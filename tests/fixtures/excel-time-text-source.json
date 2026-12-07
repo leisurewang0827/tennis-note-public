@@ -1,0 +1,7 @@
+{
+  "path": "app/shared/tennisnote-single-sheet-import.js",
+  "candidateSha256": "abf191f0ceb111d0d5c581fe782f39a8158a5d4a8f59d3b61c4ae42898885272",
+  "baseSha256": "c6decc66b0a837c7a1e96a34fd62527afa6498f2b444be4388a872767550792d",
+  "before": "    // Keep the contact column as text for the full supported row budget so\n    // Excel does not discard a leading zero before the parser sees the file.\n    for (let row = 2; row <= LIMITS.rows + 1; row += 1) sheet[`B${row}`] = { t: \"s\", v: \"\", z: \"@\" };\n",
+  "after": "    // Preserve leading zeroes and keep generated time inputs as HH:mm text.\n    for (let row = 2; row <= LIMITS.rows + 1; row += 1) {\n      for (const column of [\"B\", \"I\", \"K\", \"M\"]) sheet[`${column}${row}`] = { t: \"s\", v: \"\", z: \"@\" };\n    }\n"
+}
