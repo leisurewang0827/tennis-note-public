@@ -1012,6 +1012,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.613')) {
         const { verifyWebRelease613 } = await import('./check_web_release_574.mjs');
         verifyWebRelease613(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-field-registration-615-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === 'f085f8a9423141e6e3e17e41fc2e4b08addc50b8' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.615')) {
+        const { verifyWebRelease615 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease615(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-android-update-161-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '8e53cba9d8ef5f20b0c06e5c5120e969db1b86e6' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.611')) {
+        const { verifyWebRelease611 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease611(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-coach-612-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '66c38e20e87c05ab3a53f350e5f1c2b6ac44a669' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.612')) {
+        const { verifyWebRelease612 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease612(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-excel-613-verified-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '15476e64810502204c56343fbbd1daa784382073' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.613')) {
+        const { verifyWebRelease613 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease613(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
