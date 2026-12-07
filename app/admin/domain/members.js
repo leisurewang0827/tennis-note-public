@@ -313,6 +313,7 @@ function memberManagementErrorText(error) {
   if (raw.includes("target_time_blocked")) return "선택한 시간은 브레이크 또는 수업 제한 시간입니다.";
   if (raw.includes("target_time_occupied")) return "선택한 시간에 담당 코치의 다른 수업이 있습니다.";
   if (raw.includes("regular_schedule_not_created")) return "선택한 시간으로 만들 수 있는 미래 수업이 없습니다. 시작일·만료일·잔여 횟수를 확인해 주세요.";
+  if (raw.includes("regular_renewal_priority_reserved")) return "정규 재등록 우선 시간입니다. 다른 시간을 선택해 주세요.";
   if (raw.includes("member_create_schedule_not_created")) return "선택한 정규시간에 생성할 수 있는 미래 수업이 없습니다. 코치 시간표와 회원권 기간을 확인해 주세요.";
   if (raw.includes("member_create_schedule_frequency_mismatch")) return "회원권 횟수만큼 정규 요일과 시간을 모두 선택해 주세요.";
   if (raw.includes("member_create_schedule_duplicate")) return "같은 요일과 시간을 중복 선택할 수 없습니다.";

@@ -254,6 +254,75 @@ function renderMemberManagementControls(member) {
     </div>`;
 }
 
+function bindOnsiteMemberLookup(root) {
+  const lookup = root.querySelector("[data-onsite-member-lookup]");
+  if (!lookup) return;
+  const input = lookup.querySelector("input");
+  const searchButton = lookup.querySelector("[data-onsite-member-search]");
+  const results = lookup.querySelector("[data-onsite-member-results]");
+  let requestNumber = 0;
+  let selecting = false;
+  input.addEventListener("input", () => {
+    requestNumber += 1;
+    results.replaceChildren();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    searchButton.click();
+  });
+  searchButton.addEventListener("click", async () => {
+    if (selecting) return;
+    const query = input.value.trim();
+    const branchId = activeOperationBranchId() || null;
+    const request = ++requestNumber;
+    if (query.length < 2) {
+      results.textContent = "이름을 두 글자 이상 입력해 주세요.";
+      return;
+    }
+    results.textContent = "회원 검색 중…";
+    try {
+      const eligible = await searchOnsiteRegistrationMembers(branchId, query);
+      if (request !== requestNumber || !lookup.isConnected) return;
+      if (branchId !== (activeOperationBranchId() || null)) {
+        results.textContent = "지점이 변경됐습니다. 다시 검색해 주세요.";
+        return;
+      }
+      results.textContent = eligible.length ? "" : "등록할 수 있는 회원을 찾지 못했습니다.";
+      for (const row of eligible) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary-button";
+        const suffix = normalizedMemberPhone(row.phone).slice(-4);
+        button.textContent = [row.name, suffix && `전화 끝 ${suffix}`, row.coach_name].filter(Boolean).join(" · ");
+        button.addEventListener("click", async () => {
+          if (selecting) return;
+          if (branchId !== (activeOperationBranchId() || null)) {
+            results.textContent = "지점이 변경됐습니다. 다시 검색해 주세요.";
+            return;
+          }
+          const draft = root.querySelector("#memberManagementForm");
+          if (draft?.dataset.dirty === "true" && !window.confirm("입력 중인 신규 회원 정보를 지우고 기존 회원을 선택할까요?")) return;
+          const member = { serverUserId: row.user_id };
+          selecting = true;
+          button.disabled = true;
+          try {
+            await openMemberManagementModal(member, "assign", "", row);
+          } finally {
+            selecting = false;
+            if (button.isConnected) button.disabled = false;
+          }
+        });
+        results.append(button);
+      }
+    } catch {
+      if (request === requestNumber && lookup.isConnected) {
+        results.textContent = "회원 검색에 실패했습니다. 다시 검색해 주세요.";
+      }
+    }
+  });
+}
+
 function renderMemberManagementModal() {
   const target = $("#memberManagementModalContent");
   if (!target) return;
@@ -387,7 +456,7 @@ function renderMemberManagementModal() {
       <p class="member-management-rule">정규권은 선택한 전체 횟수의 요일·시간을 모두 입력해야 저장됩니다. 예외일 때만 ‘시간표는 나중에 설정’을 선택하세요.</p>` : `<p class="form-message danger">사용 가능한 회원권 상품과 승인 코치를 먼저 등록해 주세요.</p>`;
   } else if (action === "assign") {
     actionFields = products.length && coachRoles.length ? `
-      <p class="member-create-step-help"><strong>${escapeHtml(member.name)} 회원권 등록</strong> 회원권·코치·시작일·결제만 확인하면 됩니다.</p>
+      <p class="member-create-step-help"><strong>${escapeHtml(member.name)} 회원권 등록</strong> 회원권, 시작일과 정규 요일·시간을 선택해 함께 저장합니다.</p>
       ${memberSimpleTicketFields(product, coachRoles, coachRoleId, partnerOptions, {
         existingPayment: unlinkedPayment,
         preferExistingPartner: true,
@@ -472,6 +541,13 @@ function renderMemberManagementModal() {
       <strong>${memberManagementActionLabel(action)}</strong>
       <small>${ticket ? `${escapeHtml(getTicketDisplayProduct(ticket) || ticket.product)} · ${ticketUsageLabel(ticket)}` : isCreate ? "실서버 회원·회원권 동시 등록" : memberStatusLabel(member)}</small>
     </div>
+    ${isCreate ? `<section class="member-link-control" data-onsite-member-lookup>
+      <label class="form-field"><span>기존 회원 이름 검색</span><div class="member-link-search-row">
+        <input type="search" autocomplete="off" placeholder="이름 또는 전화번호 끝 4자리" />
+        <button class="secondary-button" type="button" data-onsite-member-search>검색</button>
+      </div></label>
+      <div class="member-partner-search-results" data-onsite-member-results role="status"></div>
+    </section>` : ""}
     <form id="memberManagementForm" class="member-management-form" data-ticket-id="${escapeHtml(ticket?.serverTicketId || "")}" data-initial-payment="${escapeHtml(memberPaymentInitialSnapshot(memberTicketPaymentProjection(member, ticket)))}" ${action === "extend" ? `data-current-expires-on="${escapeHtml(defaultExpiresOn)}"` : ""}>
       ${actionFields}
       <div id="memberManagementMessage" class="form-message danger" role="status">${escapeHtml(memberManagementModalState.message || "")}</div>
@@ -480,6 +556,7 @@ function renderMemberManagementModal() {
         <button class="${isCreate && (!products.length || !coachRoles.length) ? "ghost-button" : destructive ? "danger-button" : "primary-button"}" type="submit" ${(((["assign", "reenroll"].includes(action) || isCreate) && (!products.length || !coachRoles.length)) || (action === "force_delete" && !memberManagementModalState.forceDeletePreview?.ok) || (action === "close" && !memberManagementModalState.closePreview?.ok)) ? "disabled" : ""}>${isCreate && (!products.length || !coachRoles.length) ? "등록 준비 필요" : isCreate ? "회원 등록 확정" : submitLabel}</button>
       </div>
     </form>`;
+  if (isCreate) bindOnsiteMemberLookup(target);
 }
 
 function renderMemberEditorModeBar() {

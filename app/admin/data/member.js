@@ -44,6 +44,22 @@ async function loadAdminMemberDetail(member, { force = false, renderResult = tru
   return entry.promise;
 }
 
+async function searchOnsiteRegistrationMembers(branchId, query) {
+  const response = await window.TennisNoteDataClient.rpc("tn_admin_member_directory_page", {
+    target_branch_id: branchId,
+    target_status: "all",
+    target_search: query,
+    target_coach_role_id: null,
+    target_product_kind: null,
+    target_page: 0,
+    target_page_size: 20,
+  });
+  const payload = Array.isArray(response) ? response[0] : response;
+  return (payload?.rows || []).filter((row) =>
+    row.user_id && row.user_status === "active" && row.user_role === "member"
+  );
+}
+
 async function loadAdminMemberDirectoryPage({ force = false, render = true, preserveList = false } = {}) {
   if (operationsRole() !== "admin" || !window.TennisNoteDataClient?.rpc) return false;
   const signature = adminMemberDirectorySignature();
