@@ -23,6 +23,12 @@ async function run() {
   const wb = XLSX.read(unpacked.bytes, { type: "array", bookFiles: true, cellStyles: true });
   check(wb.SheetNames.join("|") === "회원등록|상품목록", "EXACT_TWO_SHEETS");
   check(wb.Workbook.Names[0].Ref === "'상품목록'!$A$2:$A$38", "EXACT_INTERNAL_RANGE");
+  for (const column of ["I", "K", "M"]) {
+    for (const row of [2, 250, 501]) {
+      const cell = wb.Sheets[api.SHEET][`${column}${row}`];
+      check(cell?.t === "s" && cell?.v === "" && cell?.z === "@", "TEMPLATE_TIME_TEXT_COLUMN");
+    }
+  }
   const inputXml = new TextDecoder().decode(wb.files["xl/worksheets/sheet1.xml"].content);
   check(inputXml.indexOf("<dataValidations") > inputXml.indexOf("</sheetData>") && inputXml.indexOf("<dataValidations") < inputXml.indexOf("<ignoredErrors"), "OOXML_CHILD_ORDER");
   check(s.products.map(p => p.name).join(",").length > 255, "LONG_LIST_NOT_INLINE");
@@ -118,6 +124,13 @@ async function run() {
   check(contract.allowedProductKinds.join("|") === "regular|group", "SERVER_KIND_GATE_PARITY");
   for (const entry of contract.files) {
     let text = fs.readFileSync(path.join(ROOT, entry.publicPath), "utf8").replace(/\r\n/g, "\n");
+    const timeFormat = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/excel-time-text-source.json"), "utf8"));
+    if (entry.publicPath === timeFormat.path) {
+      check(createHash("sha256").update(text).digest("hex") === timeFormat.candidateSha256, "TIME_FORMAT_CANDIDATE_EXACT");
+      check(text.split(timeFormat.after).length === 2, "TIME_FORMAT_INVERSE_HUNK_EXACT");
+      text = text.replace(timeFormat.after, () => timeFormat.before);
+      check(createHash("sha256").update(text).digest("hex") === timeFormat.baseSha256, "TIME_FORMAT_PREIMAGE_EXACT");
+    }
     // Keep the original dropdown blob proof after exact, separately-authorized
     // refresh/retry hunks. Never accept arbitrary edits or replace the old hash.
     const isolation = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/production-excel-refresh-source.json"), "utf8"));

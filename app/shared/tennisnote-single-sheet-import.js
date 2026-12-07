@@ -81,9 +81,10 @@
     if (typeof xlsx?.utils?.book_new !== "function" || typeof xlsx?.utils?.aoa_to_sheet !== "function" || typeof xlsx?.utils?.book_append_sheet !== "function") fail("XLSX_WRITER_REQUIRED");
     const workbook = xlsx.utils.book_new();
     const sheet = xlsx.utils.aoa_to_sheet([HEADERS]);
-    // Keep the contact column as text for the full supported row budget so
-    // Excel does not discard a leading zero before the parser sees the file.
-    for (let row = 2; row <= LIMITS.rows + 1; row += 1) sheet[`B${row}`] = { t: "s", v: "", z: "@" };
+    // Preserve leading zeroes and keep generated time inputs as HH:mm text.
+    for (let row = 2; row <= LIMITS.rows + 1; row += 1) {
+      for (const column of ["B", "I", "K", "M"]) sheet[`${column}${row}`] = { t: "s", v: "", z: "@" };
+    }
     sheet["!ref"] = `A1:N${LIMITS.rows + 1}`;
     sheet["!cols"] = HEADERS.map((header, index) => ({ wch: index === 1 ? 18 : index === 3 ? 22 : index === 13 ? 18 : header.includes("시간") || header.includes("요일") ? 10 : 14 }));
     xlsx.utils.book_append_sheet(workbook, sheet, SHEET);
