@@ -832,7 +832,8 @@
       lesson.oneDayBooking ? lesson.id : "",
     ].filter(Boolean).map(String)));
     const fallbackOneDayIds = new Set(responseOneDayIds);
-    const fallbackOneDayLessons = (fallback.lessons || []).filter((lesson) => {
+    // 전체 원데이 조회에는 빈 결과도 포함됩니다. 이전 서버 응답에서만 대체 목록을 사용합니다.
+    const fallbackOneDayLessons = (response.oneDayBookingsAuthoritative === true ? [] : fallback.lessons || []).filter((lesson) => {
       if (!lesson.oneDayBooking) return false;
       const bookingId = String(lesson.oneDayBookingId || lesson.one_day_booking_id || lesson.id || "");
       if (!bookingId || fallbackOneDayIds.has(bookingId)) return false;
