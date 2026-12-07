@@ -345,7 +345,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(compact ? memberName : releasedLabel) : memberMarkup;
                 const roundOrState = lesson.releasedMakeupSlot
                   ? `${memberName} 불참으로 발생`
-                  : coachScheduleRoundLabel(lesson);
+                  : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
                 const cardNote = lesson.releasedMakeupSlot
                   ? (lesson.historicalReleasedSlot ? (lesson.pastAbsenceOnly ? "" : "차감 없음") : "보강·원데이 가능")
                   : note;
@@ -400,7 +400,7 @@ function renderCoachMobileOutsideLessons(day, segments, scheduleLessons, policy)
     <strong>기존 수업</strong>${outside.map((lesson) => {
       const member = String(lesson.member || "회원").trim() || "회원";
       const label = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? `${member} · 불참` : "예약 가능한 빈자리") : member;
-      const detail = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : `${member} 불참으로 발생`) : coachScheduleRoundLabel(lesson);
+      const detail = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : `${member} 불참으로 발생`) : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
       const note = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : "보강·원데이 가능") : coachScheduleExceptionLabel(lesson);
       return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${escapeHtml(label)}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, detail, note].filter(Boolean).join(" · "))}</span></button>`;
     }).join("")}</section>`;
