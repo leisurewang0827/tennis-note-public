@@ -324,15 +324,24 @@
             }
             return;
           }
+          const returnsSession = absence && preview.reversedSessions === 1;
+          if (returnsSession) status.textContent = "불참을 취소하면 차감한 1회가 돌아갑니다.";
+
           function confirmRestore() {
             if (!fresh() || !preview?.allowed || !preview.proof) return;
+            status.textContent = "";
             body.replaceChildren();
             name.textContent = "복원 내용 확인";
             line("strong", selected.name, body);
             const info = line("dl", "", body);
             field(info, "현재 일정", latest);
             field(info, "복원할 시간", destination);
-            line("p", absence ? (preview.booked ? "예약한 보강을 취소하고 원래 수업에 참석합니다." : `${destination} 수업을 다시 잡고 보강 대기를 취소합니다.`)
+            const absenceMessage = preview.booked
+              ? "예약한 보강을 취소하고 원래 수업에 참석합니다."
+              : returnsSession
+                ? "원래 수업을 되살리고 차감한 1회를 돌려줍니다."
+                : `${destination} 수업을 다시 잡고 보강 대기를 취소합니다.`;
+            line("p", absence ? absenceMessage
               : undoLast ? "마지막 변경을 취소하고 직전 시간으로 돌아갑니다." : "최초 시간으로 돌아갑니다.", body);
             const bar = line("div", "", body);
             bar.className = "tn-history-actions";
