@@ -16,7 +16,7 @@
       androidVersion: "1.0.610",
       androidBuild: 161,
       androidAvailability: "available",
-      iosVersion: "1.0.563",
+      iosVersion: "1.0.610",
       iosBuild: null,
       iosAvailability: "available",
     },
