@@ -992,6 +992,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.609')) {
         const { verifyWebRelease609 } = await import('./check_web_release_574.mjs');
         verifyWebRelease609(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-android-update-158-20261207-verified' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '929a92f55f580f76f9bf41dac3a6f2013e396027' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.610')) {
+        const { verifyWebRelease610 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease610(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {
