@@ -384,9 +384,8 @@ const web615 = {
   branch: "codex/tennisnote-field-registration-615-20261207",
   title: "Release Tennis Note web 1.0.615",
   base: "f085f8a9423141e6e3e17e41fc2e4b08addc50b8",
-  reviewed: "c175706bb903e279c3d09ff97eeb5b92c0692487",
+  reviewed: "5737422a0a2b96dd566bf99db9e841dc1f4f867c",
   changes: [
-    "M\tscripts/check_r3_purchase_identity_admission.mjs",
     "M\tscripts/check_web_release_574.mjs",
   ].sort(),
   version: "1.0.615",
