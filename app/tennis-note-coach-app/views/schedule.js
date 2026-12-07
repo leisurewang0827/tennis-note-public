@@ -264,6 +264,18 @@ function renderCoachMobileLockedTimeControl(day, policy) {
     </div>`;
 }
 
+function coachScheduleMemberCardMarkup(lesson, fallbackName) {
+  const participants = lesson.v2Participants || [];
+  if (!lessonAssignedToCurrentCoachForTasks(lesson)
+    || !participants.length || participants.some((participant) => !participant.name)) {
+    return formatScheduleMemberName(fallbackName);
+  }
+  return participants.map((participant) => {
+    const balance = coachScheduleParticipantBalance(participant);
+    return `<span class="coach-slot-participant"><b>${escapeHtml(participant.name)}</b>${balance ? `<em>${escapeHtml(balance)}</em>` : ""}</span>`;
+  }).join("");
+}
+
 function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   const times = makeCoachStartTimes(segment.start, segment.end);
   const lanes = window.TennisNoteScheduleLanes;
@@ -335,14 +347,15 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 if (startIndex < 0) return "";
                 const span = Math.max(1, Math.ceil(lessonDuration(lesson) / scheduleBlockMinutes));
                 const memberName = String(lesson.member || "회원").trim() || "회원";
-                const memberMarkup = formatScheduleMemberName(memberName);
                 const note = coachScheduleExceptionLabel(lesson);
                 const laneCoach = coachFromLesson(lesson, policy);
                 const releasedLabel = lesson.historicalReleasedSlot ? "과거 빈자리" : "예약 가능한 빈자리";
                 const sourceId = lesson.sourceLessonId || lesson.serverLessonId || lesson.id;
                 const history = sourceId && (!lesson.lessonDate || lesson.lessonDate === originDay) && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
                 const compact = history?.length && lesson.releasedMakeupSlot;
-                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(compact ? memberName : releasedLabel) : memberMarkup;
+                const primaryMarkup = lesson.releasedMakeupSlot
+                  ? escapeHtml(compact ? memberName : releasedLabel)
+                  : coachScheduleMemberCardMarkup(lesson, memberName);
                 const roundOrState = lesson.releasedMakeupSlot
                   ? `${memberName} 불참으로 발생`
                   : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
@@ -399,10 +412,11 @@ function renderCoachMobileOutsideLessons(day, segments, scheduleLessons, policy)
   return `<section class="coach-mobile-outside-lessons" aria-label="운영시간 밖 기존 수업">
     <strong>기존 수업</strong>${outside.map((lesson) => {
       const member = String(lesson.member || "회원").trim() || "회원";
-      const label = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? `${member} · 불참` : "예약 가능한 빈자리") : member;
+      const memberMarkup = lesson.releasedMakeupSlot ? escapeHtml(lesson.historicalReleasedSlot ? `${member} · 불참` : "예약 가능한 빈자리")
+        : coachScheduleMemberCardMarkup(lesson, member);
       const detail = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : `${member} 불참으로 발생`) : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
       const note = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : "보강·원데이 가능") : coachScheduleExceptionLabel(lesson);
-      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${escapeHtml(label)}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, detail, note].filter(Boolean).join(" · "))}</span></button>`;
+      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${memberMarkup}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, detail, note].filter(Boolean).join(" · "))}</span></button>`;
     }).join("")}</section>`;
 }
 

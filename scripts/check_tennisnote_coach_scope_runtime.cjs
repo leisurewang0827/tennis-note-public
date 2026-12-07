@@ -49,6 +49,8 @@ const runtimeSource = [
   "decodeCoachScheduleMemberEntities",
   "normalizeCoachScheduleMemberName",
   "formatScheduleMemberName",
+  "coachScheduleParticipantBalance",
+  "coachScheduleMemberCardMarkup",
 ].map(functionSource).join("\n");
 
 const context = {
@@ -58,6 +60,7 @@ const context = {
   canonicalCoachName: (value) => String(value || "").trim(),
   requestCoach: (request) => request.coach || "",
   coachLessonCardState: () => ({ needsFeedback: false }),
+  localDateKey: () => "2026-12-07",
   escapeHtml: (value) => String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -108,6 +111,22 @@ const memberMarkup = context.formatScheduleMemberName("성정은&장유정<scrip
 assert.match(memberMarkup, /<span>성정은<\/span>/);
 assert.match(memberMarkup, /<span>장유정&lt;script&gt;<\/span>/);
 assert.doesNotMatch(memberMarkup, /<script>/);
+
+const first = { userId: "first", name: "회원 A", ticketId: "ticket-a", ticketStatus: "active", totalSessions: 12, usedSessions: 2, remainingSessions: 10 };
+const second = { ...first, userId: "second", name: "회원 B", ticketId: "ticket-b", usedSessions: 6, remainingSessions: 6 };
+const group = { ...own, member: "회원 A&회원 B", v2Participants: [first, second] };
+const groupMarkup = context.coachScheduleMemberCardMarkup(group, group.member);
+assert.match(groupMarkup, /회원 A<\/b><em>사용 2\/12 · 잔여 10회/);
+assert.match(groupMarkup, /회원 B<\/b><em>사용 6\/12 · 잔여 6회/);
+assert.doesNotMatch(groupMarkup, /회차/);
+const soloMarkup = context.coachScheduleMemberCardMarkup({ ...own, v2Participants: [first] }, first.name);
+assert.match(soloMarkup, /회원 A<\/b><em>사용 2\/12 · 잔여 10회/);
+const otherMarkup = context.coachScheduleMemberCardMarkup({ ...group, coachRoleId: other.coachRoleId }, group.member);
+assert.match(otherMarkup, /회원 A.*회원 B/);
+assert.doesNotMatch(otherMarkup, /잔여/);
+const unknownMarkup = context.coachScheduleMemberCardMarkup({ ...group, v2Participants: [first, { ...second, ticketStatus: "" }] }, group.member);
+assert.match(unknownMarkup, /회원 B<\/b><\/span>/);
+assert.doesNotMatch(unknownMarkup, /사용 6\/12/);
 
 const segmentSource = functionSource("renderCoachMobileSegment");
 assert.match(segmentSource, /<strong>\$\{primaryMarkup\}<\/strong>/);
