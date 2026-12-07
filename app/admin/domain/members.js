@@ -325,6 +325,8 @@ function memberManagementErrorText(error) {
   if (raw.includes("member_assignment_schedule_value_invalid")) return "회원권의 평일·주말 범위에 맞는 시간을 선택해 주세요.";
   if (raw.includes("member_assignment_schedule_blocked_time") || raw.includes("member_assignment_schedule_outside_working_hours")) return "코치 근무시간·브레이크와 겹치지 않는 시간을 선택해 주세요.";
   if (raw.includes("member_assignment_record_invalid") || raw.includes("member_assignment_schedules_invalid")) return "회원·회원권·시간 입력값을 다시 확인해 주세요. 입력 내용은 유지됩니다.";
+  if (raw.includes("group_registration_existing_pair_ambiguous")) return "같은 두 사람의 활성 그룹이 여러 개입니다. 기존 그룹을 먼저 확인해 주세요.";
+  if (raw.includes("group_registration_existing_pair_coach_mismatch")) return "기존 2:1의 담당 코치와 다릅니다. 기존 그룹의 담당 코치를 확인해 주세요.";
   if (raw.includes("member_assignment_participant_mismatch")) return "그룹 회원 두 명의 연결을 확인하지 못해 전체 등록을 취소했습니다. 기존 회원 검색에서 파트너를 다시 선택해 주세요.";
   if (raw.includes("member_assignment_ticket_not_created")) return "회원권이 생성되지 않아 결제와 시간표 등록도 모두 취소했습니다. 새로고침 후 다시 확인해 주세요.";
   if (raw.includes("member_assignment_deferred_schedule_must_be_empty")) return "시간표를 나중에 설정하려면 선택된 정규 요일·시간을 모두 해제해 주세요.";

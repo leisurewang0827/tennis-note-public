@@ -7,19 +7,33 @@ function closeOnsitePaymentModal() {
   $("#onsitePaymentModal")?.setAttribute("hidden", "");
 }
 
+function renderOnsitePaymentMembers() {
+  const select = $("#onsitePaymentMember");
+  const previous = select.value;
+  const query = $("#onsitePaymentMemberSearch").value.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+  const matches = operationBranchMembers()
+    .filter((member) => memberServerUserIds(member).length
+      && String(member.name ?? "").normalize("NFC").toLowerCase().replace(/\s+/g, "").includes(query))
+    .sort((left, right) => String(left.name).localeCompare(String(right.name), "ko"));
+  select.innerHTML = matches.length
+    ? '<option value="" disabled selected>회원을 선택하세요</option>' + matches.map((member) => {
+      const name = [member.name, maskMemberPhone(member.phone)].filter(Boolean).join(" · ");
+      return '<option value="' + escapeHtml(memberServerUserIds(member)[0]) + '">' + escapeHtml(name) + '</option>';
+    }).join("")
+    : '<option value="">' + (query ? "검색 결과 없음" : "연결된 회원 없음") + '</option>';
+  if (previous && matches.some((member) => memberServerUserIds(member)[0] === previous)) {
+    select.value = previous;
+  }
+  if (select.value !== previous) syncOnsitePaymentSourceTickets();
+}
+
 function openOnsitePaymentModal() {
   if (!adminApprovalReady() && !adminLocalPreviewMode) {
     showToast("관리자 권한으로 로그인해 주세요.");
     return;
   }
-  const memberSelect = $("#onsitePaymentMember");
   $("#onsitePaymentForm").reset();
-  const eligibleMembers = operationBranchMembers()
-    .filter((member) => memberServerUserIds(member).length)
-    .sort((left, right) => String(left.name).localeCompare(String(right.name), "ko"));
-  memberSelect.innerHTML = eligibleMembers.length
-    ? '<option value="" disabled selected>회원을 선택하세요</option>' + eligibleMembers.map((member) => `<option value="${escapeHtml(memberServerUserIds(member)[0])}">${escapeHtml(member.name)}</option>`).join("")
-    : '<option value="">연결된 회원 없음</option>';
+  renderOnsitePaymentMembers();
   const productSelect = $("#onsitePaymentProduct");
   const products = onsitePaymentProducts();
   productSelect.innerHTML = products.length
@@ -35,7 +49,7 @@ function openOnsitePaymentModal() {
   }
   syncOnsitePaymentSourceTickets();
   $("#onsitePaymentModal")?.removeAttribute("hidden");
-  window.setTimeout(() => memberSelect?.focus(), 0);
+  window.setTimeout(() => $("#onsitePaymentMemberSearch")?.focus(), 0);
 }
 
 function closeRefundModal() {

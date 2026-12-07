@@ -32,9 +32,16 @@ function bindBillingEvents() {
     syncOnsitePaymentScheduleChoice();
   });
   $("#onsitePaymentMethod")?.addEventListener("change", updateOnsitePaymentAmount);
-  $("#onsiteMembershipLink")?.addEventListener("click", () => {
+  $("#onsiteMembershipLink")?.addEventListener("click", async () => {
+    if ($("#onsitePaymentForm")?.dataset.purchaseSubmitting === "true") return;
+    const userId = $("#onsitePaymentMember")?.value;
+    const matches = userId ? operationBranchMembers().filter((member) => member.serverUserId === userId) : [];
     closeOnsitePaymentModal();
     setView("members");
+    if (matches.length === 1) {
+      await openMemberManagementModal(matches[0], "assign");
+      return;
+    }
     $("#memberListSearch")?.focus();
   });
   $("#onsitePaymentForm")?.addEventListener("submit", submitOnsitePayment);

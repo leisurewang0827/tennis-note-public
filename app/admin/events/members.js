@@ -7,6 +7,12 @@
 //  원래 순서 그대로 유지한다. stopImmediatePropagation 은 쓰이지 않는다.)
 
 function bindMembersEvents() {
+  $("#onsitePaymentMemberSearch")?.addEventListener("input", renderOnsitePaymentMembers);
+  $("#onsitePaymentMemberSearch")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    $("#onsitePaymentMember")?.focus();
+  });
   $("#onsitePaymentMember")?.addEventListener("change", syncOnsitePaymentSourceTickets);
   $("#adminScheduleMemberSearch")?.addEventListener("input", (event) => {
     if (state.scheduleMemberSearch !== event.target.value) state.scheduleSearchLastAutoJump = "";

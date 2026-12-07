@@ -832,7 +832,8 @@
       lesson.oneDayBooking ? lesson.id : "",
     ].filter(Boolean).map(String)));
     const fallbackOneDayIds = new Set(responseOneDayIds);
-    const fallbackOneDayLessons = (fallback.lessons || []).filter((lesson) => {
+    // A complete read includes the empty result. Keep old-server fallback only.
+    const fallbackOneDayLessons = (response.oneDayBookingsAuthoritative === true ? [] : fallback.lessons || []).filter((lesson) => {
       if (!lesson.oneDayBooking) return false;
       const bookingId = String(lesson.oneDayBookingId || lesson.one_day_booking_id || lesson.id || "");
       if (!bookingId || fallbackOneDayIds.has(bookingId)) return false;
