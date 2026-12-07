@@ -33,7 +33,7 @@ const state = {
   billingInlineIndex: null,
   settlementPage: 0,
   rechargePage: 0,
-  discountView: "policies",
+  discountView: "members",
   discountSearch: "",
   discountStatusFilter: "all",
   membershipSettingsSection: "products",

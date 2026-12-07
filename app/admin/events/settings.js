@@ -127,7 +127,40 @@ function bindSettingsEvents() {
     renderServiceReadiness();
   });
   $("#discountIssueMemberSearch")?.addEventListener("input", () => renderDiscountIssueControls());
-  $("#discountIssueMember")?.addEventListener("change", () => renderDiscountIssueControls());
+  $("#discountIssueMemberSearch")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const results = $$("#discountMemberSearchResults [data-select-discount-member]");
+    if (results.length === 1) {
+      event.preventDefault();
+      results[0].click();
+    }
+  });
+  $("#discountMemberSearchResults")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-select-discount-member]");
+    if (!button) return;
+    $("#discountIssueMember").value = button.dataset.selectDiscountMember;
+    renderDiscountIssueControls();
+    $("#discountChangeMember").focus();
+  });
+  $("#discountChangeMember")?.addEventListener("click", () => {
+    $("#discountIssueMember").value = "";
+    $("#discountIssueMemberSearch").value = "";
+    $("#discountIssuePolicy").value = "";
+    $("#discountIssueReferralMember").value = "";
+    $("#discountIssueForm").open = false;
+    $("#discountIssueNote").value = "";
+    $("#discountIssueStatus").textContent = "";
+    $("#discountMemberIssueHistory").open = false;
+    renderDiscountIssueControls();
+    $("#discountIssueMemberSearch").focus();
+  });
+  $("#discountIssuePolicy")?.addEventListener("change", () => renderDiscountIssueControls());
+  $("#discountIssueReferralMember")?.addEventListener("change", () => renderDiscountIssueControls());
+  $("#discountMemberIssues")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-revoke-discount-issue]");
+    if (button) void revokeDiscountCoupon(button);
+    else if (event.target.closest("[data-reload-discount-issues]")) void loadDiscountMemberIssues();
+  });
   $("#discountPolicyStatusFilter")?.addEventListener("change", (event) => {
     state.discountStatusFilter = event.target.value;
     renderServiceReadiness();

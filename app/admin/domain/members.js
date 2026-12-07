@@ -587,9 +587,11 @@ function operationBranchMembers(source = members) {
 
 function discountIssueEligibleMembers(query = "") {
   const keyword = String(query || "").trim().toLowerCase();
+  const phoneQuery = /^[+\d ()-]+$/.test(keyword) ? keyword.replace(/\D/g, "") : "";
   return members
     .filter((member) => member.serverUserId && !["admin", "coach"].includes(String(member.authRole || "").toLowerCase()))
-    .filter((member) => !keyword || `${member.name || ""} ${member.phone || ""}`.toLowerCase().includes(keyword))
+    .filter((member) => !keyword || `${member.name || ""} ${member.phone || ""}`.toLowerCase().includes(keyword)
+      || (phoneQuery && String(member.phone || "").replace(/\D/g, "").includes(phoneQuery)))
     .sort((left, right) => String(left.name || "").localeCompare(String(right.name || ""), "ko"));
 }
 

@@ -596,7 +596,7 @@ function bindDelegatedEvents() {
     }
     const discountViewButton = event.target.closest("[data-discount-view]");
     if (discountViewButton) {
-      state.discountView = discountViewButton.dataset.discountView || "policies";
+      state.discountView = discountViewButton.dataset.discountView || "members";
       renderServiceReadiness();
       saveSnapshot();
       return;
