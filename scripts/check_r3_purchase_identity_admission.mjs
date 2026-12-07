@@ -982,6 +982,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.607')) {
         const { verifyWebRelease607 } = await import('./check_web_release_574.mjs');
         verifyWebRelease607(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-timetable-history-20261207' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '5a8cc62889ad8ce0cad1c56333a0612f4b4df9e7' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.608')) {
+        const { verifyWebRelease608 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease608(process.argv[2], r563Event);
       } else if (requestsScheduleRelease573(process.argv[2], r563Event, process.env)) {
         verifyScheduleRelease573(process.argv[2], r563Event);
       } else if (requestsScheduleRelease571(process.argv[2], r563Event, process.env)) {

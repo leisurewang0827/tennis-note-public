@@ -221,7 +221,7 @@ async function syncCoachScheduleV2(options = {}) {
   });
   const cacheKey = `${moveProfile}:${moveActor.coachRoleId}:${branchId}:${week.startDate}:${syncRange.startDate}:${syncRange.endDate}`;
   const cached = coachScheduleV2WorkspaceCache;
-  if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
+  if (!options.force && cached?.key === cacheKey && Array.isArray(cached.originRows) && Date.now() - cached.loadedAt < 10_000) {
     const verified = cached.pastAbsenceScope?.sameIdentity?.() && activateCoachPastAbsenceScope(pastAbsenceScope, cached.workspace?.branchId);
     cached.pastAbsenceScope = verified ? pastAbsenceScope : null;
     window.TennisNoteScheduleLanes?.useOrigins?.(cached.originRows, readOrigins, sameOriginActor, originStaff);
@@ -264,7 +264,8 @@ async function syncCoachScheduleV2(options = {}) {
         target_from: syncRange.startDate,
         target_to: syncRange.endDate,
       }).catch(() => null),
-      sameOriginActor() ? readOrigins().catch(() => null) : null,
+      window.TennisNoteScheduleLanes?.readOriginRows?.(readOrigins, () =>
+        requestId === coachScheduleV2RequestSequence && activeScheduleWeek().startDate === week.startDate && sameOriginActor()),
     ]);
     if (requestId !== coachScheduleV2RequestSequence) return false;
     if (!workspace?.branchId || !Array.isArray(workspace.lessons)) return false;
@@ -322,6 +323,7 @@ async function syncCoachScheduleV2(options = {}) {
     window.TennisNoteScheduleLanes?.useOrigins?.(safeOrigins, readOrigins, sameOriginActor, originStaff);
     coachScheduleV2WorkspaceCache = {
       originRows: safeOrigins,
+      originWeek: week.startDate,
       key: cacheKey,
       loadedAt: Date.now(),
       workspace,
