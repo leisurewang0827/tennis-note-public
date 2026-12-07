@@ -255,17 +255,6 @@ function coachScheduleEditDate(lesson) {
   return lesson.scheduleEditDraft?.date || lesson.lessonDate || coachWeekDateForDay(lesson.day);
 }
 
-function coachScheduleParticipantBalance(participant, today = localDateKey()) {
-  const { totalSessions: total, usedSessions: used, remainingSessions: remaining } = participant;
-  if (!participant.userId || !participant.ticketId || !participant.ticketStatus
-    || ![total, used, remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
-    || total <= 0 || used + remaining !== total) return "";
-  const usable = participant.ticketStatus === "active" && !participant.ticketRefundHeld
-    && (!participant.ticketStartsOn || participant.ticketStartsOn <= today)
-    && (!participant.ticketExpiresOn || participant.ticketExpiresOn >= today);
-  return `사용 ${used}/${total} · 잔여 ${usable ? remaining : 0}회`;
-}
-
 function coachScheduleExceptionLabel(lesson = {}) {
   if (lesson.pastAbsenceGroup === true) return "회원별 보강 상태";
   if (lesson.pastReadOnlyHistory === true) return "보강권 종료";

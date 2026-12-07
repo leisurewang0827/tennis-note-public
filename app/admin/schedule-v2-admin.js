@@ -1350,7 +1350,8 @@
           target_to: dates[6],
           target_admin_view: true,
         }).catch(() => []),
-        moveActor?.branchId === snapshot.branchId ? readOrigins().catch(() => null) : null,
+        scheduleLaneTools?.readOriginRows?.(readOrigins, () => sequence === state.loadSequence
+          && moveActor?.branchId === snapshot.branchId && matchesIntegrityContext(moveActor)),
       ]);
       if (sequence !== state.loadSequence) return false;
       const optimisticOneDayLessons = (state.payload?.lessons || []).filter((lesson) => lesson.oneDayBooking);
@@ -1391,7 +1392,11 @@
         void state.revisionWatcher?.check?.();
       }
       markV2Availability(true);
-      setStatus(`서버 저장 연결 · ${dateLabel(dates[0])}~${dateLabel(dates[6])}`, "success");
+      if (moveActor && !Array.isArray(originRows)) {
+        setStatus("변경·취소 이력을 불러오지 못했습니다. 다시 불러와 주세요.", "warning", { retry: true });
+      } else {
+        setStatus(`서버 저장 연결 · ${dateLabel(dates[0])}~${dateLabel(dates[6])}`, "success");
+      }
       loadSucceeded = true;
     } catch (error) {
       if (sequence !== state.loadSequence) return false;

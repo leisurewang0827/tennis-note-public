@@ -339,17 +339,10 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const note = coachScheduleExceptionLabel(lesson);
                 const laneCoach = coachFromLesson(lesson, policy);
                 const releasedLabel = lesson.historicalReleasedSlot ? "과거 빈자리" : "예약 가능한 빈자리";
-                const participantRows = lessonAssignedToCurrentCoachForTasks(lesson)
-                  ? (lesson.v2Participants || []).filter((participant) => participant.userId && participant.name)
-                  : [];
                 const sourceId = lesson.sourceLessonId || lesson.serverLessonId || lesson.id;
                 const history = sourceId && (!lesson.lessonDate || lesson.lessonDate === originDay) && lanes?.originsAt?.(originDay, lesson.time, String(coach.roleId || coach.id), sourceId);
                 const compact = history?.length && lesson.releasedMakeupSlot;
-                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(compact ? memberName : releasedLabel)
-                  : participantRows.length ? participantRows.map((participant) => {
-                    const balance = coachScheduleParticipantBalance(participant);
-                    return `<span class="coach-slot-participant"><b>${escapeHtml(participant.name)}</b>${balance ? `<em>${escapeHtml(balance)}</em>` : ""}</span>`;
-                  }).join("") : memberMarkup;
+                const primaryMarkup = lesson.releasedMakeupSlot ? escapeHtml(compact ? memberName : releasedLabel) : memberMarkup;
                 const roundOrState = lesson.releasedMakeupSlot
                   ? `${memberName} 불참으로 발생`
                   : coachScheduleRoundLabel(lesson);
@@ -462,6 +455,8 @@ function renderFullSchedule() {
   const policy = loadCoachSchedulePolicy();
   const weekIndex = activeWeekIndex();
   const week = activeScheduleWeek();
+  const originsUnavailable = coachScheduleV2WorkspaceCache?.originWeek === week.startDate
+    && !Array.isArray(coachScheduleV2WorkspaceCache.originRows);
   const sourceLessons = weekLessons();
   const rawLessonsForWeek = filterFullScheduleLessons(
     scheduleFilter === "makeupChange" ? markCoachPendingChangeLessons(sourceLessons) : sourceLessons,
@@ -501,6 +496,7 @@ function renderFullSchedule() {
       </div>
     </div>
     <p class="coach-day-schedule-guide">${scheduleGuide}</p>
+    ${originsUnavailable ? '<p class="coach-day-schedule-guide" role="status">변경·취소 이력을 불러오지 못했습니다. 새로고침해 주세요.</p>' : ""}
     ${scheduleContent}`;
 }
 
