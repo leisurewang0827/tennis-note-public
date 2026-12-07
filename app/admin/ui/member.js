@@ -11,7 +11,7 @@ function closeCleanMemberInlineEditor(nextView) {
   state.inlineMemberTicketId = "";
 }
 
-async function openMemberManagementModal(member, action, ticketId = "") {
+async function openMemberManagementModal(member, action, ticketId = "", directoryRow = null) {
   if (["profile", "app_link"].includes(action)) ticketId = "";
   const targetUserId = member?.serverUserId || "";
   const initialTicket = [...tickets, ...expiredTickets].find((item) => item.serverTicketId === ticketId) || null;
@@ -25,6 +25,9 @@ async function openMemberManagementModal(member, action, ticketId = "") {
     return;
   }
   let refreshedMember = members.find((item) => memberServerUserIds(item).includes(targetUserId));
+  if (!refreshedMember && action === "assign" && directoryRow?.user_id === targetUserId) {
+    refreshedMember = memberFromAdminDirectoryRow(directoryRow);
+  }
   if (!refreshedMember && operationsRole() === "admin" && state.view === "members") {
     // The operational roster intentionally excludes branchless app-signup users.
     // Await the authoritative directory page before deciding that the member vanished.
@@ -104,7 +107,7 @@ async function openManualMemberModal() {
   syncMemberManagementPaymentFields($("#memberManagementForm"), { forcePrice: true });
   syncMemberRegistrationSummary($("#memberManagementForm"));
   window.TennisNoteInputGuard?.markSaved?.("#memberManagementModal");
-  setTimeout(() => $("#memberManagementForm input[name='memberName']")?.focus(), 0);
+  setTimeout(() => $("[data-onsite-member-lookup] input")?.focus(), 0);
 }
 
 function closeMemberManagementModal() {

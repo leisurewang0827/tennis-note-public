@@ -4254,6 +4254,7 @@
       schedule_v2_regular_end_no_future_lesson: "종료할 미래 정규수업이 없습니다. 시간표를 새로고침해 주세요.",
       schedule_v2_regular_revision_past_forbidden: "지난 수업은 이후 정규일정 변경의 기준으로 사용할 수 없습니다.",
       schedule_v2_regular_revision_start_before_source: "선택한 회차보다 앞에서 시작하려면 더 이른 정규수업을 먼저 선택해 주세요.",
+      regular_renewal_priority_reserved: "정규 재등록 우선 시간입니다. 다른 시간을 선택해 주세요.",
       schedule_v2_regular_revision_participants_invalid: "정규수업의 회원·회원권 연결을 확인해 주세요.",
       schedule_v2_regular_revision_unavailable: "예정된 정규수업에서만 이후 일정을 변경할 수 있습니다.",
       schedule_v2_saved_refresh_failed: "저장은 완료됐지만 최신 시간표를 불러오지 못했습니다. 저장 버튼을 다시 누르지 말고 시간표 새로고침을 눌러 주세요.",
