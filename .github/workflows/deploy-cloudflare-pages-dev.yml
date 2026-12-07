@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_sha:
-        description: Exact reviewed DEV 610 artifact inventory SHA-256
+        description: Exact reviewed DEV 611 artifact inventory SHA-256
         required: true
         type: string
 
@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  dev610-metadata:
-    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-610-metadata-preserve-20261207'
+  dev611-metadata:
+    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-611-metadata-preserve-20261207'
     runs-on: ubuntu-latest
     environment: development
     timeout-minutes: 12
@@ -25,7 +25,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
-      EXPECTED_INVENTORY_SHA: 52146d0d0e6d0ad2f253fc15d3b4058651d15f684806cb9305271afe091a054c
+      EXPECTED_INVENTORY_SHA: 1c280903eac70586d622c2470e0d326d3c1516fd8139bf15acef410f3b37bdfc
       REQUESTED_INVENTORY_SHA: ${{ inputs.candidate_sha }}
     steps:
       - uses: actions/checkout@v7

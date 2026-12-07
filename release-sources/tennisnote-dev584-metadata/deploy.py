@@ -17,13 +17,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TRANSPORT = {"_headers", "_redirects", "_worker.js"}
 PROJECT = {"admin": "tennisnote-admin-dev", "member": "tennisnote-app-dev"}
-BASELINE = {"admin": "c0c33892-0753-41eb-8748-c73e162d7e7c", "member": "cc06c21e-3752-4620-9445-74cdde3d8afb"}
+BASELINE = {"admin": "2d76e8bd-2baf-4815-ad85-8650ed9cd9f7", "member": "00e64c4b-c007-4312-9267-5a594de3e3a3"}
 COUNTS = {"admin": 175, "member": 254}
 ORDER = ("member", "admin")
-VERSION = "1.0.610"
-RELEASE = "2026.12.07.06"
-BASE_VERSION = "1.0.609"
-BASE_RELEASE = "2026.12.07.04"
+VERSION = "1.0.611"
+RELEASE = "2026.12.07.08"
+BASE_VERSION = "1.0.610"
+BASE_RELEASE = "2026.12.07.06"
 DEV_PROJECT = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
@@ -141,13 +141,13 @@ def changed_release(site, baseline, change_digests, new):
 
     html = ["index.html"] if site == "admin" else ["index.html", "tennis-note-coach-app/index.html"]
     for path in html:
-        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.610', baseline[path])
+        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.611', baseline[path])
         require(count == 1, "html_metadata_reference_mismatch")
         changed[path] = result
 
     for path in (() if site == "admin" else ("service-worker.js", "tennis-note-coach-app/service-worker.js")):
         result, count = re.subn(rb'(?m)^(const CACHE_NAME = "[^"\r\n]+)(")',
-                                lambda match: match[1] + b"-dev610-2026120706" + match[2], baseline[path])
+                                lambda match: match[1] + b"-dev611-2026120708" + match[2], baseline[path])
         require(count == 1, "cache_key_mismatch")
         changed[path] = result
 
@@ -222,7 +222,7 @@ def verify_published(site, current, checksums):
 
 def main():
     require(os.environ["GITHUB_REPOSITORY"] == "leisurewang0827/tennis-note-public" and
-            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-610-metadata-preserve-20261207" and
+            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-611-metadata-preserve-20261207" and
             os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ["GITHUB_RUN_ATTEMPT"] == "1" and
             os.environ["EXPECTED_INVENTORY_SHA"] == os.environ["REQUESTED_INVENTORY_SHA"], "workflow_context_mismatch")
     data = load_inventory()
@@ -234,7 +234,7 @@ def main():
     baseline = download_bases(sites)
     candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"]) for site in ORDER}
     require(candidate["admin"]["release.json"] == candidate["member"]["release.json"], "candidate_pair_mismatch")
-    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev610"
+    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev611"
     for site in ORDER:
         for name, body in candidate[site].items():
             target = root / site / name
