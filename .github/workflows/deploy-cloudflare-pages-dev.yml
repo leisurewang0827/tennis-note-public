@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_sha:
-        description: Exact reviewed DEV 617 artifact inventory SHA-256
+        description: Exact reviewed DEV 618 artifact inventory SHA-256
         required: true
         type: string
 
@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  dev617-metadata:
-    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-617-metadata-preserve-20261207'
+  dev618-registration:
+    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-618-registration-20261207'
     runs-on: ubuntu-latest
     environment: development
     timeout-minutes: 12
@@ -25,7 +25,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
-      EXPECTED_INVENTORY_SHA: 124a03bf4c24dd46d37fcea3bf90fab48b6ea7cc5a30f9acd38c92bf08aa3668
+      EXPECTED_INVENTORY_SHA: 736fe20c6c15ac11e4118ecbcc7006e3bf3f0584c624abb2c3d5a85365696bbe
       REQUESTED_INVENTORY_SHA: ${{ inputs.candidate_sha }}
     steps:
       - uses: actions/checkout@v7
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Restore exact development assets and publish release metadata only
+      - name: Publish the pinned development registration overlay
         run: python -B release-sources/tennisnote-dev584-metadata/deploy.py

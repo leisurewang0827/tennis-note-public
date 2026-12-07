@@ -17,13 +17,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TRANSPORT = {"_headers", "_redirects", "_worker.js"}
 PROJECT = {"admin": "tennisnote-admin-dev", "member": "tennisnote-app-dev"}
-BASELINE = {"admin": "c80f2c58", "member": "9e4a211c-8889-43be-aafc-a65cba451d87"}
+BASELINE = {"admin": "0ef5ca47", "member": "aff622e9-0361-4c64-be9a-35febcfc8b69"}
 COUNTS = {"admin": 175, "member": 254}
 ORDER = ("member", "admin")
-VERSION = "1.0.617"
-RELEASE = "2026.12.07.16"
-BASE_VERSION = "1.0.616"
-BASE_RELEASE = "2026.12.07.14"
+VERSION = "1.0.618"
+RELEASE = "2026.12.07.18"
+BASE_VERSION = "1.0.617"
+BASE_RELEASE = "2026.12.07.16"
 DEV_PROJECT = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
@@ -124,11 +124,15 @@ def replace_one(content, field, old, new):
     return result
 
 
-def changed_release(site, baseline, change_digests, new):
+def changed_release(site, baseline, change_digests, new, overlay):
     metadata = json.loads(baseline["release.json"])
     require((metadata["version"], metadata["appSurfaceVersion"], metadata["releaseId"]) ==
             (BASE_VERSION, BASE_VERSION, BASE_RELEASE), "baseline_release_mismatch")
     changed = baseline.copy()
+    allowed = {"index.html", "domain/members.js", "events/billing.js", "events/members.js",
+               "schedule-v2-admin.js", "ui/billing.js"} if site == "admin" else set()
+    require(set(overlay) == allowed, "overlay_scope_changed")
+    changed.update({path: b64decode(value, validate=True) for path, value in overlay.items()})
     changed["release.json"] = (json.dumps({
         **metadata, "version": VERSION, "appSurfaceVersion": VERSION, "releaseId": RELEASE, "deployedAt": new["preparedAt"],
     }, ensure_ascii=False, indent=2) + "\n").encode()
@@ -141,13 +145,13 @@ def changed_release(site, baseline, change_digests, new):
 
     html = ["index.html"] if site == "admin" else ["index.html", "tennis-note-coach-app/index.html"]
     for path in html:
-        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.617', baseline[path])
+        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.618', changed[path])
         require(count == 1, "html_metadata_reference_mismatch")
         changed[path] = result
 
     for path in (() if site == "admin" else ("service-worker.js", "tennis-note-coach-app/service-worker.js")):
         result, count = re.subn(rb'(?m)^(const CACHE_NAME = "[^"\r\n]+)(")',
-                                lambda match: match[1] + b"-dev617-2026120716" + match[2], baseline[path])
+                                lambda match: match[1] + b"-dev618-2026120718" + match[2], baseline[path])
         require(count == 1, "cache_key_mismatch")
         changed[path] = result
 
@@ -222,7 +226,7 @@ def verify_published(site, current, checksums):
 
 def main():
     require(os.environ["GITHUB_REPOSITORY"] == "leisurewang0827/tennis-note-public" and
-            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-617-metadata-preserve-20261207" and
+            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-618-registration-20261207" and
             os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ["GITHUB_RUN_ATTEMPT"] == "1" and
             os.environ["EXPECTED_INVENTORY_SHA"] == os.environ["REQUESTED_INVENTORY_SHA"], "workflow_context_mismatch")
     data = load_inventory()
@@ -232,16 +236,16 @@ def main():
         require(read_deployment(site) == BASELINE[site], "beginning_canonical_target_moved:" + site)
 
     baseline = download_bases(sites)
-    candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"]) for site in ORDER}
+    candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"], sites[site]["overlay"]) for site in ORDER}
     require(candidate["admin"]["release.json"] == candidate["member"]["release.json"], "candidate_pair_mismatch")
-    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev617"
+    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev618"
     for site in ORDER:
         for name, body in candidate[site].items():
             target = root / site / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
         confirm_before(site, read_deployment, baseline[site])
-    print(json.dumps({"baselinePairVerified": BASELINE, "assetCounts": COUNTS, "changes": {"admin": 3, "member": 6}}), flush=True)
+    print(json.dumps({"baselinePairVerified": BASELINE, "assetCounts": COUNTS, "changes": {site: len(sites[site]["changes"]) for site in ORDER}}), flush=True)
 
     for site in ORDER:
         confirm_before(site, read_deployment, baseline[site])
