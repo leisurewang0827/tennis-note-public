@@ -58,6 +58,15 @@ function bindDelegatedEvents() {
   });
 
   document.addEventListener("input", (event) => {
+    if (event.target.id === "coachQuickAddSearch" && state.coachQuickAdd) {
+      const draft = state.coachQuickAdd;
+      const workspace = scheduleV2CoachWorkspace();
+      draft.ticketSearch = event.target.value;
+      draft.ticketId = "";
+      $("#coachQuickAddResults").innerHTML = coachQuickAddTicketOptions(coachQuickAddTickets(workspace), workspace);
+      $("[data-save-coach-quick-add]").disabled = true;
+      return;
+    }
     const modalComment = event.target.closest("[data-modal-coach-comment]");
     if (modalComment) updateLessonCompletionUi(modalComment.dataset.modalCoachComment);
 
@@ -91,6 +100,10 @@ function bindDelegatedEvents() {
 
   document.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
+    if (event.target.id === "coachQuickAddSearch" && event.key === "Enter") {
+      event.preventDefault();
+      return;
+    }
     const draftKeywords = event.target.closest("[data-log-comment-keywords], [data-log-participant-keywords]");
     if (draftKeywords && event.key === "Enter") {
       event.preventDefault();
@@ -444,11 +457,20 @@ function bindDelegatedEvents() {
       return;
     }
 
+    const quickAddTicket = event.target.closest("[data-coach-add-ticket]");
+    if (quickAddTicket && state.coachQuickAdd && !state.coachQuickAdd.saving) {
+      state.coachQuickAdd.ticketId = quickAddTicket.dataset.coachAddTicket;
+      $("#coachQuickAddResults").querySelectorAll("[data-coach-add-ticket]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button === quickAddTicket));
+      });
+      $("[data-save-coach-quick-add]").disabled = false;
+      return;
+    }
+
     const quickAddKind = event.target.closest("[data-coach-add-kind]");
     if (quickAddKind && state.coachQuickAdd) {
       state.coachQuickAdd.kind = quickAddKind.dataset.coachAddKind;
-      state.coachQuickAdd.ticketId = $("#coachQuickAddTicket")?.value || state.coachQuickAdd.ticketId;
-      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || state.coachQuickAdd.note;
+      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || "";
       state.coachQuickAdd.validationMessage = "";
       renderLessonEditModal();
       return;
@@ -457,16 +479,13 @@ function bindDelegatedEvents() {
     const quickAddDuration = event.target.closest("[data-coach-add-duration]");
     if (quickAddDuration && state.coachQuickAdd) {
       state.coachQuickAdd.durationMinutes = Number(quickAddDuration.dataset.coachAddDuration) || 20;
-      state.coachQuickAdd.ticketId = $("#coachQuickAddTicket")?.value || state.coachQuickAdd.ticketId;
-      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || state.coachQuickAdd.note;
+      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || "";
       state.coachQuickAdd.validationMessage = "";
       renderLessonEditModal();
       return;
     }
 
     if (event.target.closest("[data-save-coach-quick-add]")) {
-      state.coachQuickAdd.ticketId = $("#coachQuickAddTicket")?.value || "";
-      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || "";
       saveCoachQuickAdd();
       return;
     }

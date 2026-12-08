@@ -595,6 +595,23 @@ function renderLessonEditModal() {
   if (state.editingLessonId) updateLessonCompletionUi(state.editingLessonId);
 }
 
+function coachQuickAddTicketOptions(tickets, workspace) {
+  const { ticketSearch = "", ticketId } = state.coachQuickAdd;
+  const memberNames = new Map((workspace?.members || []).map(({ id, name }) => [id, name]));
+  const query = ticketSearch.normalize("NFC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const options = tickets.map((ticket) => {
+    const names = coachQuickAddParticipantIds(ticket)
+      .map((id) => memberNames.get(id)).filter(Boolean).join(" · ") || "회원";
+    const searchableNames = names.normalize("NFC").toLowerCase().replace(/\s/g, "");
+    if (!query.every((word) => searchableNames.includes(word))) return "";
+    return `<button type="button" data-coach-add-ticket="${escapeHtml(ticket.id)}" aria-pressed="${ticketId === ticket.id}">
+      <strong>${escapeHtml(names)}</strong><small>${escapeHtml(ticket.productName || "회원권")} · 잔여 ${Number(ticket.remainingSessions)}회</small>
+    </button>`;
+  }).join("");
+  if (options) return options;
+  return `<p role="status">${tickets.length ? "검색 결과가 없습니다." : "선택한 시간에 사용할 수 있는 담당 회원권이 없습니다."}</p>`;
+}
+
 function renderCoachQuickAddPanel() {
   const draft = state.coachQuickAdd;
   if (!draft) return "";
@@ -602,12 +619,8 @@ function renderCoachQuickAddPanel() {
   const coach = policy.coaches.find((item) => String(item.roleId || item.id) === String(draft.coachRoleId || ""));
   const access = coach ? coachSlotAccess(coach, draft.day, draft.time, scheduleBlockMinutes, policy) : { reason: "available" };
   const lockedOverride = access.reason === "locked_time_override";
-  const ticketChoices = coachQuickAddTicketChoices();
-  const tickets = ticketChoices.filter((choice) => choice.availability.available).map((choice) => choice.ticket);
-  const ticketOptions = ticketChoices.map(({ ticket, availability }) => {
-    const reason = availability.reason ? ` · ${availability.reason}` : "";
-    return `<option value="${escapeHtml(ticket.id)}" ${draft.ticketId === ticket.id ? "selected" : ""} ${availability.available ? "" : "disabled"}>${escapeHtml(`${coachQuickAddTicketLabel(ticket)}${reason}`)}</option>`;
-  }).join("");
+  const workspace = scheduleV2CoachWorkspace();
+  const tickets = coachQuickAddTickets(workspace);
   const writeModeLabel = policy.coachSingleAddMode === "immediate"
     ? "저장하면 바로 시간표에 반영됩니다."
     : policy.coachSingleAddMode === "blocked"
@@ -624,23 +637,20 @@ function renderCoachQuickAddPanel() {
         <button type="button" class="${draft.kind === "regular" ? "is-active" : ""}" data-coach-add-kind="regular">정규</button>
         <button type="button" class="${draft.kind === "makeup" ? "is-active" : ""}" data-coach-add-kind="makeup">보강</button>
       </div>
-      <label class="wide lesson-required-field">
-        <span>회원권 <small>필수</small></span>
-        <select id="coachQuickAddTicket" required>
-          <option value="">회원을 선택해 주세요</option>
-          ${ticketOptions}
-        </select>
+      <label class="wide lesson-required-field" for="coachQuickAddSearch">
+        <span>회원 검색</span>
+        <input id="coachQuickAddSearch" type="search" placeholder="이름으로 검색" autocomplete="off" value="${escapeHtml(draft.ticketSearch || "")}" />
       </label>
+      <div class="wide coach-quick-ticket-results" id="coachQuickAddResults" role="group" aria-label="선택 가능한 회원권">${coachQuickAddTicketOptions(tickets, workspace)}</div>
       <div class="wide coach-quick-duration" role="group" aria-label="수업 시간">${durationOptions}</div>
       <label class="wide">
         <span>메모 <small>선택</small></span>
         <input id="coachQuickAddNote" type="text" maxlength="200" value="${escapeHtml(draft.note || "")}" placeholder="예: 브레이크 시간 협의 등록" />
       </label>
       ${draft.validationMessage ? `<p class="validation-text wide">${escapeHtml(draft.validationMessage)}</p>` : ""}
-      ${ticketChoices.length ? "" : '<p class="validation-text wide">담당 회원권이 없습니다. 관리자에게 회원권 상태와 담당 코치를 확인해 주세요.</p>'}
       <p class="permission-note wide">회원에게는 브레이크 시간이 열리지 않습니다. ${writeModeLabel}</p>
       <div class="actions wide">
-        <button class="approve-button" type="button" data-save-coach-quick-add ${tickets.length ? "" : "disabled"}>시간표에 등록</button>
+        <button class="approve-button" type="button" data-save-coach-quick-add ${!draft.saving && tickets.some((ticket) => ticket.id === draft.ticketId) ? "" : "disabled"}>시간표에 등록</button>
         <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
       </div>
     </form>`;

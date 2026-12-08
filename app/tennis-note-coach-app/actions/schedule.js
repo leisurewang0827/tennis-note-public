@@ -514,12 +514,14 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
 
 async function saveCoachQuickAdd() {
   const draft = state.coachQuickAdd;
+  if (!draft || draft.saving) return;
   const workspace = scheduleV2CoachWorkspace();
-  const ticketId = $("#coachQuickAddTicket")?.value || "";
-  const ticket = (workspace?.tickets || []).find((item) => item.id === ticketId);
+  const ticket = coachQuickAddTickets(workspace).find((item) => item.id === draft.ticketId);
   const note = $("#coachQuickAddNote")?.value.trim() || "";
-  if (!draft || !ticket) {
-    if (draft) draft.validationMessage = "회원권을 선택해 주세요.";
+  draft.note = note;
+  if (!ticket) {
+    draft.ticketId = "";
+    draft.validationMessage = "사용할 수 있는 회원권을 선택해 주세요.";
     renderLessonEditModal();
     return;
   }
@@ -530,8 +532,7 @@ async function saveCoachQuickAdd() {
     renderLessonEditModal();
     return;
   }
-  const participants = (ticket.participantUserIds || [ticket.ownerUserId])
-    .filter(Boolean)
+  const participants = coachQuickAddParticipantIds(ticket)
     .map((userId) => ({ userId, ticketId: ticket.id }));
   if (!participants.length) {
     draft.validationMessage = "회원권 참여자를 확인할 수 없습니다.";
@@ -544,6 +545,7 @@ async function saveCoachQuickAdd() {
     renderLessonEditModal();
     return;
   }
+  draft.saving = true;
   draft.validationMessage = "서버에서 시간과 회원권을 확인하고 있습니다.";
   renderLessonEditModal();
   try {
@@ -561,7 +563,7 @@ async function saveCoachQuickAdd() {
       target_note: note || null,
     });
     const normalized = Array.isArray(result) ? result[0] || {} : result || {};
-    closeLessonEditor();
+    if (state.coachQuickAdd === draft) closeLessonEditor();
     coachScheduleV2WorkspaceCache = null;
     await syncCoachScheduleV2({ force: true });
     renderAll();
@@ -583,10 +585,11 @@ async function saveCoachQuickAdd() {
       schedule_v2_coach_slot_forbidden: "이 시간은 코치 수동 등록이 허용되지 않습니다.",
     };
     const key = Object.keys(messages).find((candidate) => code.includes(candidate));
-    state.coachQuickAdd.validationMessage = slotReasonMessages[slotReason]
+    draft.saving = false;
+    draft.validationMessage = slotReasonMessages[slotReason]
       || messages[key]
       || "수업을 저장하지 못했습니다. 시간표를 새로고침한 뒤 다시 시도해 주세요.";
-    renderLessonEditModal();
+    if (state.coachQuickAdd === draft) renderLessonEditModal();
   }
 }
 
