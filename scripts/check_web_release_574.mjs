@@ -427,6 +427,18 @@ const web618 = {
   version: "1.0.618",
   releaseId: "2026.12.08.01",
 };
+const web619 = {
+  branch: "codex/coach-ticket-picker-20261208",
+  title: "Release Tennis Note web 1.0.619",
+  base: "5fe3eeca028fcdea992e770ca4ed6262ef12d1af",
+  reviewed: "cb4c05f362d180a350347213b33fddff5e19fa25",
+  changes: [
+    "M\tscripts/check_r3_purchase_identity_admission.mjs",
+    "M\tscripts/check_web_release_574.mjs",
+  ].sort(),
+  version: "1.0.619",
+  releaseId: "2026.12.08.03",
+};
 const workflows = {
   "Tennis Note Public PWA CI": ".github/workflows/tennisnote-public-ci.yml",
   "Deploy Tennis Note short URLs": ".github/workflows/deploy-cloudflare-pages.yml",
@@ -622,4 +634,8 @@ export function verifyWebRelease617(mode, event, env = process.env) {
 
 export function verifyWebRelease618(mode, event, env = process.env) {
   return verifyWebRelease(mode, event, env, web618);
+}
+
+export function verifyWebRelease619(mode, event, env = process.env) {
+  return verifyWebRelease(mode, event, env, web619);
 }
