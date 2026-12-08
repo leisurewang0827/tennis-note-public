@@ -30,46 +30,25 @@ function coachQuickAddOperationKey(prefix = "coach-add") {
   return `${prefix}-${random}`.slice(0, 120);
 }
 
-function coachQuickAddTicketAvailability(ticket = {}) {
-  const targetDate = state.coachQuickAdd?.date || localDateKey();
-  if (String(ticket.coachRoleId || "") !== String(state.coachQuickAdd?.coachRoleId || "")) {
-    return { visible: false, available: false, reason: "" };
-  }
-  if (!["regular", "group"].includes(ticket.productKind)) {
-    return { visible: false, available: false, reason: "" };
-  }
-  if (ticket.status !== "active") {
-    return { visible: true, available: false, reason: ticket.status === "paused" ? "일시정지" : "사용 불가" };
-  }
-  if (Number(ticket.remainingSessions) <= 0) {
-    return { visible: true, available: false, reason: "잔여 횟수 없음" };
-  }
-  if (ticket.startsOn && targetDate < ticket.startsOn) {
-    return { visible: true, available: false, reason: `${ticket.startsOn}부터 사용 가능` };
-  }
-  if (ticket.expiresOn && targetDate > ticket.expiresOn) {
-    return { visible: true, available: false, reason: "이용기간 만료" };
-  }
-  return { visible: true, available: true, reason: "" };
+function coachQuickAddParticipantIds(ticket) {
+  const participants = (ticket.participantUserIds || []).filter(Boolean);
+  return participants.length ? participants : [ticket.ownerUserId].filter(Boolean);
 }
 
-function coachQuickAddTicketChoices() {
-  const workspace = scheduleV2CoachWorkspace();
-  return (workspace?.tickets || []).map((ticket) => ({
-    ticket,
-    availability: coachQuickAddTicketAvailability(ticket),
-  })).filter((choice) => choice.availability.visible);
-}
-
-function coachQuickAddTickets() {
-  return coachQuickAddTicketChoices()
-    .filter((choice) => choice.availability.available)
-    .map((choice) => choice.ticket);
-}
-
-function coachQuickAddTicketLabel(ticket = {}) {
-  const workspace = scheduleV2CoachWorkspace();
-  const memberMap = new Map((workspace?.members || []).map((member) => [member.id, member.name || "회원"]));
-  const names = (ticket.participantUserIds || [ticket.ownerUserId]).map((userId) => memberMap.get(userId)).filter(Boolean);
-  return `${names.join(" · ") || "회원"} · ${ticket.productName || "회원권"} · 잔여 ${Number(ticket.remainingSessions) || 0}회`;
+function coachQuickAddTickets(workspace = scheduleV2CoachWorkspace()) {
+  const draft = state.coachQuickAdd;
+  if (!draft?.coachRoleId) return [];
+  const today = localDateKey();
+  const targetDate = draft.date || today;
+  const requiredExpiry = targetDate < today ? today : targetDate;
+  return (workspace?.tickets || []).filter((ticket) => (
+    String(ticket.coachRoleId || "") === String(draft.coachRoleId)
+    && ["regular", "group"].includes(ticket.productKind)
+    && ticket.status === "active"
+    && Number(ticket.remainingSessions) > 0
+    && !ticket.refundHoldRefundId && !ticket.refundHoldAt
+    && coachQuickAddParticipantIds(ticket).length > 0
+    && (!ticket.startsOn || ticket.startsOn <= targetDate)
+    && (!ticket.expiresOn || ticket.expiresOn >= requiredExpiry)
+  ));
 }

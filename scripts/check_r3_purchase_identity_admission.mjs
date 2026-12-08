@@ -1012,6 +1012,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.618')) {
         const { verifyWebRelease618 } = await import('./check_web_release_574.mjs');
         verifyWebRelease618(process.argv[2], r563Event);
+      } else if (r563Event.pull_request?.head?.ref === 'codex/coach-ticket-picker-20261208' ||
+          (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '5fe3eeca028fcdea992e770ca4ed6262ef12d1af' &&
+           r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.619')) {
+        const { verifyWebRelease619 } = await import('./check_web_release_574.mjs');
+        verifyWebRelease619(process.argv[2], r563Event);
       } else if (r563Event.pull_request?.head?.ref === 'codex/tennisnote-android-update-161-20261207' ||
           (process.env.GITHUB_EVENT_NAME === 'push' && r563Event.before === '8e53cba9d8ef5f20b0c06e5c5120e969db1b86e6' &&
            r563Event.head_commit?.message?.split('\n', 1)[0] === 'Release Tennis Note web 1.0.611')) {
