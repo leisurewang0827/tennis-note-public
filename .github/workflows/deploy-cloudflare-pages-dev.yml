@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_sha:
-        description: Exact reviewed DEV 620 artifact inventory SHA-256
+        description: Exact reviewed DEV 622 artifact inventory SHA-256
         required: true
         type: string
 
@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  dev620-coach-picker:
-    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-620-coach-ticket-picker-20261208'
+  dev622-update-notice:
+    if: github.repository == 'leisurewang0827/tennis-note-public' && github.ref == 'refs/heads/codex/tennisnote-dev-622-update-notice-162-20261210'
     runs-on: ubuntu-latest
     environment: development
     timeout-minutes: 12
@@ -25,7 +25,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
-      EXPECTED_INVENTORY_SHA: 71033aacd238f7d69f6ada94ba284955b648e18017f3a6cd33cc410c7b11924d
+      EXPECTED_INVENTORY_SHA: 8f1f1159964334068b95161df8b9e7661a5137af04020929a0e170643954a847
       REQUESTED_INVENTORY_SHA: ${{ inputs.candidate_sha }}
     steps:
       - uses: actions/checkout@v7
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Publish pinned coach picker to Seoul development
+      - name: Publish pinned update notice metadata to Seoul development
         run: python -B release-sources/tennisnote-dev584-metadata/deploy.py

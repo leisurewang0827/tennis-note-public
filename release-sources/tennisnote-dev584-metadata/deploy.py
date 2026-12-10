@@ -17,13 +17,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TRANSPORT = {"_headers", "_redirects", "_worker.js"}
 PROJECT = {"admin": "tennisnote-admin-dev", "member": "tennisnote-app-dev"}
-BASELINE = {"admin": "95815956", "member": "b0f791a7-07ad-4e8e-b420-1e13433800fd"}
+BASELINE = {"admin": "4ccfd3fa", "member": "cf4b6658-a18d-47f4-9d15-06607c6d8b5a"}
 COUNTS = {"admin": 175, "member": 254}
 ORDER = ("member", "admin")
-VERSION = "1.0.620"
-RELEASE = "2026.12.08.04"
-BASE_VERSION = "1.0.619"
-BASE_RELEASE = "2026.12.08.02"
+VERSION = "1.0.622"
+RELEASE = "2026.12.10.02"
+BASE_VERSION = "1.0.620"
+BASE_RELEASE = "2026.12.08.04"
 DEV_PROJECT = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
@@ -129,8 +129,13 @@ def changed_release(site, baseline, change_digests, new, overlay, *, check_delta
     require((metadata["version"], metadata["appSurfaceVersion"], metadata["releaseId"]) ==
             (BASE_VERSION, BASE_VERSION, BASE_RELEASE), "baseline_release_mismatch")
     changed = baseline.copy()
-    require(set(overlay) == (set(['tennis-note-coach-app/actions/schedule.js', 'tennis-note-coach-app/domain/tasks.js', 'tennis-note-coach-app/events/delegated.js', 'tennis-note-coach-app/index.html', 'tennis-note-coach-app/styles.css', 'tennis-note-coach-app/views/schedule.js']) if site == "member" else set()), "picker_overlay_scope_changed")
-    changed.update({path: b64decode(raw, validate=True) for path, raw in overlay.items()})
+    require(not overlay, "unexpected_product_overlay")
+    before_policy = json.loads(json.dumps(metadata["nativePlatforms"]))
+    expected_policy = json.loads(json.dumps(before_policy))
+    expected_policy["android"].update(latestVersion="1.0.619", latestBuild=162)
+    expected_policy["ios"]["latestVersion"] = "1.0.619"
+    require(expected_policy == {'android': {'minimumVersion': '1.0.245', 'minimumBuild': 55, 'latestVersion': '1.0.619', 'latestBuild': 162, 'availability': 'available', 'preparedVersion': None, 'preparedBuild': None, 'preparedAvailability': 'not_verified', 'storeUrl': 'https://play.google.com/store/apps/details?id=com.tennisclubhouse.tennisnote'}, 'ios': {'minimumVersion': '1.0.260', 'minimumBuild': 59, 'latestVersion': '1.0.619', 'latestBuild': None, 'availability': 'available', 'latestBuildVerification': 'not_verified', 'preparedVersion': None, 'preparedBuild': None, 'preparedAvailability': 'not_verified', 'storeUrl': 'https://apps.apple.com/app/id6790994818'}}, "unexpected_native_policy_baseline")
+    metadata["nativePlatforms"] = expected_policy
     changed["release.json"] = (json.dumps({
         **metadata, "version": VERSION, "appSurfaceVersion": VERSION, "releaseId": RELEASE, "deployedAt": new["preparedAt"],
     }, ensure_ascii=False, indent=2) + "\n").encode()
@@ -139,17 +144,26 @@ def changed_release(site, baseline, change_digests, new, overlay, *, check_delta
     for field, old, value in (("version", BASE_VERSION, VERSION), ("appSurfaceVersion", BASE_VERSION, VERSION),
                               ("releaseId", BASE_RELEASE, RELEASE), ("deployedAt", metadata["deployedAt"], new["preparedAt"])):
         release_js = replace_one(release_js, field, old, value)
+    store_start = release_js.index(b"    store: {")
+    store_end = release_js.index(b"    prepared:", store_start)
+    store = release_js[store_start:store_end]
+    for old, value in ((b'androidVersion: "1.0.474"', b'androidVersion: "1.0.619"'),
+                       (b'androidBuild: 103', b'androidBuild: 162'),
+                       (b'iosVersion: "1.0.610"', b'iosVersion: "1.0.619"')):
+        require(store.count(old) == 1, "store_baseline_mismatch")
+        store = store.replace(old, value)
+    release_js = release_js[:store_start] + store + release_js[store_end:]
     changed["shared/tennisnote-release.js"] = release_js
 
     html = ["index.html"] if site == "admin" else ["index.html", "tennis-note-coach-app/index.html"]
     for path in html:
-        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.620', changed[path])
+        result, count = re.subn(rb'(tennisnote-release\.js)\?v=[a-zA-Z0-9.\-]+', rb'\g<1>?v=1.0.622', changed[path])
         require(count == 1, "html_metadata_reference_mismatch")
         changed[path] = result
 
     for path in (() if site == "admin" else ("service-worker.js", "tennis-note-coach-app/service-worker.js")):
         result, count = re.subn(rb'(?m)^(const CACHE_NAME = "[^"\r\n]+)(")',
-                                lambda match: match[1] + b"-dev620-2026120804" + match[2], baseline[path])
+                                lambda match: match[1] + b"-dev622-2026121002" + match[2], baseline[path])
         require(count == 1, "cache_key_mismatch")
         changed[path] = result
 
@@ -224,7 +238,7 @@ def verify_published(site, current, checksums):
 
 def main():
     require(os.environ["GITHUB_REPOSITORY"] == "leisurewang0827/tennis-note-public" and
-            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-620-coach-ticket-picker-20261208" and
+            os.environ["GITHUB_REF"] == "refs/heads/codex/tennisnote-dev-622-update-notice-162-20261210" and
             os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ["GITHUB_RUN_ATTEMPT"] == "1" and
             os.environ["EXPECTED_INVENTORY_SHA"] == os.environ["REQUESTED_INVENTORY_SHA"], "workflow_context_mismatch")
     data = load_inventory()
@@ -236,7 +250,7 @@ def main():
     baseline = download_bases(sites)
     candidate = {site: changed_release(site, baseline[site], sites[site]["changes"], data["new"], sites[site]["overlay"]) for site in ORDER}
     require(candidate["admin"]["release.json"] == candidate["member"]["release.json"], "candidate_pair_mismatch")
-    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev620"
+    root = Path(os.environ["RUNNER_TEMP"]) / "tennisnote-dev622"
     for site in ORDER:
         for name, body in candidate[site].items():
             target = root / site / name
