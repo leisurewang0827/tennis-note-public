@@ -29,7 +29,7 @@ function registerPwaServiceWorker() {
   const coachPortal = window.TennisNoteRuntimeEnvironment?.resolvePortal?.("coach");
   window.TennisNoteReleaseUpdater?.start({
     manifestUrl: "../release.json",
-    workerUrl: "./service-worker.js?v=1.0.619",
+    workerUrl: "./service-worker.js?v=1.0.621",
     remoteAppUrl: coachPortal?.ok ? coachPortal.url : "",
   });
 }
