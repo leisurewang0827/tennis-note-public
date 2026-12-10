@@ -84,7 +84,7 @@ test("공개 상태가 미확인으로 바뀌면 Android store 안내는 fail cl
 test("iOS 공개 버전은 확인값을 사용하고 빌드 번호는 추정하지 않는다", () => {
   assert.deepEqual(productionCandidate.nativePlatforms.ios, {
     minimumVersion: "1.0.260", minimumBuild: 59,
-    latestVersion: "1.0.610", latestBuild: null,
+    latestVersion: "1.0.619", latestBuild: null,
     availability: "available", latestBuildVerification: "not_verified",
     preparedVersion: null, preparedBuild: null, preparedAvailability: "not_verified",
     storeUrl: "https://apps.apple.com/app/id6790994818",
@@ -94,9 +94,38 @@ test("iOS 공개 버전은 확인값을 사용하고 빌드 번호는 추정하�
   assert.equal(former.status, "optional");
   assert.equal(former.policy.storeUrl, "https://apps.apple.com/app/id6790994818");
   assert.equal(updater().evaluateNativeUpdate(productionCandidate, { platform: "ios", version: "1.0.600", build: 157 }).status, "optional");
-  for (const app of [{ version: "1.0.610", build: 1 }, { version: "1.0.611", build: 162 }]) {
+  for (const app of [{ version: "1.0.619", build: 1 }, { version: "1.0.620", build: 162 }]) {
     assert.equal(updater().evaluateNativeUpdate(productionCandidate, { platform: "ios", ...app }).status, "current");
   }
+});
+
+test("공개 619 안내는 610~618에서 선택형이고 162에서는 사라지며 기존 필수 경계를 보존한다", () => {
+  const api = updater();
+  for (const [platform, minimumVersion, minimumBuild] of [["android", "1.0.245", 55], ["ios", "1.0.260", 59]]) {
+    const policy = productionCandidate.nativePlatforms[platform];
+    assert.equal(policy.latestVersion, "1.0.619");
+    assert.equal(policy.availability, "available");
+    assert.equal(policy.minimumVersion, minimumVersion);
+    assert.equal(policy.minimumBuild, minimumBuild);
+    for (let patch = 610; patch <= 618; patch += 1) {
+      const result = api.evaluateNativeUpdate(productionCandidate, { platform, version: `1.0.${patch}`, build: 161 });
+      assert.equal(result.status, "optional", `${platform} ${patch}`);
+      assert.equal(result.policy.storeUrl, policy.storeUrl);
+    }
+    assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform, version: "1.0.619", build: 162 }).status, "current");
+    assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform, version: "1.0.620", build: 163 }).status, "current");
+    assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform, version: minimumVersion, build: minimumBuild - 1 }).status, "required");
+    assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform, version: minimumVersion, build: minimumBuild }).status, "optional");
+    assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform, version: "1.0.1", build: 1 }).status, "required");
+    const unverified = structuredClone(productionCandidate);
+    Object.assign(unverified.nativePlatforms[platform], { availability: "under_review", preparedVersion: "9.9.999", preparedBuild: 9999 });
+    assert.equal(api.evaluateNativeUpdate(unverified, { platform, version: "1.0.610", build: 161 }).status, "current");
+  }
+  assert.equal(productionCandidate.nativePlatforms.android.latestBuild, 162);
+  assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform: "android", version: "1.0.619", build: 161 }).status, "optional");
+  // iOS 공개 버전과 빌드의 현재 콘솔 연결은 미확인이다. 임의 빌드 차단을 만들지 않는다.
+  assert.equal(productionCandidate.nativePlatforms.ios.latestBuild, null);
+  assert.equal(api.evaluateNativeUpdate(productionCandidate, { platform: "ios", version: "1.0.619", build: 161 }).status, "current");
 });
 
 test("공개 버전이 없거나 준비본만 있으면 설치 셸 값으로 추정하지 않는다", () => {

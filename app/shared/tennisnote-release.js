@@ -13,10 +13,10 @@
       iosBuild: 101,
     },
     store: {
-      androidVersion: "1.0.610",
-      androidBuild: 161,
+      androidVersion: "1.0.619",
+      androidBuild: 162,
       androidAvailability: "available",
-      iosVersion: "1.0.610",
+      iosVersion: "1.0.619",
       iosBuild: null,
       iosAvailability: "available",
     },

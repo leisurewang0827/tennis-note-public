@@ -8,8 +8,8 @@
     "android": {
       "minimumVersion": "1.0.245",
       "minimumBuild": 55,
-      "latestVersion": "1.0.610",
-      "latestBuild": 161,
+      "latestVersion": "1.0.619",
+      "latestBuild": 162,
       "availability": "available",
       "preparedVersion": null,
       "preparedBuild": null,
@@ -19,7 +19,7 @@
     "ios": {
       "minimumVersion": "1.0.260",
       "minimumBuild": 59,
-      "latestVersion": "1.0.610",
+      "latestVersion": "1.0.619",
       "latestBuild": null,
       "availability": "available",
       "latestBuildVerification": "not_verified",
