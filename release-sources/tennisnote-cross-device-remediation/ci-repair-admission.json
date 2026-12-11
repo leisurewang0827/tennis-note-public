@@ -30,7 +30,7 @@
     ".github/workflows/tennisnote-public-ci.yml"
   ],
   "supportFiles": {
-    "scripts/check_cross_device_ci_repair.py": "1c082c845cc3d334b08a743fb19273443b0d5527792114f0d4a7f2beaf4da814",
+    "scripts/check_cross_device_ci_repair.py": "541762f7ce0e0085833299dc8e59efa9ac264a9794b3b54c5fe20d38febf5e76",
     "scripts/verify-ci-repair.sh": "c0c11f9b1539ee763140fbfc2f9f151f185bfcb75095bd60de79b1d9404841f4"
   },
   "workflowPath": ".github/workflows/tennisnote-public-ci.yml",
@@ -60,5 +60,7 @@
     "scripts/check_cross_device_ci_repair.py",
     "release-sources/tennisnote-cross-device-remediation/ci-repair-admission.json",
     ".github/workflows/tennisnote-public-ci.yml"
-  ]
+  ],
+  "previousCandidateCommit": "1319867b20af07aa8bfe9be25e98861491df17ae",
+  "previousCandidateTree": "55d259810eabae677e7a4dc80391482febbd7199"
 }

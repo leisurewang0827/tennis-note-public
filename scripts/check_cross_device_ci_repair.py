@@ -14,7 +14,22 @@ def need(ok,code):
     if not ok:raise ValueError(code)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def exact(x):return bool(re.fullmatch('[a-f0-9]{40}',x or ''))
-def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,stderr=subprocess.DEVNULL)
+def safe_read(cmd,kind):
+    try:return subprocess.check_output(cmd,cwd=ROOT,stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as e:
+        stderr=(e.stderr or b'').decode('utf-8',errors='replace')
+        http=re.search(r'HTTP (\d{3})',stderr)
+        categories=[('Resource not accessible by integration','integration_access'),('authentication','authentication'),('Not Found','not_found'),('bad object','bad_object'),('unknown revision','unknown_revision'),('not a git repository','not_git_repository'),('ambiguous argument','ambiguous_revision')]
+        hint=next((label for text,label in categories if text.lower() in stderr.lower()),'unclassified')
+        # Raw argv/stderr/stdout, URLs and environment values are never emitted.
+        operation=cmd[1] if kind=='git' else 'api'
+        public_target=None
+        if kind=='git':
+            public_target=next((x for x in cmd[2:] if re.fullmatch(r'[0-9a-f]{40}(?::(?:app|scripts|tests|release-sources|\.github)/[a-zA-Z0-9_./-]+|\^\{tree\})?',x)),None)
+        elif re.fullmatch(r'repos/leisurewang0827/tennis-note-public/actions/(?:runs|jobs)/[0-9]+(?:/logs)?',cmd[-1]):
+            public_target=cmd[-1]
+        raise ValueError('read_failure:'+json.dumps({'kind':kind,'operation':operation,'publicTarget':public_target,'exit':e.returncode,'http':http.group(1) if http else None,'stderrCategory':hint},sort_keys=True)) from None
+def git(*args):return safe_read(['git',*args],'git')
 def blob(rev,p):return git('show',rev+':'+p)
 def tree(rev):return git('rev-parse',rev+'^{tree}').decode().strip()
 def parents(rev):return git('show','-s','--format=%P',rev).decode().strip().split()
@@ -22,7 +37,7 @@ def changed(a,b):return set(git('diff','--name-only','--no-renames',a,b).decode(
 def hashes(rev,p):
     listed=git('ls-tree','-r','--name-only',rev,'--',p).decode().splitlines()
     return sha(blob(rev,p)) if p in listed else None
-def api(path):return subprocess.check_output(['gh','api','repos/'+REPO+'/'+path],stderr=subprocess.DEVNULL)
+def api(path):return safe_read(['gh','api','repos/'+REPO+'/'+path],'gh_api')
 def prior_core(c):
     run=json.loads(api('actions/runs/48716272826'))
     need(run['head_sha']==OLD and run['event']=='pull_request' and run['run_attempt']==1 and run['status']=='completed' and run['conclusion']=='failure','prior_run_changed')
@@ -51,13 +66,17 @@ def verify(candidate,expected,check_prior=True):
     need((ROOT/old_checker).read_bytes()==blob(OLD,old_checker),'original_checker_changed')
     spec=importlib.util.spec_from_file_location('original_admission',ROOT/old_checker)
     original=importlib.util.module_from_spec(spec);spec.loader.exec_module(original)
+    original.git=git  # Same bytes/arguments; expose safe diagnostics for old Git reads too.
     original.verify(OLD,c['originalAdmissionSha256'])
     ps=parents(candidate)
     preserved=c['preservedSupportCommit'];fix=c['preservedCorrectionCommit']
-    need(ps==[preserved] and preserved=='aa2661dfb847e9dab4adc4533b25aac5791f4159','preserved_support_parent_changed')
+    previous=c['previousCandidateCommit']
+    need(previous=='1319867b20af07aa8bfe9be25e98861491df17ae' and ps==[previous],'previous_candidate_parent_changed')
+    need(tree(previous)==c['previousCandidateTree'] and c['previousCandidateTree']=='55d259810eabae677e7a4dc80391482febbd7199','previous_candidate_tree_changed')
+    need(parents(previous)==[preserved] and preserved=='aa2661dfb847e9dab4adc4533b25aac5791f4159','preserved_support_parent_changed')
     need(tree(preserved)==c['preservedSupportTree'] and c['preservedSupportTree']=='686e447b55b5bd0ddfee5e6487a4f7305a0d05fa','preserved_support_tree_changed')
     need(parents(preserved)==[fix] and fix=='8543d5df531ec6bbef30eddca133b63901252f97','preserved_correction_changed')
-    need(changed(preserved,candidate)==set(c['appendOnlyPaths']),'append_only_scope_changed')
+    need(changed(previous,candidate)==set(c['appendOnlyPaths']),'append_only_scope_changed')
     need(parents(fix)==[OLD] and tree(fix)==c['expectedRepairTree'],'repair_parent_or_tree_changed')
     need(changed(OLD,fix)==set(c['repairFiles']),'repair_scope_changed')
     for p,h in c['repairFiles'].items():need(hashes(fix,p)==h,'repair_blob_changed:'+p)
