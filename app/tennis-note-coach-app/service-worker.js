@@ -38,6 +38,7 @@ const APP_SHELL = [
   "./events/delegated.js?v=1.0.623",
   "./data/auth.js?v=r4-entry-4aced5016d566ea1",
   "./data/sync.js?v=1.0.623",
+  "./data/normal-workflows.js?v=1.0.623",
   "./data/push.js?v=1.0.623",
   "./data/records.js?v=pair-412f4162d9809089",
   "./ui/sheet.js?v=readability-c425feb279ab78f4",

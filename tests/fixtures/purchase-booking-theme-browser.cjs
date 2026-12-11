@@ -1,7 +1,7 @@
 // Reuse independent actual-parent-card fixture, reduced execution to changed dark/light card.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
-const pw=require(path.join(require('node:os').homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
+let pw;try{pw=require('playwright');}catch{pw=require(path.join(require('node:os').homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));}
 const source=p=>fs.readFileSync(path.join(root,p),'utf8');
 const O=process.env.TENNISNOTE_R4_BOOKING_OUTPUT||path.join(require('node:os').tmpdir(),'tn-booking-theme-'+process.pid);fs.mkdirSync(O,{recursive:true});
 const FP='63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba',origin='https://tennisnote-app-dev.pages.dev';
@@ -24,7 +24,7 @@ async function panels(mode="panels"){
         window.state={liveProfileId:id(1),coach:{branchId:id(2)},editingLessonId:__lesson.id};window.currentCoachRoleId=()=>id(3);window.renderLessonEditModal=()=>{};
         window.TennisNoteDataClient={sessionSubject:()=> 'SYNTH_AUTH',rpc:async name=>name==='tn_dev_normal_coach_work'?{eligible:true,assigned:true,observed:true,operation:id(7),self:{actorId:id(1),branchId:id(2),coachRoleId:id(3)}}:{status:'assigned',lessonId:id(4),actorId:id(1),branchId:id(2),coachRoleId:id(3),kind:'group',participants:__lesson.v2Participants,revision:7,fromDay:'2030-01-07',fromTime:'09:00',toDay:'2030-01-08',toTime:'09:20',operationKey:id(7),expiresAt:new Date(Date.now()+600000).toISOString()}};
       });
-      await page.addScriptTag({content:source('app/tennis-note-coach-app/domain/normal-workflows.js')+'\nwindow.__move=normalCoachAssignedMove;'});
+      await page.addScriptTag({content:source('app/tennis-note-coach-app/data/normal-workflows.js')+'\nwindow.__move=normalCoachAssignedMove;'});
       if(mode.startsWith('coach-')){
         await page.evaluate(()=>{Object.assign(__lesson,{selectedSecondaryAction:'schedule',detailTab:'processing',member:'합성 그룹 수업',day:'월'});Object.assign(window,{ensureCoachLessonRecord:()=>__lesson,canProcessLesson:()=>false,lessonOutcomeWindowOpen:()=>false,canRescheduleLesson:()=>true,lessonChartFinalized:()=>false,coachLessonCardState:()=>({id:'scheduled',label:'예정'}),completionParticipantsForLesson:()=>[],coachScheduleEditDate:()=>__lesson.lessonDate,loadCoachSchedulePolicy:()=>({openStart:'09:00',openEnd:'20:00'}),minutesFromTime:t=>Number(t.slice(0,2))*60+Number(t.slice(3)),lessonDuration:()=>20,makeCoachTimeRange:()=>['09:00'],localDateKey:()=> '2030-01-01',lessonGroupDeductionSummary:()=>'',lessonPermissionText:()=> '합성 보기 범위',updateLessonCompletionUi:()=>{}});});
         await page.addScriptTag({content:fn('app/tennis-note-coach-app/views/schedule.js','renderScheduleEditPanel')+'\n'+fn('app/tennis-note-coach-app/views/schedule.js','renderLessonEditModal')});
@@ -39,7 +39,7 @@ async function panels(mode="panels"){
         window.memberManagementTickets=()=>[{serverTicketId:'SYNTH_TICKET',productKind:'group',status:'active',branchId:'SYNTH_BRANCH',remaining:5,purchased:'2030-01-01',expires:'2099-12-31'}];window.adminLocalDateKey=()=> '2030-01-01';window.loadAdminMemberDetail=async()=>true;window.getTicketDisplayProduct=()=> '합성 정규 그룹5회권';window.memberDetailDateLabel=x=>x;
         document.getElementById('memberManagementModalContent').innerHTML='<div data-purchase-booking-card role="status" hidden></div>';document.getElementById('memberManagementModal').hidden=false;document.getElementById('adminBrandSplash')?.remove();
       });
-      await page.addScriptTag({content:source('app/admin/domain/purchase-booking.js')});
+      await page.addScriptTag({content:source('app/admin/data/purchase-booking.js')});
       await page.evaluate(()=>refreshMemberPurchaseBookingCard({id:'SYNTH_MEMBER'},document.getElementById('memberManagementModalContent')));
       selector='[data-purchase-booking-card]';
     }

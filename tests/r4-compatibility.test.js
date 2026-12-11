@@ -63,7 +63,7 @@ test('purchase booking readback must reject actor-stale response',async()=>{
   const ticket={serverTicketId:'T',serverUserId:'U',branchId:'B',coachRoleId:'C',productId:'PRODUCT',purchased:'2026-12-01',expires:'2026-12-31',productKind:'regular',remaining:5};
   b.operationsRole=()=> 'admin';b.memberManagementModalState={};b.normalizedRpcResult=x=>x;
   b.TennisNoteDataClient={sessionSubject:()=>actor,rpc:()=>new Promise(r=>{resolve=r;})};
-  vm.runInContext(read('app/admin/domain/purchase-booking.js'),b);
+  vm.runInContext(read('app/admin/data/purchase-booking.js'),b);
   const pending=b.loadMemberPurchaseBookingStatus(b.TennisNoteDataClient,ticket,5);
   for(let n=0;n<10&&!resolve;n++)await new Promise(r=>setImmediate(r));
   assert(resolve);actor='B';
@@ -74,7 +74,7 @@ test('purchase booking readback must reject actor-stale response',async()=>{
 test('production cannot activate preserved booking state even with stale in-memory data',()=>{
   const b=box('admin');b.TENNIS_NOTE_R4_ENVIRONMENT.enabled=false;b.operationsRole=()=> 'admin';
   b.memberManagementModalState={purchaseBookingBranches:new Set(['B']),purchaseBookingStatus:new Map([['T',{complete:true,plannedUnits:5}]])};
-  b.TennisNoteDataClient={sessionSubject:()=> 'A'};vm.runInContext(read('app/admin/domain/purchase-booking.js'),b);
+  b.TennisNoteDataClient={sessionSubject:()=> 'A'};vm.runInContext(read('app/admin/data/purchase-booking.js'),b);
   assert.equal(b.memberPurchaseBookingStage({serverTicketId:'T',branchId:'B',productKind:'regular'}),null);
 });
 
@@ -83,7 +83,7 @@ test('booking receipt separates issued rights from missing reservations and bloc
   b.operationsRole=()=> 'admin';b.memberManagementModalState={};b.normalizedRpcResult=x=>x;b.memberManagementProductSupportsRegularSchedule=()=>true;b.adminLiveDataState={tickets:[ticket]};
   let calls=0,valid=true;
   const client=b.TennisNoteDataClient={sessionSubject:()=> 'A',rpc:async()=>{calls++;return {contract:'purchase-booking/1',ticketId:'T',userId:'U',branchId:'B',coachRoleId:'C',productId:'PRODUCT',startsOn:ticket.purchased,expiresOn:ticket.expires,productKind:'regular',paymentVerified:valid,scheduledLessons:3,plannedUnits:3,invalidLessons:0,duplicateSlots:0};}};
-  vm.runInContext(read('app/admin/domain/purchase-booking.js'),b);
+  vm.runInContext(read('app/admin/data/purchase-booking.js'),b);
   const receipt=await b.verifyMemberPurchaseBookingResult(client,{remainingSessions:5,createWithoutSchedule:false},{ticketId:'T',userId:'U',scheduleCreated:true,scheduleDeferred:false},{});
   assert.equal(receipt.missingUnits,2);assert.equal(receipt.complete,false);assert.equal(ticket.remaining,5);assert.match(b.memberPurchaseBookingStage(ticket).label,/2회 미배정/);
   valid=false;await assert.rejects(b.loadMemberPurchaseBookingStatus(client,ticket,5),/readback_scope/);assert.equal(b.memberManagementModalState.purchaseBookingStatus.get('T').complete,false);
@@ -118,7 +118,7 @@ function assignedCoachFixture(changeActorDuringSave=false) {
       if(selector==='#exactTimeMessage')return {textContent:''};
       assert.fail('assigned flow reached ordinary edit field '+selector);
     }});
-  vm.runInContext(read('app/tennis-note-coach-app/domain/normal-workflows.js')+'\nthis.assigned=normalCoachAssignedMove;this.lease=normalCoachLease;',b);
+  vm.runInContext(read('app/tennis-note-coach-app/data/normal-workflows.js')+'\nthis.assigned=normalCoachAssignedMove;this.lease=normalCoachLease;',b);
   vm.runInContext(functions(read('app/tennis-note-coach-app/actions/schedule.js')).saveLessonEdit.text,b);
   return {b,lesson,assigned,calls,counts:()=>({writeCount,readCount,closed,rendered})};
 }
