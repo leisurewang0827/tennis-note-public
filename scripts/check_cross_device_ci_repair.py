@@ -19,7 +19,7 @@ def safe_read(cmd,kind):
     except subprocess.CalledProcessError as e:
         stderr=(e.stderr or b'').decode('utf-8',errors='replace')
         http=re.search(r'HTTP (\d{3})',stderr)
-        categories=[('Resource not accessible by integration','integration_access'),('authentication','authentication'),('Not Found','not_found'),('bad object','bad_object'),('unknown revision','unknown_revision'),('not a git repository','not_git_repository'),('ambiguous argument','ambiguous_revision')]
+        categories=[('allow-escape-sequences','terminal_escape_refused'),('Resource not accessible by integration','integration_access'),('authentication','authentication'),('Not Found','not_found'),('bad object','bad_object'),('unknown revision','unknown_revision'),('not a git repository','not_git_repository'),('ambiguous argument','ambiguous_revision')]
         hint=next((label for text,label in categories if text.lower() in stderr.lower()),'unclassified')
         # Raw argv/stderr/stdout, URLs and environment values are never emitted.
         operation=cmd[1] if kind=='git' else 'api'
@@ -37,7 +37,14 @@ def changed(a,b):return set(git('diff','--name-only','--no-renames',a,b).decode(
 def hashes(rev,p):
     listed=git('ls-tree','-r','--name-only',rev,'--',p).decode().splitlines()
     return sha(blob(rev,p)) if p in listed else None
-def api(path):return safe_read(['gh','api','repos/'+REPO+'/'+path],'gh_api')
+def api(path):
+    cmd=['gh','api']
+    if path=='actions/jobs/149751474213/logs':
+        # New gh rejects control sequences even on a pipe. This exact old log is
+        # captured privately, parsed for pinned evidence, and never printed.
+        help_text=safe_read(['gh','api','--help'],'gh_help')
+        if b'--allow-escape-sequences' in help_text:cmd.append('--allow-escape-sequences')
+    return safe_read(cmd+['repos/'+REPO+'/'+path],'gh_api')
 def prior_core(c):
     run=json.loads(api('actions/runs/48716272826'))
     need(run['head_sha']==OLD and run['event']=='pull_request' and run['run_attempt']==1 and run['status']=='completed' and run['conclusion']=='failure','prior_run_changed')
@@ -71,12 +78,15 @@ def verify(candidate,expected,check_prior=True):
     ps=parents(candidate)
     preserved=c['preservedSupportCommit'];fix=c['preservedCorrectionCommit']
     previous=c['previousCandidateCommit']
-    need(previous=='1319867b20af07aa8bfe9be25e98861491df17ae' and ps==[previous],'previous_candidate_parent_changed')
+    log_parent=c['logReaderParentCommit']
+    need(log_parent=='933a439e6202be888bfb313d6d59d5bfa52c3916' and ps==[log_parent],'log_reader_parent_changed')
+    need(tree(log_parent)==c['logReaderParentTree'] and c['logReaderParentTree']=='215429caa8a8696b0cad49e7909166d7fe77e88a','log_reader_parent_tree_changed')
+    need(previous=='1319867b20af07aa8bfe9be25e98861491df17ae' and parents(log_parent)==[previous],'previous_candidate_parent_changed')
     need(tree(previous)==c['previousCandidateTree'] and c['previousCandidateTree']=='55d259810eabae677e7a4dc80391482febbd7199','previous_candidate_tree_changed')
     need(parents(previous)==[preserved] and preserved=='aa2661dfb847e9dab4adc4533b25aac5791f4159','preserved_support_parent_changed')
     need(tree(preserved)==c['preservedSupportTree'] and c['preservedSupportTree']=='686e447b55b5bd0ddfee5e6487a4f7305a0d05fa','preserved_support_tree_changed')
     need(parents(preserved)==[fix] and fix=='8543d5df531ec6bbef30eddca133b63901252f97','preserved_correction_changed')
-    need(changed(previous,candidate)==set(c['appendOnlyPaths']),'append_only_scope_changed')
+    need(changed(log_parent,candidate)==set(c['appendOnlyPaths']),'append_only_scope_changed')
     need(parents(fix)==[OLD] and tree(fix)==c['expectedRepairTree'],'repair_parent_or_tree_changed')
     need(changed(OLD,fix)==set(c['repairFiles']),'repair_scope_changed')
     for p,h in c['repairFiles'].items():need(hashes(fix,p)==h,'repair_blob_changed:'+p)
