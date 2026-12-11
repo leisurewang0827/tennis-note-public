@@ -24,6 +24,8 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 //   .flatMap((member) => memberCoachNames(member))
 
 const SOURCES = [
+  "app/admin/data/purchase-booking.js",
+  "app/tennis-note-coach-app/data/normal-workflows.js",
   "app/admin/data/billing.js",
   "app/admin/data/common.js",
   "app/admin/data/member.js",

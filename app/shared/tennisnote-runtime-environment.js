@@ -3,9 +3,41 @@
   const configuredEnvironment = String(config.environment || "production").trim().toLowerCase();
   const supportedEnvironments = new Set(["development", "production"]);
   const environment = supportedEnvironments.has(configuredEnvironment) ? configuredEnvironment : "unsupported";
+  const developmentProjectFingerprint = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba";
+  function developmentEmailSignInAllowed() {
+    const manifest = config.developmentEmailSignInManifest;
+    try {
+      const source = new URL(config.supabaseUrl);
+      const effective = window.TennisNoteDataClient?.loadConfig?.();
+      const target = new URL(effective?.supabaseUrl);
+      const origin = String(window.location?.origin || "");
+      const publicOriginAllowed = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)
+        || origin === "https://tennisnote-app-dev.pages.dev"
+        || origin === "https://tennisnote-admin-dev.pages.dev";
+      return publicOriginAllowed && environment === "development"
+        && String(config.environment || "").trim().toLowerCase() === "development"
+        && config.featureFlags?.developmentEmailSignIn === true
+        && config.projectFingerprint === developmentProjectFingerprint
+        && manifest?.contractVersion === "development-existing-sign-in/1"
+        && manifest.environment === "development"
+        && manifest.projectFingerprint === developmentProjectFingerprint
+        && source.protocol === "https:" && !source.username && !source.password
+        && source.hostname.endsWith(".supabase.co") && !source.port && source.pathname === "/"
+        && !source.search && !source.hash
+        && manifest.supabaseOrigin === source.origin
+        && source.origin === "https://udjmiezroipctytmztwz.supabase.co"
+        && target.href === source.href
+        && effective.environment === "development"
+        && effective.projectFingerprint === developmentProjectFingerprint
+        && typeof config.supabasePublishableKey === "string" && config.supabasePublishableKey.trim().length > 0
+        && effective.supabasePublishableKey === config.supabasePublishableKey;
+    } catch {
+      return false;
+    }
+  }
   const features = Object.freeze({
     // 이메일 인증 백엔드는 보존하되, 명시적으로 다시 켜기 전에는 UI를 노출하지 않는다.
-    emailPasswordAuthUi: config.featureFlags?.emailPasswordAuthUi === true,
+    emailPasswordAuthUi: false,
   });
   const portalContracts = Object.freeze({
     development: Object.freeze({
@@ -122,6 +154,7 @@
   }
 
   window.TennisNoteRuntimeEnvironment = Object.freeze({
+    canSignInWithEmail: developmentEmailSignInAllowed,
     environment,
     features,
     resolvePortal,

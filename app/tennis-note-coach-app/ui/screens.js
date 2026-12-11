@@ -169,8 +169,9 @@ function openMakeupDetail(id) {
 function openLinkedLog(id) {
   const request = state.makeupRequests.find((item) => item.id === id);
   if (!request) return;
-  const log = getMakeupLinkedLog(request.member);
-  if (log) state.focusedLogId = log.id;
+  const log = getMakeupLinkedLog(request);
+  if (!log) return;
+  state.focusedLogId = log.id;
   state.todayTaskTab = "records";
   if (!$("#lessonEditModal")?.hidden) closeLessonEditor();
   renderAll();
@@ -380,6 +381,7 @@ function openMakeupApprovalModal(id) {
   state.editingMakeupId = id || ownPendingMakeupRequests()[0]?.id || "__none__";
   renderLessonEditModal();
   openCoachModal("lessonEditModal");
+  refreshCoachChangeCountdowns();
 }
 
 function openLessonRecordWriter(id) {

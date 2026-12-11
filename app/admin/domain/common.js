@@ -1657,6 +1657,8 @@ function memberRegistrationStage(member = {}) {
   const hasVerifiedPayment = Boolean(member.unlinkedVerifiedPayment);
 
   if (ticket && ["active", "paused"].includes(String(ticket.status || "")) && Number(ticket.remaining) > 0) {
+    const bookingStage = memberPurchaseBookingStage(ticket);
+    if (bookingStage) return bookingStage;
     return {
       code: "completed",
       label: "등록 완료",

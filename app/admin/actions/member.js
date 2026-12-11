@@ -674,6 +674,11 @@ async function confirmMemberPurchaseIdentity(form, record, schedules, operationK
 async function submitMemberManagementForm(event) {
   event.preventDefault();
   const form = event.target;
+  if (form.dataset.purchaseWriteAttempted === "true") {
+    const message = $("#memberManagementMessage");
+    if (message) message.textContent = "저장 결과를 먼저 확인해 주세요. 다시 발급하지 말고 회원 상세에서 예약 결과를 확인해 주세요.";
+    return;
+  }
   if (form.dataset.purchaseSubmitting === "true") return;
   const member = members.find((item) => item.id === memberManagementModalState.memberId);
   const action = memberManagementModalState.action;
@@ -716,6 +721,8 @@ async function submitMemberManagementForm(event) {
   if (managementPayload && ["create", "assign", "correct"].includes(action)) {
     normalizeMemberManagementTicketPayload(managementPayload);
   }
+  let verifyBookingScope = false;
+  let purchaseBookingResult = null;
   const createRegularSchedules = (isCreate || action === "assign") ? memberInlineScheduleValues(form) : [];
   const reenrollScheduleMode = action === "reenroll" && form.elements.reenrollScheduleMode
     ? form.elements.reenrollScheduleMode.value || "keep"
@@ -830,6 +837,9 @@ async function submitMemberManagementForm(event) {
   const purchaseFormValues = JSON.stringify([...new FormData(form).entries()]);
 
   try {
+    verifyBookingScope = window.TennisNoteDevelopmentPreservation?.allowed?.("admin") === true
+      && (isCreate || action === "assign") && memberManagementProductSupportsRegularSchedule(selectedManagementProduct)
+      && await memberPurchaseBookingScope(selectedManagementProduct?.branch_id);
     const purchaseCurrent = (isCreate || action === "assign") ? captureMemberPurchaseIdentityContext(form) : null;
     let result = null;
     let linkedSourceSignupUserId = "";
@@ -848,20 +858,20 @@ async function submitMemberManagementForm(event) {
         const assignmentRpc = Number(selectedManagementProduct?.group_size || 1) === 2
           ? "tn_admin_assign_paid_group_member_ticket_and_regular_schedule"
           : "tn_admin_assign_paid_member_ticket_and_regular_schedule";
-        result = await client.rpc(assignmentRpc, {
+        result = await executeMemberPurchaseWrite(client, assignmentRpc, {
           target_record: await confirmMemberPurchaseIdentity(form, managementPayload,
             managementPayload.createWithoutSchedule ? [] : createRegularSchedules, createOperationKey,
             Number(selectedManagementProduct?.group_size || 1) === 2 ? "group" : "assign", purchaseFormValues, purchaseCurrent),
           target_schedules: managementPayload.createWithoutSchedule ? [] : createRegularSchedules,
           target_operation_key: createOperationKey,
-        }, { requireCurrentSession: true, retryAuth: false });
+        }, form, verifyBookingScope);
       } else {
-        result = await client.rpc("tn_admin_create_paid_member_and_regular_schedule", {
+        result = await executeMemberPurchaseWrite(client, "tn_admin_create_paid_member_and_regular_schedule", {
           target_record: await confirmMemberPurchaseIdentity(form, managementPayload,
             managementPayload.createWithoutSchedule ? [] : createRegularSchedules, createOperationKey, "create", purchaseFormValues, purchaseCurrent),
           target_schedules: managementPayload.createWithoutSchedule ? [] : createRegularSchedules,
           target_operation_key: createOperationKey,
-        }, { requireCurrentSession: true, retryAuth: false });
+        }, form, verifyBookingScope);
       }
       state.memberFilter = "active";
     } else if (action === "assign") {
@@ -874,13 +884,13 @@ async function submitMemberManagementForm(event) {
       const assignmentRpc = Number(selectedManagementProduct?.group_size || 1) === 2
         ? "tn_admin_assign_paid_group_member_ticket_and_regular_schedule"
         : "tn_admin_assign_paid_member_ticket_and_regular_schedule";
-      result = await client.rpc(assignmentRpc, {
+      result = await executeMemberPurchaseWrite(client, assignmentRpc, {
         target_record: await confirmMemberPurchaseIdentity(form, assignmentPayload,
           managementPayload.createWithoutSchedule ? [] : createRegularSchedules, assignmentRequestId,
           Number(selectedManagementProduct?.group_size || 1) === 2 ? "group" : "assign", purchaseFormValues, purchaseCurrent),
         target_schedules: managementPayload.createWithoutSchedule ? [] : createRegularSchedules,
         target_operation_key: assignmentRequestId,
-      }, { requireCurrentSession: true, retryAuth: false });
+      }, form, verifyBookingScope);
       state.memberFilter = "active";
     } else if (action === "link_existing") {
       linkedTargetMemberUserId = form.elements.targetMembershipUserId?.value || "";
@@ -1049,6 +1059,10 @@ async function submitMemberManagementForm(event) {
     }
     const verificationError = memberManagementWriteVerification(action, action === "reenroll" ? reenrollVerificationPayload : managementPayload, result, statusAction);
     if (verificationError) throw new Error(verificationError);
+    if (verifyBookingScope) {
+      form.dataset.purchaseWriteCommitted = "true";
+      purchaseBookingResult = await verifyMemberPurchaseBookingResult(client, managementPayload, result, selectedManagementProduct);
+    }
     const normalizedResult = normalizedRpcResult(result);
     window.TennisNoteInputGuard?.markSaved?.("#memberManagementModal");
     closeMemberManagementModal();
@@ -1067,7 +1081,15 @@ async function submitMemberManagementForm(event) {
     }
     $$("[data-member-filter]").forEach((button) => button.classList.toggle("is-active", button.dataset.memberFilter === state.memberFilter));
     renderMembers();
-    if (isCreate) {
+    if (purchaseBookingResult) {
+      const booked = purchaseBookingResult;
+      showToast(`수납 확인 · 회원권 발급 완료 · ${booked.label}`);
+      if (booked.missingUnits > 0) {
+        state.pinnedLessonTicketId = tickets.find((item) => item.serverTicketId === booked.ticket.serverTicketId)?.id || "";
+        state.scheduleEditMode = true;
+        setView("schedule");
+      }
+    } else if (isCreate) {
       const createdTicketId = normalizedResult.ticketId || result?.ticket_id || "";
       const createdTicket = tickets.find((item) => item.serverTicketId === createdTicketId);
       if (normalizedResult.scheduleCreated) {
@@ -1086,7 +1108,7 @@ async function submitMemberManagementForm(event) {
     }
   } catch (error) {
     const errorText = `${error?.payload?.message || ""} ${error?.code || ""} ${error?.message || error || ""}`;
-    const requiresReadback = [
+    const requiresReadback = form.dataset.purchaseWriteAttempted === "true" || [
       "admin_live_refresh_failed_after_write",
       "member_management_write_not_confirmed",
       "server_request_timeout",
@@ -1097,7 +1119,11 @@ async function submitMemberManagementForm(event) {
       form.elements.partnerSearch.value = normalizedMemberPhone(form.elements.partnerPhone.value);
       await searchManualMemberPartnerCandidates(form, { promoteExactPhone: true });
     }
-    memberManagementModalState.message = memberManagementErrorText(error);
+    memberManagementModalState.message = form.dataset.purchaseWriteCommitted === "true"
+      ? "회원권 발급 내역은 확인됐습니다. 예약 결과는 확인이 필요합니다. 다시 발급하지 말고 회원 상세를 새로고침해 주세요."
+      : form.dataset.purchaseWriteAttempted === "true"
+        ? "저장 결과를 확인해야 합니다. 다시 발급하지 말고 회원 상세를 새로고침해 주세요."
+        : memberManagementErrorText(error);
     if (message) message.textContent = memberManagementModalState.message;
     showToast(memberManagementModalState.message);
     if (submit) {

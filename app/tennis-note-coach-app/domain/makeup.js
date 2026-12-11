@@ -20,6 +20,17 @@ function ownOpenMakeupEntitlements() {
   ));
 }
 
-function getMakeupLinkedLog(member) {
-  return state.lessonLogs.find((log) => log.member === member && log.status !== "확인 완료") || state.lessonLogs.find((log) => log.member === member);
+function getMakeupLinkedLog(request = {}) {
+  // 표시 이름으로 연결하지 않습니다. 원래 수업과 참가자를 모두 기존 키로 확인합니다.
+  const lessonId = String(request.originalLessonId || "");
+  const expected = request.requesterUserId ? [String(request.requesterUserId)] : (request.memberUserIds || []).map(String).filter(Boolean);
+  if (!lessonId || !expected.length) return null;
+  const matches = state.lessonLogs.filter((log) => {
+    if (String(log.serverLessonId || "") !== lessonId || !recordBelongsToCurrentCoach(log)) return false;
+    const explicit = [log.serverUserId, ...(log.memberUserIds || []), ...(log.participantResults || []).map((item) => item.userId)].filter(Boolean).map(String);
+    const ids = explicit;
+    return expected.every((id) => ids.includes(id));
+  });
+  // 같은 수업에도 기록이 여러 개면 자동 선택하지 않고 확인 필요 상태를 보존합니다.
+  return matches.length === 1 ? matches[0] : null;
 }

@@ -548,6 +548,7 @@ function renderMemberManagementModal() {
       </div></label>
       <div class="member-partner-search-results" data-onsite-member-results role="status"></div>
     </section>` : ""}
+    ${action === "profile" && window.TennisNoteDevelopmentPreservation?.allowed?.("admin") === true ? '<div data-purchase-booking-card role="status" hidden></div>' : ""}
     <form id="memberManagementForm" class="member-management-form" data-ticket-id="${escapeHtml(ticket?.serverTicketId || "")}" data-initial-payment="${escapeHtml(memberPaymentInitialSnapshot(memberTicketPaymentProjection(member, ticket)))}" ${action === "extend" ? `data-current-expires-on="${escapeHtml(defaultExpiresOn)}"` : ""}>
       ${actionFields}
       <div id="memberManagementMessage" class="form-message danger" role="status">${escapeHtml(memberManagementModalState.message || "")}</div>
@@ -556,6 +557,7 @@ function renderMemberManagementModal() {
         <button class="${isCreate && (!products.length || !coachRoles.length) ? "ghost-button" : destructive ? "danger-button" : "primary-button"}" type="submit" ${(((["assign", "reenroll"].includes(action) || isCreate) && (!products.length || !coachRoles.length)) || (action === "force_delete" && !memberManagementModalState.forceDeletePreview?.ok) || (action === "close" && !memberManagementModalState.closePreview?.ok)) ? "disabled" : ""}>${isCreate && (!products.length || !coachRoles.length) ? "등록 준비 필요" : isCreate ? "회원 등록 확정" : submitLabel}</button>
       </div>
     </form>`;
+  if (action === "profile" && window.TennisNoteDevelopmentPreservation?.allowed?.("admin") === true) void refreshMemberPurchaseBookingCard(member, target);
   if (isCreate) bindOnsiteMemberLookup(target);
 }
 
