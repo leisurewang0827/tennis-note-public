@@ -18,7 +18,7 @@ def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,stderr=subp
 def blob(rev,p):return git('show',rev+':'+p)
 def tree(rev):return git('rev-parse',rev+'^{tree}').decode().strip()
 def parents(rev):return git('show','-s','--format=%P',rev).decode().strip().split()
-def changed(a,b):return set(git('diff','--name-only',a,b).decode().splitlines())
+def changed(a,b):return set(git('diff','--name-only','--no-renames',a,b).decode().splitlines())
 def hashes(rev,p):
     listed=git('ls-tree','-r','--name-only',rev,'--',p).decode().splitlines()
     return sha(blob(rev,p)) if p in listed else None
@@ -52,7 +52,12 @@ def verify(candidate,expected,check_prior=True):
     spec=importlib.util.spec_from_file_location('original_admission',ROOT/old_checker)
     original=importlib.util.module_from_spec(spec);spec.loader.exec_module(original)
     original.verify(OLD,c['originalAdmissionSha256'])
-    ps=parents(candidate);need(len(ps)==1,'support_not_linear');fix=ps[0]
+    ps=parents(candidate)
+    preserved=c['preservedSupportCommit'];fix=c['preservedCorrectionCommit']
+    need(ps==[preserved] and preserved=='aa2661dfb847e9dab4adc4533b25aac5791f4159','preserved_support_parent_changed')
+    need(tree(preserved)==c['preservedSupportTree'] and c['preservedSupportTree']=='686e447b55b5bd0ddfee5e6487a4f7305a0d05fa','preserved_support_tree_changed')
+    need(parents(preserved)==[fix] and fix=='8543d5df531ec6bbef30eddca133b63901252f97','preserved_correction_changed')
+    need(changed(preserved,candidate)==set(c['appendOnlyPaths']),'append_only_scope_changed')
     need(parents(fix)==[OLD] and tree(fix)==c['expectedRepairTree'],'repair_parent_or_tree_changed')
     need(changed(OLD,fix)==set(c['repairFiles']),'repair_scope_changed')
     for p,h in c['repairFiles'].items():need(hashes(fix,p)==h,'repair_blob_changed:'+p)

@@ -133,7 +133,7 @@ jobs:
             echo 'scoped=true' >> "$GITHUB_OUTPUT"
             echo 'dashboard564_only=true' >> "$GITHUB_OUTPUT"
           elif [ "$CROSS_DEVICE_CLAIMED" = true ]; then
-            CROSS_DEVICE_REPAIR_SHA=2b12c76c20c2a1e7c1204100ba6e31f7359eb9894b4606709e886457adf65563 GH_TOKEN="${{ github.token }}" python -B scripts/check_cross_device_ci_repair.py --pr
+            CROSS_DEVICE_REPAIR_SHA=02aa7b33dd8a0d01fe4a836b6d8dfd4ec5ef3551a48b04cfc4d87e1f691fb84c GH_TOKEN="${{ github.token }}" python -B scripts/check_cross_device_ci_repair.py --pr
           elif [ "$R3_TARGET" = main ]; then
             node scripts/check_r3_purchase_identity_admission.mjs --ci-route --production
           else
@@ -207,7 +207,7 @@ jobs:
       - name: Verify
         if: steps.display.outputs.scoped != 'true'
         env:
-          CROSS_DEVICE_REPAIR_ADMITTED: 2b12c76c20c2a1e7c1204100ba6e31f7359eb9894b4606709e886457adf65563
+          CROSS_DEVICE_REPAIR_ADMITTED: 02aa7b33dd8a0d01fe4a836b6d8dfd4ec5ef3551a48b04cfc4d87e1f691fb84c
         run: |
           if [ "${{ steps.display.outputs.repair }}" = true ]; then
             bash scripts/verify-ci-repair.sh

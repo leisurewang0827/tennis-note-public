@@ -30,7 +30,7 @@
     ".github/workflows/tennisnote-public-ci.yml"
   ],
   "supportFiles": {
-    "scripts/check_cross_device_ci_repair.py": "8f6af887ddaee16e88687dab543a40f826d698b85eed096e12e3f1813dc03f72",
+    "scripts/check_cross_device_ci_repair.py": "1c082c845cc3d334b08a743fb19273443b0d5527792114f0d4a7f2beaf4da814",
     "scripts/verify-ci-repair.sh": "c0c11f9b1539ee763140fbfc2f9f151f185bfcb75095bd60de79b1d9404841f4"
   },
   "workflowPath": ".github/workflows/tennisnote-public-ci.yml",
@@ -52,5 +52,13 @@
   "unexecutedVerifyTailSha256": "af2685ab833edc8401500b3a93eccf53169f82778403913b71560cd0f6ef790f",
   "candidateCommit": null,
   "correctionCommit": null,
-  "note": "Commit SHAs are intentionally unknown. Checker binds actual linear parents, exact trees/files, old admission and old failed-run evidence before continuation."
+  "note": "Commit SHAs are intentionally unknown. Checker binds actual linear parents, exact trees/files, old admission and old failed-run evidence before continuation.",
+  "preservedSupportCommit": "aa2661dfb847e9dab4adc4533b25aac5791f4159",
+  "preservedSupportTree": "686e447b55b5bd0ddfee5e6487a4f7305a0d05fa",
+  "preservedCorrectionCommit": "8543d5df531ec6bbef30eddca133b63901252f97",
+  "appendOnlyPaths": [
+    "scripts/check_cross_device_ci_repair.py",
+    "release-sources/tennisnote-cross-device-remediation/ci-repair-admission.json",
+    ".github/workflows/tennisnote-public-ci.yml"
+  ]
 }
