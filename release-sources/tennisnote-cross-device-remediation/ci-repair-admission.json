@@ -1,0 +1,56 @@
+{
+  "schema": "cross-device-ci-repair/1",
+  "failedSource": "97bfdb6d8f9d64b241ec1d0577db1a23119db831",
+  "publicationBase": "e09fff0bd37f483f475d697c20d75c0839660141",
+  "originalAdmissionSha256": "4af9f95329da802332e18ddf953450a5911504390a973c549a83357c5be112fc",
+  "expectedRepairTree": "14f43dd92d8a0acb55e3872c6f320ac04b38df23",
+  "repairFiles": {
+    "app/admin/data/purchase-booking.js": "af2ad7ec92317ce16fb5e4773fd152675dc0f0bb2fba201ca32e54fc3a36c06e",
+    "app/admin/domain/purchase-booking.js": null,
+    "app/admin/index.html": "100d436807b3e1ad19aca36da6db48ab4d5c3c0571e85b83ac1fb8a222f8a09f",
+    "app/tennis-note-coach-app/data/normal-workflows.js": "f01d4ba7fd3e4f360b19536608f0aa684d06ab2d78c05b059f7664d907074c6f",
+    "app/tennis-note-coach-app/domain/normal-workflows.js": null,
+    "app/tennis-note-coach-app/index.html": "f875616c2769fc67b0d57178217aa8a780ffb1db57ba66355857ad36fcc0ca7f",
+    "app/tennis-note-coach-app/service-worker.js": "b54008221237955fe36e1810adbc0e7b5aa8cc631d055dfc8cfed0b36b359b70",
+    "tests/fixtures/purchase-booking-theme-browser.cjs": "13cbf4bd1a3ce480da685fdf9c5e2be2bcad61ea26cb39a08d6e354f36f2c030",
+    "tests/r4-compatibility.test.js": "c283c4ce19578d255aeb37c38b05fc0edd50f9312e6954a7d86b2302955f71dc",
+    "tests/script-load.test.js": "4f6fc1a19acc277fb1f0f07480cd8c2f5eab71cc8e686ec14e161054da132b9e",
+    "tests/seam-callback.test.js": "5bbec094101e5698191f044b1a63fa4fd2de877cfa47b2811bb98ef59eb0a1a0",
+    "tests/seam-scope.test.js": "529f5e6631ad98d2f6aff48fdc58d15b83232e6ecb5fb106c170a38da975e59a"
+  },
+  "failedTitles": [
+    "app/admin/domain — 서버를 부르지 않는다",
+    "app/tennis-note-coach-app/domain — 서버를 부르지 않는다",
+    "preserved booking card uses readable dark and light tokens in actual parent modal"
+  ],
+  "supportPaths": [
+    "scripts/check_cross_device_ci_repair.py",
+    "scripts/verify-ci-repair.sh",
+    "release-sources/tennisnote-cross-device-remediation/ci-repair-admission.json",
+    ".github/workflows/tennisnote-public-ci.yml"
+  ],
+  "supportFiles": {
+    "scripts/check_cross_device_ci_repair.py": "8f6af887ddaee16e88687dab543a40f826d698b85eed096e12e3f1813dc03f72",
+    "scripts/verify-ci-repair.sh": "c0c11f9b1539ee763140fbfc2f9f151f185bfcb75095bd60de79b1d9404841f4"
+  },
+  "workflowPath": ".github/workflows/tennisnote-public-ci.yml",
+  "workflowBeforeSha256": "7c7d986140af5f279bfd817a95b355539580d7818a1d258b08454cad12bc81e0",
+  "workflowPatches": [
+    {
+      "before": "permissions:\n  contents: read\n",
+      "after": "permissions:\n  contents: read\n  actions: read\n"
+    },
+    {
+      "before": "            CROSS_DEVICE_CONTRACT_SHA=4af9f95329da802332e18ddf953450a5911504390a973c549a83357c5be112fc python -B scripts/check_cross_device_release_623.py --pr",
+      "after": "            CROSS_DEVICE_REPAIR_SHA=REPAIR_CONTRACT_SHA GH_TOKEN=\"${{ github.token }}\" python -B scripts/check_cross_device_ci_repair.py --pr"
+    },
+    {
+      "before": "        run: ./scripts/verify.sh\n",
+      "after": "        env:\n          CROSS_DEVICE_REPAIR_ADMITTED: REPAIR_CONTRACT_SHA\n        run: |\n          if [ \"${{ steps.display.outputs.repair }}\" = true ]; then\n            bash scripts/verify-ci-repair.sh\n          else\n            ./scripts/verify.sh\n          fi\n"
+    }
+  ],
+  "unexecutedVerifyTailSha256": "af2685ab833edc8401500b3a93eccf53169f82778403913b71560cd0f6ef790f",
+  "candidateCommit": null,
+  "correctionCommit": null,
+  "note": "Commit SHAs are intentionally unknown. Checker binds actual linear parents, exact trees/files, old admission and old failed-run evidence before continuation."
+}
