@@ -29,7 +29,7 @@
     "httpReadsNoRetry": true,
     "canonicalReadPollOnly": 9
   },
-  "deployScriptSha256": "1bd364af8630315754fd742aada20f7d54244f519ea133d57b6e6986faf28aa7",
+  "deployScriptSha256": "4c20be9eab9edb47ecf26d3bf70f684e747cb24257016c7a95744ddc7ba1e4d4",
   "workflowSha256": "d8cc0bf6c34e99eb9d3551d5025e87c8c54dccba989d1d674af8b32e31a89cf2",
   "productIndependentQaSha256": "b0a2fee766be324015a24df1860bbbc3cd12d8982613ac0442bae84b9a86f655",
   "cacheFloors": {
@@ -52,5 +52,300 @@
   "repairPolicy": "Original97bf immutable checkpoint + exact 12-path correction + exact continuation support; prior497 PASS reused; new successful exact PR CI required before upload.",
   "preservedSupportCommit": "aa2661dfb847e9dab4adc4533b25aac5791f4159",
   "previousCandidateCommit": "1319867b20af07aa8bfe9be25e98861491df17ae",
-  "logReaderParentCommit": "933a439e6202be888bfb313d6d59d5bfa52c3916"
+  "logReaderParentCommit": "933a439e6202be888bfb313d6d59d5bfa52c3916",
+  "preservedCarrierCommit": "54c58d0fb20c87f842cdb8f9bb7aca61a9df5803",
+  "preservedCarrierTree": "487226eecb05b11f0b4a2d13df3522b2544bad7e",
+  "sourceInputEolCorrections": [
+    {
+      "path": "app/shared/vendor/xlsx.LICENSE",
+      "beforeWindowsStageSha256": "f9463066a83f512aaa2c4f5bda7514c82110ec46b703f477d112c90d33b7ed83",
+      "afterGitBlobSha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+      "onlyCRLFtoLF": true
+    },
+    {
+      "path": "app/tennis-note-coach-app/assets/app-icon.svg",
+      "beforeWindowsStageSha256": "28284a505ca01de53ce3ea189a7b1a6a4e7f8e8b5b1022ce9fe15716702f6767",
+      "afterGitBlobSha256": "7e4e7fe8571bdf85436c1252bdd4b5ea3ce17d524bcfee7f4f363d8028b05bdd",
+      "onlyCRLFtoLF": true
+    },
+    {
+      "path": "app/tennis-note-member-app/assets/app-icon.svg",
+      "beforeWindowsStageSha256": "39beae01ab0d51ee82ea75e4de544d6725b384827a3ad848bce2c7361d63ba08",
+      "afterGitBlobSha256": "95a3104a4fc10f5b1b27bc2af817046df5172387fe5e3e2b8b20a48ccdd56428",
+      "onlyCRLFtoLF": true
+    }
+  ],
+  "artifactEolCorrections": {
+    "member": [
+      {
+        "path": "commerce.html",
+        "beforeWindowsStageSha256": "f7521a117e27ba82de5b667c0b8f1029f893eb940950043e93b1dae20337f87b",
+        "afterLinuxLfSha256": "17dfa8f1ff15fe00e0ed5fb6fb272b0c73a96ece5fe804f3867b475ec1fe5e7b",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 139
+      },
+      {
+        "path": "delete-account.html",
+        "beforeWindowsStageSha256": "d68056d354c4cec7010af5df1f6ca47639b8d53d08c26cf62bca0d67b06bcd46",
+        "afterLinuxLfSha256": "6db4c8d385efa0eae729a543ebaab919fbc58770877cc961beaba129a396a85d",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 72
+      },
+      {
+        "path": "index.html",
+        "beforeWindowsStageSha256": "7ed1b8c5fcfef252515e27ca9980d31e90062b83a83c59e7c1b9ddfb70b8e164",
+        "afterLinuxLfSha256": "870a5b4923df21a141196f488985b0dbe4780a4ae76d9730b091678790735bb5",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 1560
+      },
+      {
+        "path": "native-oauth-callback.html",
+        "beforeWindowsStageSha256": "609716b343aa2ec61f9ff33598e1e578bfc6ac9343775f2e5be0c30642695a6c",
+        "afterLinuxLfSha256": "5887fcba247f67bd770a3531015f52aec9556387890cc36d6c093ce0d5042b35",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 46
+      },
+      {
+        "path": "privacy.html",
+        "beforeWindowsStageSha256": "f57ee2918e34bcfba57e0dee5df5ed755b3a97a5fd0e01668f13a60190edf00d",
+        "afterLinuxLfSha256": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 161
+      },
+      {
+        "path": "support.html",
+        "beforeWindowsStageSha256": "9b29a3051f651d5820f6a103cb38f62a0381553239ef706a5539d05c0963b5a0",
+        "afterLinuxLfSha256": "b7a8c1c55e4c2ef38bc73dff8ef65f9c33b7495da4b8d6b26355531125fe00e5",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 115
+      },
+      {
+        "path": "terms.html",
+        "beforeWindowsStageSha256": "b49608c3bc2e268b64966f7669dce4efed3b5729a4dcb2a3a814a5ba55c48c80",
+        "afterLinuxLfSha256": "9b6c86c45cedcce4fddbb8a5426984d2172ad3879f9d0edb912ebca8b7572cf9",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 55
+      },
+      {
+        "path": "_redirects",
+        "beforeWindowsStageSha256": "2eab648eda91d912415848f7b22341c385dc1724eb88f69bf44183aa2682a2cb",
+        "afterLinuxLfSha256": "12217da2aa2dc7669b45058a8609da45aa09b3ff6fb67ea47e3a28887552d51c",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 3
+      },
+      {
+        "path": "_worker.js",
+        "beforeWindowsStageSha256": "504e6c552185a54dd95ea1b9db9891a59c670c7580e50155973b9d11ed77fba6",
+        "afterLinuxLfSha256": "439803bf67d87b52a51f6cded0212c0c2c34befb51b8d81789ce323276fc27ba",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 23
+      },
+      {
+        "path": "assets/app-icon.svg",
+        "beforeWindowsStageSha256": "39beae01ab0d51ee82ea75e4de544d6725b384827a3ad848bce2c7361d63ba08",
+        "afterLinuxLfSha256": "95a3104a4fc10f5b1b27bc2af817046df5172387fe5e3e2b8b20a48ccdd56428",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 7
+      },
+      {
+        "path": "tennis-note-coach-app/index.html",
+        "beforeWindowsStageSha256": "8679d89b46aba253d12bca24061a5e1de175cb75ac04225cddcc88c7916736f1",
+        "afterLinuxLfSha256": "c1ba33cca1855e994a486380ba974175831af4ff725ab8dd5f4a7cc91d85a123",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 503
+      },
+      {
+        "path": "tennis-note-legal/commerce.html",
+        "beforeWindowsStageSha256": "add9dcdae111d2c747a6f5b035634a4213b5f56f4862e8e0625b9388d67004a7",
+        "afterLinuxLfSha256": "cb9b2b946675eac2fa4780c7b92b4bfca9e9885caedfbac3e23ffc3bcf02ba7b",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 142
+      },
+      {
+        "path": "tennis-note-legal/delete-account.html",
+        "beforeWindowsStageSha256": "baffb516e54ff037603c28707690f13fc5905e74f9e39966ab876253cff8ed20",
+        "afterLinuxLfSha256": "9d2f2e345d7d42e4a5825d8071e3eddcbce51cfbabfcda4e109b456468c42197",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 73
+      },
+      {
+        "path": "tennis-note-legal/index.html",
+        "beforeWindowsStageSha256": "00187def06ef39fffc68a244fea372e6fc291566a1b78eacce92850c6b636e9c",
+        "afterLinuxLfSha256": "2b39399b81f8ecf20f9a3c363122c2f21d230f58e90eb0fa74734aef2e33a29c",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 292
+      },
+      {
+        "path": "tennis-note-legal/privacy.html",
+        "beforeWindowsStageSha256": "f57ee2918e34bcfba57e0dee5df5ed755b3a97a5fd0e01668f13a60190edf00d",
+        "afterLinuxLfSha256": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 161
+      },
+      {
+        "path": "tennis-note-legal/support.html",
+        "beforeWindowsStageSha256": "27cb9a58159626a98848c3142194a7206b10b5eb2c312d9ebb29e308c46702c5",
+        "afterLinuxLfSha256": "b4781517924f607bf8aa8db0b012a8c57e57479afb97b71429b40161fd9aba3a",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 115
+      },
+      {
+        "path": "tennis-note-legal/terms.html",
+        "beforeWindowsStageSha256": "b49608c3bc2e268b64966f7669dce4efed3b5729a4dcb2a3a814a5ba55c48c80",
+        "afterLinuxLfSha256": "9b6c86c45cedcce4fddbb8a5426984d2172ad3879f9d0edb912ebca8b7572cf9",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 55
+      },
+      {
+        "path": "shared/vendor/xlsx.LICENSE",
+        "beforeWindowsStageSha256": "f9463066a83f512aaa2c4f5bda7514c82110ec46b703f477d112c90d33b7ed83",
+        "afterLinuxLfSha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 201
+      },
+      {
+        "path": "tennis-note-coach-app/assets/app-icon.svg",
+        "beforeWindowsStageSha256": "28284a505ca01de53ce3ea189a7b1a6a4e7f8e8b5b1022ce9fe15716702f6767",
+        "afterLinuxLfSha256": "7e4e7fe8571bdf85436c1252bdd4b5ea3ce17d524bcfee7f4f363d8028b05bdd",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 7
+      },
+      {
+        "path": "tennis-note-member-app/assets/app-icon.svg",
+        "beforeWindowsStageSha256": "39beae01ab0d51ee82ea75e4de544d6725b384827a3ad848bce2c7361d63ba08",
+        "afterLinuxLfSha256": "95a3104a4fc10f5b1b27bc2af817046df5172387fe5e3e2b8b20a48ccdd56428",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 7
+      }
+    ],
+    "admin": [
+      {
+        "path": "commerce.html",
+        "beforeWindowsStageSha256": "f7521a117e27ba82de5b667c0b8f1029f893eb940950043e93b1dae20337f87b",
+        "afterLinuxLfSha256": "17dfa8f1ff15fe00e0ed5fb6fb272b0c73a96ece5fe804f3867b475ec1fe5e7b",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 139
+      },
+      {
+        "path": "delete-account.html",
+        "beforeWindowsStageSha256": "d68056d354c4cec7010af5df1f6ca47639b8d53d08c26cf62bca0d67b06bcd46",
+        "afterLinuxLfSha256": "6db4c8d385efa0eae729a543ebaab919fbc58770877cc961beaba129a396a85d",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 72
+      },
+      {
+        "path": "index.html",
+        "beforeWindowsStageSha256": "7db811af0d30e84cf837e264b9d4d6f830700b1921dd72e3d2f41cbe4326e1c0",
+        "afterLinuxLfSha256": "d3ec5b2a1b9d6c51e3669078373ab4bf840ba2e9652af3b003bf87c51cfdc409",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 2498
+      },
+      {
+        "path": "privacy.html",
+        "beforeWindowsStageSha256": "f57ee2918e34bcfba57e0dee5df5ed755b3a97a5fd0e01668f13a60190edf00d",
+        "afterLinuxLfSha256": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 161
+      },
+      {
+        "path": "qa-sample-excel.html",
+        "beforeWindowsStageSha256": "3ecad9f548ab99f40ad0ae535cb10814d68339f7dd42b62a49d66feaa9519e06",
+        "afterLinuxLfSha256": "620d5f0b4dc96187218f04f370498b792f65020089e810f0cc94784cd9435c5f",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 13
+      },
+      {
+        "path": "styles.css",
+        "beforeWindowsStageSha256": "0b06d39ff7092c6d96a7764f0aafeac469b9669b404c01190f4b3482fcfb06ce",
+        "afterLinuxLfSha256": "5a7c143c2469518ad69c71884a307f83273c00ff622d86462866d0455b2fcf15",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 17208
+      },
+      {
+        "path": "support.html",
+        "beforeWindowsStageSha256": "9b29a3051f651d5820f6a103cb38f62a0381553239ef706a5539d05c0963b5a0",
+        "afterLinuxLfSha256": "b7a8c1c55e4c2ef38bc73dff8ef65f9c33b7495da4b8d6b26355531125fe00e5",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 115
+      },
+      {
+        "path": "terms.html",
+        "beforeWindowsStageSha256": "b49608c3bc2e268b64966f7669dce4efed3b5729a4dcb2a3a814a5ba55c48c80",
+        "afterLinuxLfSha256": "9b6c86c45cedcce4fddbb8a5426984d2172ad3879f9d0edb912ebca8b7572cf9",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 55
+      },
+      {
+        "path": "_redirects",
+        "beforeWindowsStageSha256": "057cdddc14463901f8fa509f6bfaac1999e708fd7c882564ec0907c1a10f5032",
+        "afterLinuxLfSha256": "32a3e93228eae6534cd20bac739f4d2e649181c69b38c2bcd880c3c864dcf921",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 1
+      },
+      {
+        "path": "_worker.js",
+        "beforeWindowsStageSha256": "504e6c552185a54dd95ea1b9db9891a59c670c7580e50155973b9d11ed77fba6",
+        "afterLinuxLfSha256": "439803bf67d87b52a51f6cded0212c0c2c34befb51b8d81789ce323276fc27ba",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 23
+      },
+      {
+        "path": "tennis-note-legal/commerce.html",
+        "beforeWindowsStageSha256": "add9dcdae111d2c747a6f5b035634a4213b5f56f4862e8e0625b9388d67004a7",
+        "afterLinuxLfSha256": "cb9b2b946675eac2fa4780c7b92b4bfca9e9885caedfbac3e23ffc3bcf02ba7b",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 142
+      },
+      {
+        "path": "tennis-note-legal/delete-account.html",
+        "beforeWindowsStageSha256": "baffb516e54ff037603c28707690f13fc5905e74f9e39966ab876253cff8ed20",
+        "afterLinuxLfSha256": "9d2f2e345d7d42e4a5825d8071e3eddcbce51cfbabfcda4e109b456468c42197",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 73
+      },
+      {
+        "path": "tennis-note-legal/index.html",
+        "beforeWindowsStageSha256": "00187def06ef39fffc68a244fea372e6fc291566a1b78eacce92850c6b636e9c",
+        "afterLinuxLfSha256": "2b39399b81f8ecf20f9a3c363122c2f21d230f58e90eb0fa74734aef2e33a29c",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 292
+      },
+      {
+        "path": "tennis-note-legal/privacy.html",
+        "beforeWindowsStageSha256": "f57ee2918e34bcfba57e0dee5df5ed755b3a97a5fd0e01668f13a60190edf00d",
+        "afterLinuxLfSha256": "f879f9b8e5e913eb2b3c05d51dba3256c6d99ce66b3a1acb13950d6711ed4b87",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 161
+      },
+      {
+        "path": "tennis-note-legal/support.html",
+        "beforeWindowsStageSha256": "27cb9a58159626a98848c3142194a7206b10b5eb2c312d9ebb29e308c46702c5",
+        "afterLinuxLfSha256": "b4781517924f607bf8aa8db0b012a8c57e57479afb97b71429b40161fd9aba3a",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 115
+      },
+      {
+        "path": "tennis-note-legal/terms.html",
+        "beforeWindowsStageSha256": "b49608c3bc2e268b64966f7669dce4efed3b5729a4dcb2a3a814a5ba55c48c80",
+        "afterLinuxLfSha256": "9b6c86c45cedcce4fddbb8a5426984d2172ad3879f9d0edb912ebca8b7572cf9",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 55
+      },
+      {
+        "path": "shared/vendor/xlsx.LICENSE",
+        "beforeWindowsStageSha256": "f9463066a83f512aaa2c4f5bda7514c82110ec46b703f477d112c90d33b7ed83",
+        "afterLinuxLfSha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 201
+      },
+      {
+        "path": "tennis-note-member-app/assets/app-icon.svg",
+        "beforeWindowsStageSha256": "39beae01ab0d51ee82ea75e4de544d6725b384827a3ad848bce2c7361d63ba08",
+        "afterLinuxLfSha256": "95a3104a4fc10f5b1b27bc2af817046df5172387fe5e3e2b8b20a48ccdd56428",
+        "onlyCRLFtoLF": true,
+        "oldCRLF": 7
+      }
+    ]
+  },
+  "inputProvenance": "Raw Git82b97 inputs; original builders with Linux LF writer semantics. Exact per-path raw hashes, no runtime normalization. Windows CRLF stage model corrected. Product/body/config/cache/permissions/source CI unchanged."
 }

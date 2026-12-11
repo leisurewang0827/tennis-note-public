@@ -37,7 +37,7 @@ def config_ok(raw):
 def inventory_ok(c,files):
     need(set(files)==set(c["checksums"]),"artifact_path_set")
     for name,h in c["checksums"].items():
-        need(name=="shared/config.local.js" or sha(files[name])==h,"artifact_product_changed")
+        need(name=="shared/config.local.js" or sha(files[name])==h,"artifact_product_changed:"+name)
     config_ok(files["shared/config.local.js"])
     for path,row in c.get("cacheFloors",{}).items():
         text=files[path].decode();match=re.search(r"^const CACHE_NAME = \""+re.escape(row["prefix"])+r"(\d+)",text)
@@ -61,7 +61,11 @@ def workflow_context(i,delivery,source):
     need(os.environ.get("GITHUB_REF")=="refs/heads/codex/tennisnote-cross-device-remediation-dev624-20261211","workflow_branch")
     need(os.environ.get("GITHUB_WORKFLOW_REF")=="leisurewang0827/tennis-note-public/.github/workflows/deploy-cloudflare-pages-dev.yml@refs/heads/codex/tennisnote-cross-device-remediation-dev624-20261211","workflow_ref")
     head=git(delivery,"rev-parse","HEAD");need(head==os.environ.get("GITHUB_SHA") and exact(head),"carrier_checkout")
-    need(git(delivery,"show","-s","--format=%P",head)==i["candidateSha"],"carrier_parent")
+    preserved=i["preservedCarrierCommit"]
+    need(preserved=="54c58d0fb20c87f842cdb8f9bb7aca61a9df5803" and git(delivery,"show","-s","--format=%P",head)==preserved,"carrier_parent")
+    need(git(delivery,"rev-parse",preserved+"^{tree}")==i["preservedCarrierTree"]=="487226eecb05b11f0b4a2d13df3522b2544bad7e" and git(delivery,"show","-s","--format=%P",preserved)==i["candidateSha"],"preserved_carrier_changed")
+    expected={"release-sources/tennisnote-cross-device-remediation/deploy.py","release-sources/tennisnote-cross-device-remediation/delivery-contract.json","release-sources/tennisnote-cross-device-remediation/asset-inventory.json"}
+    need(set(i["carrierCorrectionPaths"])==expected and set(git(delivery,"diff","--name-only","--no-renames",preserved,head).splitlines())==expected,"carrier_correction_scope")
     changed=set(git(delivery,"diff","--name-only",i["candidateSha"],head).splitlines());need(changed==set(i["carrierPaths"]),"carrier_scope")
     for p,h in i["carrierHashes"].items():need(sha((delivery/p).read_bytes())==h,"carrier_file_changed")
     need(git(source,"rev-parse","HEAD")==i["candidateSha"]==os.environ.get("REQUESTED_CANDIDATE_SHA"),"candidate_checkout")
@@ -78,7 +82,7 @@ def prepare(source,work,i):
     successful_repair_ci(i)
     planned={}
     for p,h in i["buildSources"].items():
-        safe(p);raw=(source/p).read_bytes();need(sha(raw)==h,"build_source_changed");planned[p]=raw
+        safe(p);raw=(source/p).read_bytes();need(sha(raw)==h,"build_source_changed:"+p);planned[p]=raw
     need(not work.exists(),"build_target_exists")
     for p,raw in planned.items():
         dest=work/p;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(raw)
