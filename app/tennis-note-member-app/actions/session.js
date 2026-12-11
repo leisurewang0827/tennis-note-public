@@ -227,6 +227,7 @@ function handleSummaryAction(action) {
 
 async function applySupabaseMemberSession(showNotice = false) {
   const r4EntryAttempt = window.TennisNoteR4CoachEntry?.reset();
+  const scheduleDisplayLogin = memberScheduleDisplayScope.clear();
   const client = window.TennisNoteDataClient;
   if (!client?.readiness?.().ready) return false;
   await client.consumeOAuthRedirect?.();
@@ -309,6 +310,7 @@ async function applySupabaseMemberSession(showNotice = false) {
       gender: profile?.gender || "",
       coachApproved: coachRole?.status === "approved",
     };
+    memberScheduleDisplayScope.bindProfile(scheduleDisplayLogin, current, session);
     rememberRecentLoginProvider(state.member.provider);
     state.coachModeAllowed = state.member.coachApproved;
     await window.TennisNoteR4CoachEntry?.refresh({user,profile,coachRole,attempt:r4EntryAttempt});

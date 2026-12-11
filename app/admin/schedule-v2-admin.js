@@ -761,6 +761,8 @@
   }
 
   function requireWritableServer(surface = "editor") {
+    if (state.payload?.fixedContext && (!matchesIntegrityContext(state.payload.fixedContext)
+      || state.editingLesson?.fixedRestricted)) return false;
     if (state.serverReady && bridge()?.rpc) return true;
     const message = "서버 최신값을 확인하지 못해 지금은 읽기만 가능합니다. 새로고침 후 다시 시도해 주세요.";
     if (surface === "status") setStatus(message, "warning");
@@ -1293,6 +1295,74 @@
     }, snapshot);
   }
 
+  const fixedAdminOrigin = location.origin === "https://tennisnote-admin-dev.pages.dev";
+  const fixedAdminBranchHash = "a3411af2d9fd111fe98a592a8a4624a2e16fcb643a53d3a5a466c77534918a9d";
+  const fixedAdminProject = "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba";
+  async function fixedBranch(branch) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(branch));
+    return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("") === fixedAdminBranchHash;
+  }
+  function fixedAdminReady(ctx, branch) {
+    const cfg = window.TENNISNOTE_CONFIG;
+    return cfg?.environment === "development" && cfg.projectFingerprint === fixedAdminProject
+      && ctx?.branchId === branch && matchesIntegrityContext(ctx);
+  }
+  function fixedWorkspace(raw, branch, dates) {
+    if (!raw || raw.fixedContract !== "admin-confirmed/1" || raw.branchId !== branch
+      || raw.fixedFrom !== dates[0] || raw.fixedTo !== dates[6] || !Array.isArray(raw.lessons))
+      throw Error("confirmed_workspace_scope");
+    const seen = new Set();
+    const lessons = raw.lessons.map(row => {
+      if (!row?.id || seen.has(row.id) || !Object.hasOwn(row, "confirmedIds")
+        || !dates.includes(row.lessonDate) || (row.branchId != null && row.branchId !== branch))
+        throw Error("confirmed_lesson_scope");
+      seen.add(row.id);
+      if (row.confirmedIds === null) return row;
+      const ids = row.confirmedIds;
+      if (!row.coachRoleId || !/^([01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(row.startTime)
+        || !Number.isSafeInteger(row.durationMinutes) || row.durationMinutes <= 0 ||
+        !Array.isArray(ids) || ids.some(id => typeof id !== "string" || !id)
+        || new Set(ids).size !== ids.length || !Array.isArray(row.participants)
+        || !["scheduled","pending_change"].includes(row.status) || (row.scheduleKind || "regular") !== "regular")
+        throw Error("confirmed_roster_shape");
+      const participants = ids.map(id => {
+        const matches = row.participants.filter(p => p.userId === id);
+        if (matches.length !== 1 || !matches[0].name) throw Error("confirmed_roster_member");
+        return {userId:id, name:matches[0].name};
+      });
+      // Preserve the occupied interval, not a writable or stale copy of the roster.
+      return {id:row.id, branchId:branch, coachRoleId:row.coachRoleId, lessonDate:row.lessonDate,
+        startTime:row.startTime, durationMinutes:row.durationMinutes, status:row.status,
+        scheduleKind:"regular", substitute:row.substitute && {coachRoleId:row.substitute.coachRoleId},
+        fixedRestricted:true, participants};
+    });
+    const holds = lessons.filter(l => l.fixedRestricted);
+    // A distinct expected slot may extend beyond the real lesson. Never drop that occupancy.
+    // Only a same-lane, fully covered repair placeholder for this very roster is redundant.
+    const expectedRegularSlots = (raw.expectedRegularSlots || []).map(s => {
+      const blockers = holds.filter(l => l.lessonDate === s.lessonDate && l.coachRoleId === s.coachRoleId && lessonsOverlapEachOther(l,s));
+      if (!blockers.length) return s;
+      const duplicate = blockers.some(l => {
+        const source = raw.lessons.find(r => r.id === l.id);
+        const members = (source.participants || []).map(p => p.userId);
+        return Array.isArray(s.participantUserIds) && s.participantUserIds.length > 0
+          && s.participantUserIds.every(id => members.includes(id))
+          && timeMinutes(s.startTime) >= timeMinutes(l.startTime)
+          && timeMinutes(s.startTime)+Number(s.durationMinutes || 20) <= timeMinutes(l.startTime)+l.durationMinutes;
+      });
+      return duplicate ? null : {...s,fixedRestricted:true,participantUserIds:[]};
+    }).filter(Boolean);
+    return {...raw, lessons, expectedRegularSlots};
+  }
+  function fixedCard(lesson, row, column, span, weekly) {
+    const names = lesson.participants.map(p => p.name).join(" · ");
+    const label = names ? names + " · 정규" : "점유 · 예약 불가";
+    return '<div role="note" data-confirmed-display="' + (names ? "partial" : "occupied")
+      + '" class="schedule-v2-lesson kind-regular' + (weekly ? " schedule-v2-week-lesson" : "")
+      + '" style="grid-row:' + row + ' / span ' + span + ';grid-column:' + column + '"><strong>'
+      + escapeHtml(label) + '</strong></div>';
+  }
+
   async function loadWorkspace({ quiet = false, force = false, absorbRevisionRefresh = false, preserveViewState = null } = {}) {
     if (state.engine !== "v2") return false;
     if (localDemoMode) {
@@ -1306,6 +1376,10 @@
     const api = bridge();
     const snapshot = api?.snapshot?.() || {};
     if (!snapshot.accessReady || !snapshot.branchId) {
+      if (fixedAdminOrigin) {
+        ++state.loadSequence; state.loading = false; state.activeLoadKey = "";
+        state.payload = null; state.serverReady = false;
+      }
       setStatus(snapshot.liveLoading ? "로그인과 운영 자료를 확인하는 중입니다." : "관리자 로그인 후 운영 지점을 선택해 주세요.", "warning");
       if (!state.payload) renderEmpty("로그인과 지점 확인 후 새 시간표가 표시됩니다.");
       return false;
@@ -1319,7 +1393,25 @@
     if (state.loading && state.activeLoadKey === cacheKey && !force) return false;
     const sequence = ++state.loadSequence;
     state.activeLoadKey = cacheKey;
-    const cached = !force ? workspaceCache.get(cacheKey) : null;
+    let fixed = false;
+    const ctx = currentIntegrityContext();
+    if (fixedAdminOrigin) {
+      state.serverReady = false;
+      state.payload = null;
+      renderEmpty("확정 시간표를 확인하고 있습니다.");
+      try {
+        fixed = await fixedBranch(snapshot.branchId);
+        if (sequence !== state.loadSequence) return false;
+        if (fixed && !fixedAdminReady(ctx, snapshot.branchId)) throw Error("confirmed_admin_context");
+      } catch {
+        if (sequence === state.loadSequence) {
+          state.loading = false; state.activeLoadKey = "";
+          renderEmpty("로그인·지점 또는 개발 연결을 확인해 주세요.");
+        }
+        return false;
+      }
+    }
+    const cached = !fixed && !force ? workspaceCache.get(cacheKey) : null;
     if (!state.payload && cached && Date.now() - cached.storedAt <= workspaceCacheTtlMs) {
       state.payload = cached.payload;
       state.serverReady = true;
@@ -1335,7 +1427,7 @@
     }
     try {
       const [response, operationDays, memberMoves, originRows] = await Promise.all([
-        api.rpc?.("tn_schedule_v2_admin_workspace", {
+        api.rpc?.(fixed ? "tn_c_admin_confirmed_workspace" : "tn_schedule_v2_admin_workspace", {
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
           target_to: dates[6],
@@ -1345,13 +1437,13 @@
           target_from: dates[0],
           target_to: dates[6],
         }).catch(() => []),
-        api.rpc?.("tn_schedule_v2_member_lesson_moves", {
+        fixed ? Promise.resolve([]) : api.rpc?.("tn_schedule_v2_member_lesson_moves", {
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
           target_to: dates[6],
           target_admin_view: true,
         }).catch(() => []),
-        scheduleLaneTools?.readOriginRows?.(readOrigins, () => sequence === state.loadSequence
+        fixed ? Promise.resolve([]) : scheduleLaneTools?.readOriginRows?.(readOrigins, () => sequence === state.loadSequence
           && moveActor?.branchId === snapshot.branchId && matchesIntegrityContext(moveActor)),
       ]);
       if (sequence !== state.loadSequence) return false;
@@ -1368,10 +1460,15 @@
           }),
         }) : memberMoves;
       if (sequence !== state.loadSequence || (moveActor && !matchesIntegrityContext(moveActor))) return false;
-      state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
+      if (fixed && !fixedAdminReady(ctx, snapshot.branchId)) throw Error("confirmed_admin_changed");
+      state.payload = fixed
+        ? normalizeWorkspacePayload(fixedWorkspace(response, snapshot.branchId, dates), {branchId:snapshot.branchId})
+        : normalizeWorkspacePayload(response, fallbackSnapshot);
+      if (fixed) state.payload.fixedContext = ctx;
+      if (fixed && state.editorOpen && state.editingLesson && state.payload.lessons.some(l => l.id === state.editingLesson.id && l.fixedRestricted)) closeEditor();
       state.payload.operationDays = Array.isArray(operationDays) ? operationDays : [];
       state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
-      scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), {
+      if (!fixed) scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), {
         admin: true,
         rpc: (name, args) => api.rpc(name, args),
         actions: originDetailActions,
@@ -1380,7 +1477,7 @@
           setStatus(updated ? "원래 시간으로 복원했습니다." : "복원됐습니다. 시간표를 새로고침해 주세요.", updated ? "success" : "warning");
         },
       });
-      cacheWorkspace(cacheKey, state.payload);
+      if (!fixed) cacheWorkspace(cacheKey, state.payload);
       state.serverReady = true;
       if (absorbRevisionRefresh && state.revisionWatcher?.check) {
         state.absorbingRevisionRefresh = true;
@@ -1393,7 +1490,7 @@
         void state.revisionWatcher?.check?.();
       }
       markV2Availability(true);
-      if (moveActor && !Array.isArray(originRows)) {
+      if (!fixed && moveActor && !Array.isArray(originRows)) {
         setStatus("변경·취소 이력을 불러오지 못했습니다. 다시 불러와 주세요.", "warning", { retry: true });
       } else {
         setStatus(`서버 저장 연결 · ${dateLabel(dates[0])}~${dateLabel(dates[6])}`, "success");
@@ -1402,6 +1499,12 @@
     } catch (error) {
       if (sequence !== state.loadSequence) return false;
       state.serverReady = false;
+      if (fixed) {
+        state.payload = null;
+        renderEmpty("확정 시간표를 읽지 못했습니다. 빈자리 또는 저장 가능으로 표시하지 않습니다.");
+        setStatus("확정 시간표를 다시 확인해 주세요.", "warning");
+        return false;
+      }
       if (missingWorkspaceRpc(error)) {
         state.payload = null;
         markV2Availability(false);
@@ -2045,6 +2148,10 @@
         const lane = plan.assignments.get(startTime)?.get(String(lesson.coachRoleId));
         if (rowIndex < 0 || lane == null) return;
         const span = Math.max(1, Math.ceil(Number(lesson.durationMinutes || 20) / 10));
+        if (lesson.fixedRestricted) {
+          lessonCards.push(fixedCard(lesson, rowIndex + 3, plan.columnStart + lane, span, true));
+          return;
+        }
         const kind = lesson.scheduleKind || "regular";
         const memberLabel = lessonParticipantLabel(lesson);
         const substituteLabel = lesson.substitute?.coachName ? ` · 대타 ${lesson.substitute.coachName}` : "";
@@ -2055,8 +2162,8 @@
         const historyLabel = relatedHistory.map(lessonHistoryLabel).join(" / ");
         const coach = plan.coachById.get(String(lesson.coachRoleId));
         const scheduledAvailable = coach ? coachAvailableAt(coach, plan.dayOfWeek, timeMinutes(startTime), plan.hasConfiguredAvailability) : false;
-        const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
-        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${search && !card.searchText.includes(search) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
+        const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable, compact: true });
+        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${search && !card.searchText.includes(search) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong><div class="schedule-v2-card-meta${scheduledAvailable ? "" : " has-warning"}">${card.stateMarkup}${card.detailMarkup}</div></button>`));
       });
 
       collections.standaloneHistory.forEach((lesson) => {
@@ -2156,6 +2263,7 @@
       const laneIndex = coachIndex.get(String(lesson.coachRoleId));
       if (rowIndex === undefined || laneIndex === undefined) return "";
       const span = Math.max(1, Math.ceil(Number(lesson.durationMinutes || 20) / 10));
+      if (lesson.fixedRestricted) return fixedCard(lesson, rowIndex + 2, laneIndex + 2, span, false);
       const kind = lesson.scheduleKind || "regular";
       const memberLabel = lessonParticipantLabel(lesson);
       const substituteLabel = lesson.substitute?.coachName
@@ -2455,7 +2563,7 @@
     return `${label} · ${dateLabel(move.original_lesson_date)} ${String(move.original_start_time).slice(0, 5)} → ${dateLabel(move.current_lesson_date || move.requested_lesson_date)} ${String(move.current_start_time || move.requested_start_time).slice(0, 5)}`;
   }
 
-  function lessonCardMarkup(lesson, { memberLabel, kind, historyLabel = "", substituteLabel = "", scheduledAvailable = true } = {}) {
+  function lessonCardMarkup(lesson, { memberLabel, kind, historyLabel = "", substituteLabel = "", scheduledAvailable = true, compact = false } = {}) {
     if (lesson.expectedRegularSlot) {
       return {
         classes: "type-regular record-problem expected-regular-slot",
@@ -2475,7 +2583,7 @@
       classes: `${typeClass} ${cardState.className}`,
       searchText,
       stateMarkup: `<small class="schedule-v2-card-state">${escapeHtml(cardState.label)}</small>`,
-      detailMarkup: `<span>${escapeHtml(moveLabel || kindLabel)} · ${Number(lesson.durationMinutes || 20)}분${escapeHtml(substituteLabel)}</span>${historyLabel ? `<small class="schedule-v2-lesson-history">기존 ${escapeHtml(historyLabel)} 자리</small>` : ""}${scheduledAvailable ? "" : '<small class="schedule-v2-lesson-warning">근무시간 확인 필요</small>'}`,
+      detailMarkup: compact ? (scheduledAvailable ? "" : '<small class="schedule-v2-lesson-warning">근무시간 확인 필요</small>') : `<span>${escapeHtml(moveLabel || kindLabel)} · ${Number(lesson.durationMinutes || 20)}분${escapeHtml(substituteLabel)}</span>${historyLabel ? `<small class="schedule-v2-lesson-history">기존 ${escapeHtml(historyLabel)} 자리</small>` : ""}${scheduledAvailable ? "" : '<small class="schedule-v2-lesson-warning">근무시간 확인 필요</small>'}`,
       needsFeedback: cardState.needsFeedback,
     };
   }
@@ -2686,8 +2794,61 @@
     document.querySelectorAll("#scheduleV2Grid .schedule-v2-lesson[data-v2-lesson-id]").forEach((card) => {
       const lesson = lessons.get(String(card.dataset.v2LessonId || ""));
       const markup = lessonTicketCountsMarkup(lesson);
-      if (markup) card.insertAdjacentHTML("beforeend", markup);
+      if (markup) (card.querySelector(".schedule-v2-card-meta") || card).insertAdjacentHTML("beforeend", markup);
     });
+    fitWeeklyCardColumns();
+  }
+
+  function fitWeeklyCardColumns() {
+    const sheet = document.querySelector("#scheduleV2Grid .schedule-v2-week-sheet");
+    if (!sheet) return;
+    const tracks = getComputedStyle(sheet).gridTemplateColumns.split(" ");
+    if (tracks.length < 2) return;
+    const minimums = tracks.map((_, index) => index ? 96 : 56);
+    const usableTrackWidth = Math.max(0, (sheet.closest(".schedule-v2-week-scroll")?.clientWidth || 0) - 56);
+    const metadataLayouts = [];
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return;
+    const textWidth = (node) => {
+      if (!node) return 0;
+      const style = getComputedStyle(node);
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return context.measureText(node.textContent || "").width
+        + Math.max(0, (node.textContent || "").length - 1) * (parseFloat(style.letterSpacing) || 0);
+    };
+    // 후처리 회차가 붙은 뒤 읽기를 모으고, 아래에서 열 스타일을 한 번만 씁니다.
+    sheet.querySelectorAll(".schedule-v2-week-lesson").forEach((card) => {
+      const column = parseInt(card.style.gridColumn, 10) - 1;
+      if (column < 1 || column >= minimums.length) return;
+      const style = getComputedStyle(card);
+      const name = card.querySelector("strong");
+      const meta = card.querySelector(".schedule-v2-card-meta");
+      const status = meta?.querySelector(".schedule-v2-card-state");
+      const counts = meta?.querySelector(".schedule-v2-ticket-counts");
+      const warning = meta?.querySelector(".schedule-v2-lesson-warning");
+      const metadataWidth = warning
+        ? Math.max(textWidth(warning), textWidth(status) + textWidth(counts) + (counts ? 2 : 0))
+        : Math.max(textWidth(status), textWidth(counts));
+      const nameWidth = textWidth(name) / 2 + (parseFloat(getComputedStyle(name).fontSize) || 12);
+      const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "marginLeft", "marginRight"]
+        .reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
+      const parallelWidth = Math.ceil(Math.max(metadataWidth, nameWidth) + edges + 1);
+      const stackedWidth = Math.ceil(Math.max(textWidth(name), textWidth(status), textWidth(counts), textWidth(warning)) + edges + 1);
+      const warningWithStateWidth = Math.ceil(Math.max(textWidth(status) + textWidth(warning) + 2, textWidth(counts), nameWidth) + edges + 1);
+      const warningWithState = Boolean(warning && counts && parallelWidth > usableTrackWidth && warningWithStateWidth <= usableTrackWidth);
+      const stacked = Boolean(!warningWithState && warning && counts && parallelWidth > usableTrackWidth && stackedWidth <= usableTrackWidth);
+      metadataLayouts.push({ card, meta, stacked, warningWithState });
+      minimums[column] = Math.max(minimums[column], warningWithState ? warningWithStateWidth : stacked ? stackedWidth : parallelWidth);
+    });
+    const columns = `56px ${minimums.slice(1).map((width) => `minmax(${width}px, 1fr)`).join(" ")}`;
+    const minimum = `max(calc(56px + ${minimums.length - 1} * var(--v2-week-lane-width)), ${minimums.reduce((sum, width) => sum + width, 0)}px)`;
+    metadataLayouts.forEach(({ card, meta, stacked, warningWithState }) => {
+      card.classList.toggle("has-stacked-meta", stacked);
+      meta?.classList.toggle("is-stacked-warning", stacked);
+      meta?.classList.toggle("is-warning-with-state", warningWithState);
+    });
+    sheet.style.gridTemplateColumns = columns;
+    sheet.style.minWidth = minimum;
   }
 
   function memberById(userId) {
@@ -3728,6 +3889,8 @@
   }
 
   function openEditor({ date, time, coachRoleId, lesson = null, kind: preferredKind = null }) {
+    if (lesson?.fixedRestricted || (state.payload?.fixedContext && (!matchesIntegrityContext(state.payload.fixedContext)
+      || (!lesson && lessonPlacementConflict({date,startTime:time,coachRoleId,durationMinutes:defaultAddDurationMinutes})?.fixedRestricted)))) return;
     const form = $("#scheduleV2EditorForm");
     form.reset();
     const reopeningLesson = lesson?.status === "cancelled" ? lesson : null;
@@ -5442,7 +5605,10 @@
         resizeTimer = null;
         const nextMode = usesDesktopWeeklyView() ? "weekly" : "daily";
         if (state.payload && state.renderMode !== nextMode) renderWorkspace();
-        else revealSelectedDayTab();
+        else {
+          fitWeeklyCardColumns();
+          revealSelectedDayTab();
+        }
       }, 120);
     });
   }

@@ -4,6 +4,7 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function operationsAccessReady() {
+  if (window.TennisNoteR4ExistingAccount?.isWorkspaceMode?.()) return false;
   if (adminLocalPreviewMode) return true;
   return Boolean(
     window.TennisNoteDataClient?.getSession?.()?.access_token
@@ -1561,6 +1562,8 @@ async function performAdminLiveDataSync(options = {}) {
         policySnapshot,
         reason: request.reason === "정책상 사유 없음" ? "사유 없음" : request.reason || "",
         requestedAtLabel: adminLessonChangeRequestedAt(request.created_at || request.updated_at),
+        originalDate,
+        originalTime,
         remainingTime: adminLessonChangeRemaining(originalDate, originalTime),
         status: request.status,
         statusLabel,

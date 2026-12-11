@@ -1182,6 +1182,7 @@ async function initApp() {
   }
   setMemberSessionRestoring(false);
   if (emailPasswordRecoveryPending) {
+    window.TennisNoteR4Marketplace?.reset?.();
     $("#appScreen").hidden = true;
     $("#loginScreen").hidden = false;
     return;
@@ -1203,6 +1204,7 @@ async function initApp() {
     openAppFromSession(true);
     renderAll();
   } else if (!openedFromSupabase) {
+    window.TennisNoteR4Marketplace?.reset?.();
     $("#appScreen").hidden = true;
     $("#loginScreen").hidden = false;
   }

@@ -292,7 +292,64 @@ function emailPasswordAuthUiEnabled() {
   return window.TennisNoteRuntimeEnvironment?.features?.emailPasswordAuthUi === true;
 }
 
+function emailPasswordSignInUiEnabled() {
+  return window.TennisNoteRuntimeEnvironment?.canSignInWithEmail?.() === true
+    && identityAuthCapabilities.providers.email !== false;
+}
+function setEmailAuthModeDevelopmentPreserved(mode = "login", options = {}) {
+  if (!emailPasswordSignInUiEnabled()) {
+    const panel = $("#memberEmailAuthPanel");
+    if (panel) {
+      panel.hidden = true;
+      panel.inert = true;
+      panel.setAttribute("aria-hidden", "true");
+    }
+    setEmailAuthStatus(emailAuthUiUnavailableMessage, "alert");
+    return false;
+  }
+  if (mode !== "login") {
+    setEmailAuthStatus("개발 검증에서는 기존 계정 로그인만 제공합니다. 가입·비밀번호 변경은 사용할 수 없습니다.", "alert");
+    return false;
+  }
+  const nextMode = "login";
+  emailAuthMode = nextMode;
+  const panel = $("#memberEmailAuthPanel");
+  const tabs = $("#memberEmailAuthTabs");
+  const summary = $("#memberEmailAuthSummary");
+  const forms = {
+    login: $("#memberEmailLoginForm"),
+    signup: $("#memberEmailSignupForm"),
+    recovery: $("#memberPasswordRecoveryForm"),
+  };
+  if (panel) { panel.hidden = false; panel.inert = false; panel.setAttribute("aria-hidden", "false"); }
+  if (tabs) { tabs.hidden = true; tabs.inert = true; }
+  const reset = $("#memberPasswordResetButton");
+  if (reset) { reset.hidden = true; reset.disabled = true; }
+  if (summary) summary.textContent = "개발 검증용 기존 계정 로그인";
+  Object.entries(forms).forEach(([key, form]) => {
+    if (form) {
+      form.hidden = key !== nextMode;
+      form.inert = key !== nextMode;
+      form.querySelectorAll("input,button").forEach((control) => { control.disabled = key !== nextMode || control.id === "memberPasswordResetButton"; });
+    }
+  });
+  $$('[data-email-auth-mode]').forEach((button) => {
+    const selected = button.dataset.emailAuthMode === nextMode;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-selected", selected ? "true" : "false");
+  });
+  if (Object.prototype.hasOwnProperty.call(options, "message")) {
+    setEmailAuthStatus(options.message, options.tone || "");
+  } else if (options.clearStatus !== false) {
+    setEmailAuthStatus();
+  }
+  if (options.focus === false) return;
+  const focusTarget = forms[nextMode]?.querySelector("input:not([type=checkbox])");
+  window.requestAnimationFrame(() => focusTarget?.focus());
+}
+
 function setEmailAuthMode(mode = "login", options = {}) {
+  if (window.TennisNoteRuntimeEnvironment?.canSignInWithEmail?.() === true) return setEmailAuthModeDevelopmentPreserved(...arguments);
   if (!emailPasswordAuthUiEnabled()) {
     const panel = $("#memberEmailAuthPanel");
     if (panel) {

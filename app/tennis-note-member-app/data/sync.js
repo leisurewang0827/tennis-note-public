@@ -330,7 +330,10 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
   context.home = home;
   if (home) context.key = `home:${context.key}`;
   const { profileId, week, workspaceEndDate, key: cacheKey } = context;
-  if (!client?.rpc || !client.getSession?.()?.access_token || !profileId) return false;
+  if (!client?.rpc || !client.getSession?.()?.access_token || !profileId) {
+    memberScheduleDisplayScope.startWorkspace();
+    return false;
+  }
   const cached = home ? null : memberScheduleV2WorkspaceCache;
   if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
     if (requestId !== memberScheduleV2RequestSequence) return false;
@@ -346,6 +349,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
     if (applied) state.scheduleV2LoadedKey = cacheKey;
     return applied;
   }
+  const displayWorkspace = memberScheduleDisplayScope.startWorkspace();
   if (home) {
     memberHomeScheduleSnapshot = null;
     state.scheduleV2SyncErrorCode = "";
@@ -415,6 +419,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
     if (applied && !home) {
       memberScheduleV2WorkspaceCache = confirmed;
       state.scheduleV2LoadedKey = cacheKey;
+      await memberScheduleDisplayScope.confirmWorkspace(displayWorkspace, context, workspace, integrity);
     }
     return applied;
   } catch (error) {
@@ -815,11 +820,12 @@ async function syncLiveMembershipProductsFromServer() {
 }
 
 async function syncMemberTicketsFromServer(profile = null) {
+  const displayTickets = memberScheduleDisplayScope.startTickets();
   const client = window.TennisNoteDataClient;
   const profileId = profile?.id || state.member?.profileId || "";
   if (!client?.readiness?.().ready || !client.selectRows || !profileId) return false;
 
-  state.ticketSyncStatus = { tone: "wait", text: "서버 회원권 확인 중" };
+  state.ticketSyncStatus = { phase: "loading", tone: "wait", text: "서버 회원권 확인 중" };
   try {
     let rows;
     try {
@@ -890,7 +896,35 @@ async function syncMemberTicketsFromServer(profile = null) {
 
     rows = await attachLiveTicketProducts(client, rows || []);
     rows = await attachLiveTicketPayments(client, rows || []);
+    if (window.TennisNoteDevelopmentPreservation?.allowed?.("member") === true) {
+    const history = window.TennisNoteTicketPolicyHistory;
+    if (history && client.rpc) {
+      const missingFrequencyIds = rows.filter((row) =>
+        row.id && ["active", "paused"].includes(row.status)
+        && row.policy_snapshot?.source === "excel_single_sheet"
+        && history.resolveWeeklyFrequency(row).status === "snapshot_missing"
+      ).map((row) => row.id);
+      const verifiedFrequencies = new Map();
+      for (let offset = 0; offset < missingFrequencyIds.length; offset += 100) {
+        const batch = missingFrequencyIds.slice(offset, offset + 100);
+        const records = await client.rpc("tn_member_excel_renewal_frequencies", {
+          target_ticket_ids: batch,
+        }, { timeoutMs: 5000 }).catch(() => []);
+        for (const record of Array.isArray(records) ? records : []) {
+          const frequency = record.frequency_per_week;
+          if (batch.includes(record.ticket_id) && Number.isInteger(frequency) && frequency >= 1 && frequency <= 7) {
+            verifiedFrequencies.set(record.ticket_id, frequency);
+          }
+        }
+      }
+      rows = rows.map((row) => verifiedFrequencies.has(row.id)
+        ? { ...row, frequency_per_week: verifiedFrequencies.get(row.id) }
+        : row);
+    }
+    }
+
     state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
+    memberScheduleDisplayScope.confirmTickets(displayTickets, profileId);
     const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const currentTickets = currentLiveTickets();
     const lowTickets = currentTickets.filter(isMemberRenewalNoticeTicket);
@@ -909,7 +943,7 @@ async function syncMemberTicketsFromServer(profile = null) {
     if (!ticket) {
       state.remaining = 0;
       state.profile.ticket = "현재 이용권 없음";
-      state.ticketSyncStatus = { tone: "wait", text: "현재 이용 가능한 회원권 없음 · 결제 또는 관리자 충전 필요" };
+      state.ticketSyncStatus = { phase: "ready", tone: "wait", text: "현재 이용 가능한 회원권 없음 · 결제 또는 관리자 충전 필요" };
       return true;
     }
 
@@ -921,6 +955,7 @@ async function syncMemberTicketsFromServer(profile = null) {
     if (currentTickets.length && state.member) state.member.memberKind = "lesson_member";
     const derivedStatusLabel = window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel;
     state.ticketSyncStatus = {
+      phase: "ready",
       tone: ticket.tone,
       text: currentTickets.length > 1
         ? `회원권 ${aggregate.count}개 적용 · 총 ${aggregate.total} / 소진 ${aggregate.used} / 잔여 ${aggregate.remaining}`
@@ -944,7 +979,7 @@ async function syncMemberTicketsFromServer(profile = null) {
     state.liveTickets = [];
     state.remaining = 0;
     state.profile.ticket = "회원권 확인 필요";
-    state.ticketSyncStatus = { tone: "alert", text: "서버 회원권 확인 실패 · 다시 로그인하거나 관리자에게 문의해주세요" };
+    state.ticketSyncStatus = { phase: "error", tone: "alert", text: "서버 회원권 확인 실패 · 다시 로그인하거나 관리자에게 문의해주세요" };
     return false;
   }
 }

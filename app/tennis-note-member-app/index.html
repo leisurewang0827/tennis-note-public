@@ -1404,6 +1404,8 @@
     </section>
 
     <script defer src="../shared/config.local.js?v=local"></script>
+<script defer src="../shared/tennisnote-r4-environment.js?v=1.0.621"></script>
+<script defer src="../shared/tennisnote-dev-preservation.js?v=1.0.621"></script>
     <script defer src="../shared/tennisnote-runtime-environment.js?v=1.0.621"></script>
     <script defer src="../shared/tennisnote-escape-html.js?v=1.0.621"></script>
     <script defer src="../shared/tennisnote-data-client.js?v=1.0.621"></script>
@@ -1470,6 +1472,7 @@
     <script defer src="./events/schedule.js?v=1.0.621"></script>
     <script defer src="./events/home.js?v=1.0.621"></script>
     <script defer src="./data/auth.js?v=r4-entry-4aced5016d566ea1"></script>
+<script defer src="./domain/confirmed-display.js?v=1.0.621"></script>
     <script defer src="./data/sync.js?v=1.0.621"></script>
     <script defer src="./data/push.js?v=1.0.621"></script>
     <script defer src="./data/payment.js?v=1.0.621"></script>
@@ -1526,5 +1529,30 @@
         } else startApp();
       })();
     </script>
-  </body>
+  
+<template id="tennisnoteR4PreservedTemplate">
+<section id="r4MarketBuyer" class="tn-market-panel" aria-labelledby="r4MarketBuyerTitle" hidden>
+            <header class="tn-market-heading">
+              <h2 id="r4MarketBuyerTitle">다른 레슨 찾기</h2>
+              <button id="r4MarketBuyerRefresh" class="small-button" type="button">다시 확인</button>
+            </header>
+            <label class="tn-market-search">레슨·판매자 검색<input id="r4MarketSearch" type="search" maxlength="100" placeholder="레슨 또는 판매자 이름" /></label>
+            <p id="r4MarketBuyerStatus" role="status" aria-live="polite"></p>
+            <ul id="r4MarketCatalog" class="tn-market-list"></ul>
+          </section>
+<section id="r4MarketDetail" class="app-bottom-sheet tn-market-detail" data-tn-bottom-sheet data-tn-sheet-size="compact" data-tn-sheet-has-footer="true" aria-labelledby="r4MarketDetailTitle" hidden>
+            <button class="sheet-backdrop" type="button" aria-label="상품 상세 닫기" data-tn-sheet-backdrop data-tn-sheet-close></button>
+            <article class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="r4MarketDetailTitle" data-tn-sheet-panel>
+            <div class="sheet-handle" aria-hidden="true" data-tn-sheet-handle></div>
+            <header class="sheet-head tn-market-heading" data-tn-sheet-header><h3 id="r4MarketDetailTitle">상품 상세</h3><button id="r4MarketDetailClose" class="small-button" type="button">닫기</button></header>
+            <div class="sheet-scroll" data-tn-sheet-scroll>
+              <dl id="r4MarketDetailSummary" class="tn-market-summary"></dl>
+              <p class="tn-market-note">판매 준비 중입니다. 예약·결제는 진행되지 않습니다.</p>
+            </div>
+            <footer class="sheet-actions tn-market-footer" data-tn-sheet-actions><button type="button" class="primary-button" disabled>판매 준비 중</button></footer>
+            </article>
+          </section>
+</template>
+<script defer src="../shared/tennisnote-r4-preserved-entry.js?v=1.0.621" data-r4-site="member"></script>
+</body>
 </html>

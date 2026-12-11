@@ -3115,3 +3115,22 @@ body.schedule-v2-editor-open {
 .tn-origin-dialog .tn-history-actions button.tn-primary { color: white; background: #076451; border-color: #076451; font-weight: 700; }
 .tn-origin-dialog button:disabled { opacity: .6; cursor: default; }
 .tn-origin-dialog [role="status"]:empty { display: none; }
+
+/* TN_CROSS_DEVICE_WEEK_V1_BEGIN */
+.schedule-v2-week-lesson { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; padding: 1px 4px; }
+.schedule-v2-week-lesson > strong { flex: 0 0 auto; line-height: 14.5px; margin: 0; }
+.schedule-v2-week-lesson .schedule-v2-card-meta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; width: 100%; margin-top: auto; }
+.schedule-v2-week-lesson .schedule-v2-card-state { display: block; max-width: 100%; margin: 0; padding: 0; border-radius: 0; line-height: 11px; white-space: nowrap; }
+.schedule-v2-week-lesson .schedule-v2-ticket-counts { min-width: 0; margin: 0; font-size: 10px; line-height: 11px; }
+.schedule-v2-week-lesson .schedule-v2-card-meta.has-warning { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2px; }
+.schedule-v2-week-lesson .has-warning .schedule-v2-ticket-counts { grid-column: 2; grid-row: 1; }
+.schedule-v2-week-lesson .schedule-v2-lesson-warning { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; font-size: 9px; line-height: 11px; white-space: nowrap; }
+.schedule-v2-week-lesson .schedule-v2-card-meta.is-stacked-warning { grid-template-columns: minmax(0, 1fr); }
+.schedule-v2-week-lesson .is-stacked-warning .schedule-v2-ticket-counts { grid-column: 1; grid-row: 2; line-height: 14px; }
+.schedule-v2-week-lesson .is-stacked-warning .schedule-v2-lesson-warning { grid-row: 3; line-height: 12px; }
+.schedule-v2-week-lesson.has-stacked-meta { padding-top: .5px; padding-bottom: .5px; }
+.schedule-v2-week-lesson .is-stacked-warning .schedule-v2-card-state { line-height: 12px; }
+.schedule-v2-week-lesson .is-warning-with-state .schedule-v2-card-state { grid-column: 1; grid-row: 1; }
+.schedule-v2-week-lesson .is-warning-with-state .schedule-v2-lesson-warning { grid-column: 2; grid-row: 1; }
+.schedule-v2-week-lesson .is-warning-with-state .schedule-v2-ticket-counts { grid-column: 1 / -1; grid-row: 2; }
+/* TN_CROSS_DEVICE_WEEK_V1_END */

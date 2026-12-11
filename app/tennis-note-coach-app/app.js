@@ -165,9 +165,10 @@ function lessonChangeRequestedAtText(value = "") {
 }
 
 function lessonChangeRemainingText(originalDate = "", originalTime = "") {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(originalDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(originalTime)) return "남은 시간 확인 필요";
   const lessonAt = new Date(`${originalDate}T${String(originalTime || "").slice(0, 5)}:00+09:00`);
-  if (Number.isNaN(lessonAt.getTime())) return "남은 시간 확인 필요";
-  const seconds = Math.floor((lessonAt.getTime() - Date.now()) / 1000);
+  if (Number.isNaN(lessonAt.getTime()) || new Date(lessonAt.getTime() + 9 * 3600000).toISOString().slice(0, 16) !== `${originalDate}T${originalTime}`) return "남은 시간 확인 필요";
+  const seconds = Math.ceil((lessonAt.getTime() - Date.now()) / 1000);
   if (seconds <= 0) return "원래 수업 시작 시각 경과";
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);

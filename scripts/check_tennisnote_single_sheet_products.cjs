@@ -111,7 +111,7 @@ async function run() {
   let branch = "11111111-1111-4111-8111-111111111111", reads = 0, writes = 0, mode = "normal";
   const products = snapshot(137).products.map(p => ({ ...p, branch_id: branch }));
   const client = { loadConfig: () => config, getSession: () => ({ access_token: `x.${Buffer.from(JSON.stringify({ role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.x` }), rpc: async () => { writes++; throw Error("UNEXPECTED_RPC"); }, selectRows: async (table, options) => {
-    reads++; check(table === "tn_membership_products" && options.select === "id,branch_id,name,is_active,product_kind" && options.filters.branch_id === branch && options.filters.is_active === true && options.order === "id.asc", "SCOPED_READ_ONLY");
+    reads++; check(table === "tn_membership_products" && options.select === "id,branch_id,name,is_active,product_kind,group_size" && options.filters.branch_id === branch && options.filters.is_active === true && options.order === "id.asc", "SCOPED_READ_ONLY");
     if (mode === "drift") branch = "22222222-2222-4222-8222-222222222222";
     if (mode === "bad") return null;
     return products.slice(options.offset, options.offset + options.limit);
@@ -124,6 +124,16 @@ async function run() {
   check(contract.allowedProductKinds.join("|") === "regular|group", "SERVER_KIND_GATE_PARITY");
   for (const entry of contract.files) {
     let text = fs.readFileSync(path.join(ROOT, entry.publicPath), "utf8").replace(/\r\n/g, "\n");
+    // Exact current private-source delta is inverted before the unchanged historical proof.
+    const integration = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/r4-compatibility-excel-source.json"), "utf8"));
+    const current = integration.files.find(item => item.public === entry.publicPath);
+    check(Boolean(current), "R4_INVERSE_SOURCE_FOUND");
+    check(createHash("sha256").update(text).digest("hex") === current.privateAfter, "R4_CURRENT_SOURCE_EXACT");
+    for (const h of [...current.patches].reverse()) {
+      check(text.split(h.after).length === 2, "R4_INVERSE_HUNK_EXACT");
+      text = text.replace(h.after, () => h.before);
+    }
+    check(createHash("sha256").update(text).digest("hex") === current.publicBefore, "R4_BASE_SOURCE_EXACT");
     const timeFormat = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/excel-time-text-source.json"), "utf8"));
     if (entry.publicPath === timeFormat.path) {
       check(createHash("sha256").update(text).digest("hex") === timeFormat.candidateSha256, "TIME_FORMAT_CANDIDATE_EXACT");

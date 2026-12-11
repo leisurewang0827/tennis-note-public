@@ -17198,3 +17198,11 @@ html[data-theme="dark"] #adminAppShell .schedule-v2-view-buttons button[aria-pre
   min-height: 44px;
   margin: 0;
 }
+
+/* TN_R4_PURCHASE_BOOKING_THEME_BEGIN: only the preserved booking readback card. */
+html[data-theme="dark"] [data-purchase-booking-card] .tn-r4-purchase-booking-card {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+/* TN_R4_PURCHASE_BOOKING_THEME_END */
