@@ -1,0 +1,56 @@
+{
+  "schema": "cross-device-dev624-delivery/1",
+  "source": "same private authority -> generated public exact release623 commit -> release-only DEV624 overlay",
+  "publicationBase": "e09fff0bd37f483f475d697c20d75c0839660141",
+  "privateAuthority": "scripts/tennisnote_r4_integration_delivery.py + current recipe",
+  "sourceBase": "c68601e38f902c80e603ea5c5a51ac8d82ae2b60",
+  "version": {
+    "prod": "1.0.623",
+    "dev": "1.0.624",
+    "nativeMetadata": "unchanged619/Android162/iOSnull"
+  },
+  "environment": {
+    "supabaseUrl": "https://udjmiezroipctytmztwz.supabase.co",
+    "fingerprint": "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba",
+    "payments": false,
+    "existingExcelMode": "apply",
+    "existingExcelReverse": true,
+    "existingEmailSignin": true,
+    "allowedR4Origins": [
+      "https://tennisnote-admin-dev.pages.dev",
+      "https://tennisnote-app-dev.pages.dev"
+    ]
+  },
+  "configDigestPolicy": "actual CI config is never the dummy local config. Validate fields/flags/payment OFF, bind actual runtime hash in deployment readback; log hashes only.",
+  "rollback": "Verify current canonical exact622 prefix + release/index/config/SW hashes and successful existing deployment via existing read-only guards. Preserve immutable and deployment ID. No automatic rollback/deletion/write. Any partial/unknown upload outcome requires reconcile before further dispatch.",
+  "retry": {
+    "workflowRunAttempt": 1,
+    "uploadInvocationsPerSite": 1,
+    "httpReadsNoRetry": true,
+    "canonicalReadPollOnly": 9
+  },
+  "deployScriptSha256": "1bd364af8630315754fd742aada20f7d54244f519ea133d57b6e6986faf28aa7",
+  "workflowSha256": "d8cc0bf6c34e99eb9d3551d5025e87c8c54dccba989d1d674af8b32e31a89cf2",
+  "productIndependentQaSha256": "b0a2fee766be324015a24df1860bbbc3cd12d8982613ac0442bae84b9a86f655",
+  "cacheFloors": {
+    "service-worker.js": {
+      "prefix": "tennis-note-member-pwa-v",
+      "development": 612,
+      "production": 643,
+      "candidate": 644
+    },
+    "tennis-note-coach-app/service-worker.js": {
+      "prefix": "tennis-note-coach-mode-v",
+      "development": 584,
+      "production": 616,
+      "candidate": 617
+    }
+  },
+  "receiptCounts": "confirmedUploadCommands counts only successful CLI exits; uploadStarted=true with no published receipt is UNCERTAIN, never no-write proof.",
+  "receiptRetention": "always step prints only sanitized commit/deployment/hash receipt into CI logs; no config values or additional upload action.",
+  "repairAdmissionSha256": "88c061e3b4790921e92a5c0da924e880501250baa3761b9083085f75292a3e7e",
+  "repairPolicy": "Original97bf immutable checkpoint + exact 12-path correction + exact continuation support; prior497 PASS reused; new successful exact PR CI required before upload.",
+  "preservedSupportCommit": "aa2661dfb847e9dab4adc4533b25aac5791f4159",
+  "previousCandidateCommit": "1319867b20af07aa8bfe9be25e98861491df17ae",
+  "logReaderParentCommit": "933a439e6202be888bfb313d6d59d5bfa52c3916"
+}
