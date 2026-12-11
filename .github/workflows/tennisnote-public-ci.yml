@@ -113,6 +113,7 @@ jobs:
         env:
           R3_TARGET: ${{ github.base_ref || github.ref_name }}
           CROSS_DEVICE_CLAIMED: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/tennisnote-cross-device-remediation-publication-20261211' }}
+          PROMOTION623_CLAIMED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'e09fff0bd37f483f475d697c20d75c0839660141' && startsWith(github.event.head_commit.message, 'Release Tennis Note web 1.0.623') }}
           R3_DASHBOARD_CLAIMED: >-
             ${{ (github.event_name == 'pull_request' && github.head_ref == 'codex/tennisnote-admin-dashboard-prod-20261102') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '7b8310d137c19d7a8ac2b828de32f2e24e6c7d83' && startsWith(github.event.head_commit.message, 'release(tennisnote): admin dashboard 564')) }}
           ADMIN_REVIEW_CLAIMED: >-
@@ -133,12 +134,17 @@ jobs:
             echo 'scoped=true' >> "$GITHUB_OUTPUT"
             echo 'dashboard564_only=true' >> "$GITHUB_OUTPUT"
           elif [ "$CROSS_DEVICE_CLAIMED" = true ]; then
-            CROSS_DEVICE_REPAIR_SHA=88c061e3b4790921e92a5c0da924e880501250baa3761b9083085f75292a3e7e GH_TOKEN="${{ github.token }}" python -B scripts/check_cross_device_ci_repair.py --pr
+            python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha 76127d99505da9af631ec4daf7e63de95b25b4b3fd0615d9c435eb33ccebe45c
+          elif [ "$PROMOTION623_CLAIMED" = true ]; then
+            python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha 76127d99505da9af631ec4daf7e63de95b25b4b3fd0615d9c435eb33ccebe45c
           elif [ "$R3_TARGET" = main ]; then
             node scripts/check_r3_purchase_identity_admission.mjs --ci-route --production
           else
             node scripts/check_r3_purchase_identity_admission.mjs --ci-route --checkout-mode
           fi
+      - name: Verify new web623 promotion support only
+        if: steps.display.outputs.promotion623 == 'true' && github.event_name == 'pull_request'
+        run: python -B tests/cross-device-623-promotion.test.py
       - name: Verify PROD566 schedule integrity candidate
         if: steps.display.outputs.schedule_integrity566_only == 'true' && github.event_name == 'pull_request'
         run: |
