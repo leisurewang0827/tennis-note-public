@@ -114,6 +114,106 @@ def admin_readback_plan(sha,tree,environment):
     print('PUBLISH STAGE ONLY; exact administrator canonical7 and owned UI/cleanup ACK pending')
 
 
+DIAGNOSTIC_INPUT='diagnose-admin-preflight-49122286991'
+DIAGNOSTIC_PRODUCT='74894730e3f755264b07128ae2c1de3f38e4b943'
+DIAGNOSTIC_PRODUCT_TREE='0605ee09b79c07ce73a6d473842978b6fa92f89c'
+DIAGNOSTIC_HELPER='scripts/check_notification_oneday626_deployment.py'
+DIAGNOSTIC_CI_WORKFLOW='.github/workflows/tennisnote-public-ci.yml'
+
+def diagnostic_tooling_admission():
+    head=git('rev-parse','HEAD')
+    need(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','DIAGNOSTIC_REPOSITORY_ATTEMPT')
+    need(os.environ.get('GITHUB_SHA')==head or os.environ.get('GITHUB_EVENT_NAME')=='pull_request','DIAGNOSTIC_CHECKOUT')
+    need(re.fullmatch('[a-f0-9]{40}',head) and git('show','-s','--format=%P',head)==DIAGNOSTIC_PRODUCT
+         and git('rev-parse',DIAGNOSTIC_PRODUCT+'^{tree}')==DIAGNOSTIC_PRODUCT_TREE,'DIAGNOSTIC_TOOLING_PARENT')
+    need(set(git('diff','--name-only',DIAGNOSTIC_PRODUCT,head).splitlines())=={DIAGNOSTIC_HELPER,DIAGNOSTIC_CI_WORKFLOW},'DIAGNOSTIC_TOOLING_SCOPE')
+    for path,expected in [(DIAGNOSTIC_HELPER,'2f1be1524ac12a3b50f805314b5dee4d8800405eb5a17076b7e3d0d6bd4a023c'),
+                          (DIAGNOSTIC_CI_WORKFLOW,'e26492aebe70ca10eb7fe42e00e9eebd1c85eacdb055d56adafedc060f88030a')]:
+        need(digest(subprocess.check_output(['git','show',DIAGNOSTIC_PRODUCT+':'+path],cwd=ROOT))==expected,'DIAGNOSTIC_PARENT_TOOLING')
+        need((ROOT/path).read_bytes()==subprocess.check_output(['git','show',head+':'+path],cwd=ROOT),'DIAGNOSTIC_RAW_TOOLING')
+    need(not git('status','--porcelain','--untracked-files=all'),'DIAGNOSTIC_DIRTY')
+    return head
+
+def diagnostic_ci_admission():
+    head=diagnostic_tooling_admission()
+    need(os.environ.get('GITHUB_EVENT_NAME')=='pull_request' and os.environ.get('GITHUB_HEAD_REF')==BRANCH
+         and os.environ.get('GITHUB_WORKFLOW')=='Tennis Note Public PWA CI','DIAGNOSTIC_CI_CONTEXT')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==head and os.environ.get('TENNISNOTE_CANDIDATE_TREE')==git('rev-parse','HEAD^{tree}'),'DIAGNOSTIC_CI_TOOLING_HEAD')
+    need(bool(os.environ.get('GITHUB_ENV')),'DIAGNOSTIC_CI_ENV_FILE')
+    with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY=true\n')
+    print('PASS exact diagnostic tooling only; product CI49122040998 reused; unchanged JS syntax skipped')
+
+def diagnostic_admission():
+    head=diagnostic_tooling_admission()
+    need(os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH
+         and os.environ.get('GITHUB_WORKFLOW')=='Deploy Tennis Note development sites'
+         and os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/deploy-cloudflare-pages-dev.yml@refs/heads/{BRANCH}'
+         and os.environ.get('GITHUB_JOB')=='notification-oneday626-development','DIAGNOSTIC_WORKFLOW')
+    need(os.environ.get('TENNISNOTE_ENVIRONMENT')=='development' and os.environ.get('TENNISNOTE_CI_RUN')==DIAGNOSTIC_INPUT,'DIAGNOSTIC_MODE')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==DIAGNOSTIC_PRODUCT and os.environ.get('TENNISNOTE_CANDIDATE_TREE')==DIAGNOSTIC_PRODUCT_TREE,'DIAGNOSTIC_PRODUCT_INPUT')
+    return head
+
+def diagnostic_error(error):
+    status=getattr(error,'code',None)
+    return {'exceptionClass':type(error).__module__+'.'+type(error).__name__,
+            'httpStatus':status if isinstance(status,int) and 100<=status<=599 else None}
+
+def diagnostic_generated_config():
+    import build_cloudflare_pages as builder
+    captured=[]
+    class MemoryTarget:
+        def __truediv__(self,name):return self
+        @property
+        def parent(self):return self
+        def mkdir(self,**kwargs):pass
+        def write_text(self,value,**kwargs):captured.append(value);return len(value)
+    builder.write_browser_config(MemoryTarget())
+    need(len(captured)==1,'DIAGNOSTIC_CONFIG_CAPTURE')
+    runtime=existing._extract_assignment(captured[0],'window.TENNISNOTE_CONFIG = ',';\n\nwindow.TENNIS_NOTE_PAYMENT_CONFIG')
+    payment=existing._extract_assignment(captured[0],'window.TENNIS_NOTE_PAYMENT_CONFIG = ')
+    need(runtime.get('environment')=='development' and runtime.get('projectFingerprint')==existing.EXPECTED_DEV_PROJECT_FINGERPRINT
+         and existing.project_fingerprint(runtime.get('supabaseUrl',''))==existing.EXPECTED_DEV_PROJECT_FINGERPRINT,'DIAGNOSTIC_CONFIG_TARGET')
+    need(payment.get('enabled') is False and payment.get('mode')=='disabled' and payment.get('allowedMethods')==[],'DIAGNOSTIC_CONFIG_FINANCIAL')
+
+def diagnostic_hosted_index():
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    url='https://tennisnote-admin-dev.pages.dev/index.html'
+    request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
+    with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:
+        need(response.status==200 and response.geturl()==url,'DIAGNOSTIC_INDEX_URL')
+        body=response.read()
+    need(digest(body)==contract['baselineIndex']['development'] and b'schedule-v2-admin.js?v=schedule-v2-29' in body,'DIAGNOSTIC_INDEX_BASELINE')
+
+def diagnostic_only():
+    tooling=diagnostic_admission()
+    result={'schema':'admin626-readonly-preflight-diagnostic/1','failedRun':49122286991,
+            'toolingSha':tooling,'productSha':DIAGNOSTIC_PRODUCT,'productTree':DIAGNOSTIC_PRODUCT_TREE,
+            'productCi':49122040998,'diagnosticOnly':True,'oldFailureStillUnclassified':True,
+            'newBuilds':0,'newCiTests':0,'memberUploads':0,'adminUploads':0,'uploadIntents':0,'stages':[]}
+    probes=[('public_ci_run_read',lambda:github_run('49122040998',DIAGNOSTIC_PRODUCT,'Tennis Note Public PWA CI')),
+            ('generated_config_in_memory',diagnostic_generated_config),
+            ('hosted_admin_index_read',diagnostic_hosted_index),
+            ('provider_admin_metadata_read',lambda:provider_baseline('development',portals=('admin',)))]
+    for stage,probe in probes:
+        entry={'stage':stage}
+        try:probe();entry['status']='success'
+        except Exception as error:entry.update(status='exception',**diagnostic_error(error))
+        result['stages'].append(entry)
+        print(json.dumps(entry,separators=(',',':')))
+    result['allReadonlyStagesSucceededThisAttempt']=all(item['status']=='success' for item in result['stages'])
+    result['artifactGenerationNotRepeated']=True
+    result['originalGeneratedDistFilesNotReinspected']=True
+    result['originalBuiltArtifactReader']={'status':'NOT_EVALUATED',
+        'reasonCode':'ORIGINAL_DIST_NOT_RETAINED_NO_MISSING_FILE_PROBE'}
+    result['configProbeBoundary']='SAME_UNCHANGED_CONFIG_PRODUCER_IN_RAM_CURRENT_ENVIRONMENT_ONLY'
+    result['oldAndCurrentSecretValueContinuity']='NOT_VERIFIED'
+    target=ROOT/'dist/notification626-preflight-diagnostic.json';target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open('x',encoding='utf-8') as out:json.dump(result,out,indent=2)
+    print('ADMIN626_DIAGNOSTIC_ONLY_COMPLETE_EXPECTED_STOP_NO_UPLOAD')
+    # Existing workflow success-dependent build/admit/upload steps must all stay SKIPPED.
+    raise SystemExit(78)
+
+
 def correction_contract(contract):
     if contract.get('contract')!=CORRECTION_KIND:return False
     need(contract.get('base')==CORRECTION_BASE and contract.get('priorDevRun')==49085390310
@@ -298,7 +398,11 @@ def readback():
 if __name__=='__main__':
     try:
         need(len(sys.argv)==2,'ARGUMENT')
-        if sys.argv[1]=='--ci':source(ci=True);print('PASS exact 626 source; old Core/Browser not rerun')
+        if os.environ.get('TENNISNOTE_CI_RUN')==DIAGNOSTIC_INPUT:
+            need(sys.argv[1]=='--source-only','DIAGNOSTIC_COMMAND')
+            diagnostic_only()
+        if sys.argv[1]=='--ci' and git('show','-s','--format=%P','HEAD')==DIAGNOSTIC_PRODUCT:diagnostic_ci_admission()
+        elif sys.argv[1]=='--ci':source(ci=True);print('PASS exact 626 source; old Core/Browser not rerun')
         elif sys.argv[1]=='--source-only':source();print('PASS exact 626 dispatch/source/tree')
         elif sys.argv[1]=='--live-preflight':preflight()
         elif sys.argv[1]=='--admit-member-upload':admit_upload('member')
