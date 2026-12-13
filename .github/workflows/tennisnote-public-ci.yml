@@ -134,7 +134,7 @@ jobs:
             echo 'scoped=true' >> "$GITHUB_OUTPUT"
             echo 'dashboard564_only=true' >> "$GITHUB_OUTPUT"
           elif [ "$CROSS_DEVICE_CLAIMED" = true ]; then
-            python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha 76127d99505da9af631ec4daf7e63de95b25b4b3fd0615d9c435eb33ccebe45c
+            python -B scripts/check_announced_finalize_admission.py --contract-sha 66bd108590cf9e23281e74d678346c97d2445f5415fd1c51fccb5e894f76a7d6
           elif [ "$PROMOTION623_CLAIMED" = true ]; then
             python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha 76127d99505da9af631ec4daf7e63de95b25b4b3fd0615d9c435eb33ccebe45c
           elif [ "$R3_TARGET" = main ]; then

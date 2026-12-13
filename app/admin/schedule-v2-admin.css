@@ -2399,6 +2399,11 @@
   display: none;
 }
 
+/* Existing final action: a complete touch target when announced rows are read-only. */
+#scheduleV2FinalizeOutcomeButton {
+  min-height: 44px;
+}
+
 .schedule-v2-outcomes > small {
   display: block;
   margin-top: 8px;

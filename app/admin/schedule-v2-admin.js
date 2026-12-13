@@ -3642,7 +3642,9 @@
       : editable
         ? "처리 전"
         : statusLabels[lesson.status] || "수정 불가";
-    actions.hidden = !editable || processableParticipants.length === 0;
+    const allAnnounced = participants.length > 0
+      && participants.every((participant) => participant.sameDayAbsence?.status === "announced");
+    actions.hidden = !editable || (processableParticipants.length === 0 && !allAnnounced);
     list.innerHTML = participants.length
       ? participants.map((participant) => {
         const final = outcomeRowFinal(participant);
@@ -3746,7 +3748,12 @@
 
   function collectOutcomeResults(finalize) {
     const rows = $$("[data-v2-outcome-user]", $("#scheduleV2OutcomeList"));
-    if (!rows.length) return { error: "처리할 회원이 없습니다.", results: [] };
+    if (!rows.length) {
+      const participants = state.editingLesson?.participants || [];
+      const allAnnounced = finalize && participants.length > 0
+        && participants.every((participant) => participant.sameDayAbsence?.status === "announced");
+      return { error: allAnnounced ? "" : "처리할 회원이 없습니다.", results: [] };
+    }
     const results = [];
     for (const row of rows) {
       const outcome = row.querySelector("[data-v2-outcome]").value;
