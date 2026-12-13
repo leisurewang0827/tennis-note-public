@@ -1,12 +1,45 @@
 (function () {
+  // OS permission and an FCM/APNs token are not a confirmed server binding.
+  // The token is sent only in the existing authenticated registration RPC.
+  window.TennisNotePushRegistration = Object.freeze({
+    async register({ client, profileId, deviceId, platform, token, isCurrent }) {
+      const uuid = (v) => typeof v === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+      if (!client?.rpc || !client?.selectRows || !uuid(profileId) || !deviceId || !token
+        || !["android", "ios"].includes(platform) || typeof isCurrent !== "function" || !isCurrent()) {
+        throw new Error("push_registration_context_unavailable");
+      }
+      const registeredId = await client.rpc("tn_register_push_device", {
+        target_platform: platform, target_device_id: deviceId, target_push_token: token,
+      });
+      if (!uuid(registeredId) || !isCurrent()) throw new Error("push_registration_unconfirmed");
+      const rows = await client.selectRows("tn_push_devices", {
+        select: "id,user_id,platform,device_id,enabled",
+        filters: { id: registeredId, user_id: profileId, platform, device_id: deviceId }, limit: 1,
+      });
+      if (!isCurrent() || !Array.isArray(rows) || rows.length !== 1
+        || rows[0].id !== registeredId || rows[0].user_id !== profileId
+        || rows[0].platform !== platform || rows[0].device_id !== deviceId || rows[0].enabled !== true) {
+        throw new Error("push_registration_unconfirmed");
+      }
+      return true;
+    },
+  });
   const capacitor = window.Capacitor;
-  if (!capacitor?.isNativePlatform?.() || !capacitor?.registerPlugin) {
+  if (!capacitor?.isNativePlatform?.()) {
     window.TennisNoteNativePush = null;
     window.TennisNoteNativePushReadiness = async () => ({ ready: false, reason: "native_runtime_unavailable" });
     return;
   }
-  const pushPlugin = capacitor.registerPlugin("PushNotifications", {});
-  const runtimePlugin = capacitor.registerPlugin("TennisNoteNativeRuntime", {});
+  function resolvePlugin(name) {
+    const installed = capacitor.Plugins?.[name];
+    if (installed) return installed;
+    return typeof capacitor.registerPlugin === "function"
+      ? capacitor.registerPlugin(name, {})
+      : null;
+  }
+
+  const pushPlugin = resolvePlugin("PushNotifications");
+  const runtimePlugin = resolvePlugin("TennisNoteNativeRuntime");
 
   async function permissionFallback(reason) {
     let permission = null;

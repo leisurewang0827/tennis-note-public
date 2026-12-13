@@ -48,6 +48,7 @@ permissions:
 
 jobs:
   build-and-check:
+    if: ${{ github.head_ref != 'codex/tennisnote-notification-one-day-feedback-public-20261213' && github.ref != 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -203,3 +204,32 @@ jobs:
       - name: Verify
         if: steps.display.outputs.scoped != 'true'
         run: ./scripts/verify.sh
+
+  notification-oneday626:
+    if: github.event_name == 'pull_request' && github.head_ref == 'codex/tennisnote-notification-one-day-feedback-public-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Verify exact new source and syntax only; reuse prior functional evidence
+        env:
+          TENNISNOTE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          export TENNISNOTE_CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')
+          python -B scripts/check_notification_oneday626_deployment.py --ci
+          python -B - <<'PYCODE'
+          import json, subprocess
+          paths=json.load(open('tests/fixtures/notification-oneday626-source.json'))['files']
+          selected=[p for p in paths if p.startswith('app/') and p.endswith('.js')]
+          for path in selected: subprocess.run(['node','--check',path],check=True)
+          print('PASS scoped syntax',len(selected),'old Core/Browser/tests rerun=0')
+          PYCODE

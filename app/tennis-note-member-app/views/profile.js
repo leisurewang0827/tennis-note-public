@@ -82,7 +82,7 @@ function renderPushNotificationSettings() {
 
   const pushState = state.pushNotifications || {};
   const permission = pushState.permission || "unknown";
-  button.disabled = false;
+  button.disabled = permission === "registering";
   card.classList.toggle("is-enabled", permission === "granted");
   card.classList.toggle("is-denied", permission === "denied");
   status.textContent = pushState.status || "앱 알림 확인 중";

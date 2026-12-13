@@ -334,7 +334,10 @@ function coachPastAbsenceDetailContext(entitlementId, expectedSlot) {
 function coachScheduleLessonActionAttrs(lesson = {}) {
   const segmentAttrs = coachDisplaySegmentAttrs(lesson);
   if (lesson.oneDayBooking) {
-    return `disabled aria-label="${lesson.member || "원데이"} 원데이 예약"`;
+    const assigned = currentCoachRoleId() && String(lesson.coachRoleId || "") === currentCoachRoleId();
+    return assigned && lesson.serverOneDayBookingId
+      ? `data-edit-lesson-id="${escapeHtml(lesson.id)}" aria-label="원데이 피드백 상세"`
+      : `disabled aria-label="원데이 예약 읽기 전용"`;
   }
   if (!canProcessLesson(lesson) && !canRescheduleLesson(lesson)) {
     return `disabled aria-label="${lesson.member || "회원"} 다른 코치 수업 읽기 전용"`;

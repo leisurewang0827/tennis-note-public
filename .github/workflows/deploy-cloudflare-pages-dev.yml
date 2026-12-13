@@ -9,6 +9,14 @@ on:
         description: Exact reviewed R3 candidate commit SHA
         required: true
         type: string
+      candidate_tree:
+        description: Exact reviewed Git tree
+        required: false
+        type: string
+      ci_run_id:
+        description: Exact successful scoped CI run
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +27,7 @@ concurrency:
 
 jobs:
   build-and-deploy-development:
+    if: ${{ github.head_ref != 'codex/tennisnote-notification-one-day-feedback-public-20261213' && github.ref != 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213' }}
     runs-on: ubuntu-latest
     environment: development
     env:
@@ -82,3 +91,65 @@ jobs:
 
       - name: Deploy administrator development web
         run: npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=dev
+
+  notification-oneday626-development:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: development
+    env:
+      TENNISNOTE_ENVIRONMENT: development
+      TENNISNOTE_PAYMENTS_ENABLED: "false"
+      TENNISNOTE_SUPABASE_URL: ${{ secrets.DEV_TENNISNOTE_SUPABASE_URL }}
+      TENNISNOTE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DEV_TENNISNOTE_SUPABASE_PUBLISHABLE_KEY }}
+      TENNISNOTE_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      TENNISNOTE_WORKFLOW_REF: ${{ github.workflow_ref }}
+      EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
+      TENNISNOTE_PAYMENT_MODE: disabled
+      TENNISNOTE_ALLOWED_PAYMENT_METHODS: ""
+      TENNISNOTE_BANK_TRANSFER_ENABLED: "false"
+      TENNISNOTE_SINGLE_SHEET_IMPORT_MODE: apply
+      TENNISNOTE_SINGLE_SHEET_IMPORT_REVERSE_ENABLED: "true"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TENNISNOTE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+      TENNISNOTE_CI_RUN: ${{ inputs.ci_run_id }}
+      TENNISNOTE_DEV_RUN: ${{ inputs.dev_run_id }}
+      TENNISNOTE_DEV_UI_RECEIPT_SHA: ${{ inputs.development_ui_receipt_sha }}
+      TENNISNOTE_CLEANUP_RECEIPT_SHA: ${{ inputs.cleanup_receipt_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Admit exact notification and one-day 626 source before build
+        run: python -B scripts/check_notification_oneday626_deployment.py --source-only
+      - name: Build exact Linux artifacts using existing builder
+        run: |
+          python -B scripts/build_cloudflare_pages.py --target member --output dist/member-dev
+          python -B scripts/build_cloudflare_pages.py --target admin --output dist/admin-dev
+      - name: Verify built target, scoped CI and exact provider baseline
+        run: python -B scripts/check_notification_oneday626_deployment.py --live-preflight
+      - name: Admit unchanged raw member artifact and one upload intent
+        run: python -B scripts/check_notification_oneday626_deployment.py --admit-member-upload
+      - name: Deploy exact member artifact once
+        run: npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=dev
+      - name: Admit unchanged raw administrator artifact and one upload intent
+        run: python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
+      - name: Deploy exact administrator artifact once
+        run: npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=dev
+      - name: Read back exact feature asset bytes
+        run: python -B scripts/check_notification_oneday626_deployment.py --readback
+      - name: Preserve sanitized execution receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification626-development-${{ github.run_id }}
+          path: dist/notification626-*.json
+          if-no-files-found: ignore

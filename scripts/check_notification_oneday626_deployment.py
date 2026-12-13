@@ -1,0 +1,166 @@
+"""Exact 626 notification/guest-feedback continuation; old admissions stay intact."""
+from pathlib import Path
+import hashlib, json, os, re, subprocess, sys, urllib.request
+import check_r3_dev_deployment as existing
+
+ROOT=Path(__file__).resolve().parents[1]
+REPO='leisurewang0827/tennis-note-public'
+BRANCH='codex/tennisnote-notification-one-day-feedback-public-20261213'
+BASE='e09fff0bd37f483f475d697c20d75c0839660141'
+CONTRACT='tests/fixtures/notification-oneday626-source.json'
+VERSION='1.0.626'; RELEASE='2026.12.13.01'
+def need(value,tag):
+    if not value: raise RuntimeError('NOTIFICATION626_'+tag)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,stderr=subprocess.DEVNULL).decode().strip()
+def source(ci=False):
+    sha=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
+    feature=git('show','-s','--format=%P',sha)
+    need(re.fullmatch('[a-f0-9]{40}',sha) and re.fullmatch('[a-f0-9]{40}',feature)
+        and git('show','-s','--format=%P',feature)==BASE,'EXACT_TWO_COMMIT_CHAIN')
+    need(os.environ.get('GITHUB_REPOSITORY')==REPO,'REPOSITORY')
+    need(os.environ.get('GITHUB_RUN_ATTEMPT')=='1','RUN_ATTEMPT')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==sha,'SOURCE_SHA')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_TREE')==tree,'SOURCE_TREE')
+    if ci:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='pull_request' and os.environ.get('GITHUB_HEAD_REF')==BRANCH,'CI_CONTEXT')
+        need(os.environ.get('GITHUB_WORKFLOW')=='Tennis Note Public PWA CI','CI_WORKFLOW')
+    else:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH,'DISPATCH')
+        need(os.environ.get('GITHUB_SHA')==sha,'CHECKOUT')
+        workflow='deploy-cloudflare-pages-dev.yml' if os.environ.get('TENNISNOTE_ENVIRONMENT')=='development' else 'deploy-cloudflare-pages.yml'
+        need(os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/{workflow}@refs/heads/{BRANCH}','WORKFLOW_REF')
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    need(contract['base']==BASE and contract['branch']==BRANCH and contract['version']==VERSION and contract['releaseId']==RELEASE,'CONTRACT')
+    need(git('rev-parse',feature+'^{tree}')==contract['featureTree'],'FEATURE_TREE')
+    need(set(git('diff','--name-only',BASE,feature).splitlines())==set(contract['featureFiles']),'FEATURE_SCOPE')
+    need(set(git('diff','--name-only',feature,sha).splitlines())==set(contract['releasePaths']),'RELEASE_SCOPE')
+    for name,expected in contract['featureFiles'].items():
+        blob=subprocess.check_output(['git','show',f'{feature}:{name}'],cwd=ROOT)
+        need(digest(blob)==expected,'FEATURE_FILE_PIN')
+    changed=set(git('diff','--name-only',BASE,sha).splitlines())
+    need(changed==set(contract['files'])|{CONTRACT},'SCOPE')
+    for name,expected in contract['files'].items():
+        blob=subprocess.check_output(['git','show',f'{sha}:{name}'],cwd=ROOT)
+        need(digest(blob)==expected and (ROOT/name).read_bytes()==blob,'FILE_PIN')
+    need(not git('status','--porcelain','--untracked-files=all'),'DIRTY')
+    release=json.loads((ROOT/'app/release.json').read_bytes())
+    need((release['version'],release['releaseId'])==(VERSION,RELEASE),'RELEASE')
+    return sha,tree,contract
+
+def github_run(run_id,sha,workflow_name):
+    need(re.fullmatch('[1-9][0-9]{6,}',run_id or ''),'RUN_ID')
+    def get(path):
+        # This public repository exposes run metadata read-only. No added token
+        # scope, runner permission, private artifact or response body is exported.
+        request=urllib.request.Request('https://api.github.com/repos/'+REPO+path,headers={'Accept':'application/vnd.github+json','User-Agent':'TennisNote-626-source-admission'})
+        with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:return json.load(response)
+    run=get('/actions/runs/'+run_id)
+    need(run.get('head_sha')==sha and run.get('name')==workflow_name and run.get('status')=='completed' and run.get('conclusion')=='success','RUN_NOT_EXACT_SUCCESS')
+    need(run.get('repository',{}).get('full_name')==REPO and run.get('run_attempt')==1,'RUN_REPOSITORY_ATTEMPT')
+    return {'runId':run_id,'headSha':sha,'conclusion':'success','attempt':1}
+
+def artifacts(environment):
+    suffix='-dev' if environment=='development' else ''
+    roots=[ROOT/f'dist/member{suffix}',ROOT/f'dist/admin{suffix}']
+    expected_fp=existing.EXPECTED_DEV_PROJECT_FINGERPRINT if environment=='development' else '3b5646933760625e785b2bffbb463032add55c53f7ae85a98eb58ba9550e0a9a'
+    for root in roots:
+        release=json.loads((root/'release.json').read_bytes());need((release['version'],release['releaseId'])==(VERSION,RELEASE),'BUILT_RELEASE')
+        config=(root/'shared/config.local.js').read_text(encoding='utf-8')
+        runtime=existing._extract_assignment(config,'window.TENNISNOTE_CONFIG = ',';\n\nwindow.TENNIS_NOTE_PAYMENT_CONFIG')
+        payment=existing._extract_assignment(config,'window.TENNIS_NOTE_PAYMENT_CONFIG = ')
+        need(runtime.get('environment')==environment and runtime.get('projectFingerprint')==expected_fp and existing.project_fingerprint(runtime.get('supabaseUrl',''))==expected_fp,'BUILT_TARGET')
+        if environment=='development':need(payment.get('enabled') is False and payment.get('mode')=='disabled' and payment.get('allowedMethods')==[],'DEV_FINANCIAL_GATE')
+    return roots
+
+def provider_baseline(environment):
+    account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','');token=os.environ.get('CLOUDFLARE_API_TOKEN','')
+    fp=os.environ.get('EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT','')
+    need(re.fullmatch('[a-f0-9]{32}',account) and token and digest(account.encode())==fp,'PROVIDER_ACCOUNT')
+    dev=environment=='development';result={}
+    for portal in ['app','admin']:
+        name='tennisnote-'+portal+('-dev' if dev else '');domain=name+'.pages.dev'
+        item=existing.cloudflare_get(account,token,'pages/projects/'+name).get('result',{})
+        need(item.get('name')==name and item.get('subdomain')==domain and domain in item.get('domains',[]) and item.get('production_branch')==('dev' if dev else 'main'),'PROVIDER_TARGET')
+        other='tennisnote-'+portal+('' if dev else '-dev')+'.pages.dev';need(other not in item.get('domains',[]),'PROVIDER_DOMAIN_CROSSOVER')
+        rows=existing.cloudflare_get(account,token,'pages/projects/'+name+'/deployments?env=production&per_page=1').get('result',[])
+        need(len(rows)==1 and rows[0].get('latest_stage',{}).get('status')=='success','PROVIDER_BASELINE')
+        result[name]={'id':rows[0]['id'],'url':rows[0]['url'],'source':rows[0].get('deployment_trigger',{}).get('metadata',{}).get('commit_hash')}
+    return result
+
+def preflight():
+    sha,tree,_=source();environment=os.environ.get('TENNISNOTE_ENVIRONMENT');need(environment in ['development','production'],'ENVIRONMENT')
+    ci=github_run(os.environ.get('TENNISNOTE_CI_RUN',''),sha,'Tennis Note Public PWA CI')
+    if environment=='production':
+        github_run(os.environ.get('TENNISNOTE_DEV_RUN',''),sha,'Deploy Tennis Note development sites')
+        need(all(re.fullmatch('[a-f0-9]{64}',os.environ.get(name,'')) for name in ['TENNISNOTE_DEV_UI_RECEIPT_SHA','TENNISNOTE_CLEANUP_RECEIPT_SHA']),'DEV_UI_CLEANUP_ACK')
+    roots=artifacts(environment)
+    candidate=json.loads((roots[0]/'release.json').read_bytes())
+    member_cache=existing._cache_counter((roots[0]/'service-worker.js').read_text(encoding='utf-8'),'tennis-note-member-pwa-')
+    coach_cache=existing._cache_counter((roots[0]/'tennis-note-coach-app/service-worker.js').read_text(encoding='utf-8'),'tennis-note-coach-mode-')
+    if environment=='development':
+        states=existing.read_live_dev_states(sha)
+        existing.verify_monotonic_release(candidate,member_cache,coach_cache,states)
+        need(all(existing._numeric_version(candidate['version'],'candidate')>existing._numeric_version(state['release']['version'],'current')
+            and member_cache>state['member_cache'] and coach_cache>state['coach_cache'] for state in states),'DEV_ALREADY_DEPLOYED_OR_CACHE_NOT_FORWARD')
+    else:
+        import check_production_release_order as order
+        dev_member=existing._http_read('member_release',sha);dev_admin=existing._http_read('admin_release',sha)
+        prod_member=existing._http_read('production_member_release',sha);prod_admin=existing._http_read('production_admin_release',sha)
+        # This named continuation promotes the *same* reviewed 626 source,
+        # exact DEV release, successful DEV run and operator UI/cleanup receipts.
+        # The unrelated historical "DEV version must be greater" mode is intact.
+        built=order.pair(candidate,json.loads((roots[1]/'release.json').read_bytes()),'built_pair_mismatch')
+        dev_release=order.pair(dev_member,dev_admin,'dev_pair_mismatch')
+        prod_release=order.pair(prod_member,prod_admin,'prod_pair_mismatch')
+        need(order.release_digest(candidate)==order.release_digest(dev_member) and built==dev_release,'EXACT_DEV_RELEASE')
+        need(built[0]>prod_release[0] and built[1]>prod_release[1] and built[2]>=prod_release[2],'PRODUCTION_NOT_FORWARD')
+    baseline=provider_baseline(environment)
+    # Generated once on Linux from the exact checked-out source. No Windows
+    # generated inventory or global CRLF normalization is used for raw uploads.
+    inventory={str(root.relative_to(ROOT)):{str(p.relative_to(root)):digest(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file()} for root in roots}
+    proof={'source':sha,'tree':tree,'environment':environment,'ci':ci,'providerBefore':baseline,'rawInventory':inventory,'uploadsAuthorizedPerPortal':1,'automaticRollback':False}
+    (ROOT/'dist/notification626-preflight.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
+    print(json.dumps({'source':sha,'tree':tree,'environment':environment,'preflightSha256':digest((ROOT/'dist/notification626-preflight.json').read_bytes())}))
+
+def admit_upload(portal):
+    sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT']
+    roots=artifacts(environment);proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
+    need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment,'UPLOAD_PREFLIGHT_BINDING')
+    root=roots[0 if portal=='member' else 1]
+    current={str(p.relative_to(root)):digest(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file()}
+    need(current==proof['rawInventory'][str(root.relative_to(ROOT))],'RAW_ARTIFACT_DRIFT')
+    marker=ROOT/f'dist/notification626-{portal}-upload-intent.json'
+    need(not marker.exists(),'UPLOAD_INTENT_ALREADY_EXISTS')
+    with marker.open('x',encoding='utf-8') as out:json.dump({'source':sha,'tree':tree,'environment':environment,'portal':portal,'rawInventorySha256':digest(json.dumps(current,sort_keys=True,separators=(',',':')).encode()),'intentOnly':True},out)
+    print('PASS exact raw '+portal+' artifact; upload intent1')
+
+def readback():
+    sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT'];roots=artifacts(environment)
+    proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes());need(proof['source']==sha and proof['tree']==tree,'PREFLIGHT_SOURCE')
+    dev=environment=='development';checks=[]
+    selected=[['release.json','shared/tennisnote-native-push.js','shared/tennisnote-one-day-feedback.js','shared/tennisnote-ui-foundation.css','data/push.js','tennis-note-coach-app/views/schedule.js','tennis-note-coach-app/data/push.js'],['release.json','shared/tennisnote-one-day-feedback.js','shared/tennisnote-ui-foundation.css','schedule-v2-admin.js']]
+    for portal,root,paths in zip(['app','admin'],roots,selected):
+        for name in paths:
+            url='https://tennisnote-'+portal+('-dev' if dev else '')+'.pages.dev/'+name+'?notification626='+sha
+            request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
+            with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:body=response.read()
+            expected=proof['rawInventory'][str(root.relative_to(ROOT))][name]
+            need(digest(body)==expected,'HOSTED_RAW_READBACK')
+            checks.append({'portal':portal,'path':name,'sha256':expected})
+    (ROOT/'dist/notification626-readback.json').write_text(json.dumps({'source':sha,'tree':tree,'environment':environment,'checks':checks,'actualUi':False,'actualDevice':False},indent=2)+'\n',encoding='utf-8')
+    print(json.dumps({'hostedRawChecks':len(checks),'uiVerified':False,'deviceVerified':False}))
+
+if __name__=='__main__':
+    try:
+        need(len(sys.argv)==2,'ARGUMENT')
+        if sys.argv[1]=='--ci':source(ci=True);print('PASS exact 626 source; old Core/Browser not rerun')
+        elif sys.argv[1]=='--source-only':source();print('PASS exact 626 dispatch/source/tree')
+        elif sys.argv[1]=='--live-preflight':preflight()
+        elif sys.argv[1]=='--admit-member-upload':admit_upload('member')
+        elif sys.argv[1]=='--admit-admin-upload':admit_upload('admin')
+        elif sys.argv[1]=='--readback':readback()
+        else:raise RuntimeError('NOTIFICATION626_ARGUMENT')
+    except Exception as error:
+        tag=str(error) if isinstance(error,RuntimeError) and str(error).startswith('NOTIFICATION626_') else 'NOTIFICATION626_FAILED_UNCLASSIFIED'
+        print('FAIL '+tag);raise SystemExit(1) from None

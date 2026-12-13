@@ -43,7 +43,7 @@ async function bindNativePushListeners(plugin) {
     try {
       await registerPushToken(token?.value || "", nativeAppPlatform());
     } catch {
-      setPushNotificationState("granted", "알림 연결 확인 필요", "앱 로그인과 서버 설정을 확인한 뒤 다시 연결해 주세요.");
+      setPushNotificationState("unconfirmed", "서버 알림 연결 확인 필요", "휴대폰 권한과 별도로 로그인 계정의 기기 등록을 확인하지 못했습니다.");
     }
   });
   await plugin.addListener("registrationError", () => {

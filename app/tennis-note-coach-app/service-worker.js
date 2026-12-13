@@ -73,6 +73,7 @@ const APP_SHELL = [
   "../shared/tennisnote-settlement-adjustment.js?v=1.0.621",
   "../shared/tennisnote-mode-transition.js?v=1.0.621",
   "../shared/tennisnote-comment-draft.js?v=1.0.621",
+  "../shared/tennisnote-one-day-feedback.js?v=one-day-feedback-1",
   "../shared/tennisnote-input-guard.js?v=1.0.621",
   "../shared/tennisnote-ui-foundation.css?v=1.0.621",
 ];

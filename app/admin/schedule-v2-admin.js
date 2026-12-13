@@ -3457,8 +3457,24 @@
     const list = $("#scheduleV2OutcomeList");
     const actions = $("#scheduleV2OutcomeActions");
     const lesson = state.editingLesson;
-    panel.hidden = !lesson || Boolean(lesson.oneDayBooking);
-    if (!lesson || lesson.oneDayBooking) {
+    window.TennisNoteOneDayFeedback?.unmount(list);
+    panel.hidden = !lesson;
+    const deductionNote = panel.querySelector(":scope > small");
+    if (deductionNote) deductionNote.hidden = Boolean(lesson?.oneDayBooking);
+    if (lesson?.oneDayBooking) {
+      actions.hidden = true;
+      panel.open = true;
+      $("#scheduleV2OutcomeSummary").textContent = "원데이 피드백 · 회원권 차감 없음";
+      const context = currentIntegrityContext();
+      window.TennisNoteOneDayFeedback?.mount({
+        target: list, bookingId: lesson.oneDayBookingId, client: bridge(),
+        isCurrent: () => state.editorOpen && state.editingLesson === lesson && matchesIntegrityContext(context),
+        onSaved: () => { lesson.status = "completed"; state.deferredRefresh = true; },
+      });
+      if (!window.TennisNoteOneDayFeedback) list.textContent = "원데이 피드백 화면을 불러오지 못했습니다.";
+      return;
+    }
+    if (!lesson) {
       list.innerHTML = "";
       return;
     }
@@ -3700,6 +3716,7 @@
 
   function actualCloseEditor() {
     if (!state.editorOpen) return;
+    window.TennisNoteOneDayFeedback?.unmount($("#scheduleV2OutcomeList"));
     state.editorOpen = false;
     editor.hidden = true;
     document.body.classList.remove("schedule-v2-editor-open");

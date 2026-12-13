@@ -11,6 +11,7 @@ function renderCoachPushNotificationSettings() {
   const button = $("#coachPushNotificationButton");
   if (!card || !status || !detail || !button) return;
   const permission = coachPushUiState.permission || "unknown";
+  button.disabled = permission === "registering";
   card.classList.toggle("is-enabled", permission === "granted");
   card.classList.toggle("is-denied", permission === "denied");
   status.textContent = coachPushUiState.status || "앱 알림 확인 중";

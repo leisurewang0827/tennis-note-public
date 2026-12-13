@@ -192,14 +192,16 @@ function openLessonEditor(id) {
   state.viewingCurriculumId = null;
   renderLessonEditModal();
   openCoachModal("lessonEditModal");
+  if (lesson?.oneDayBooking) return;
   (completionParticipantsForLesson(lesson) || []).forEach((participant) => {
     if (participant.userId) void syncCoachMemberChart(participant.userId, participant.name || "회원");
   });
 }
 
 function closeLessonEditor(fromHistory = false) {
+  window.TennisNoteOneDayFeedback?.unmount($("#lessonEditModalContent"));
   const lesson = state.editingLessonId ? ensureCoachLessonRecord(state.editingLessonId) : null;
-  if (lesson) delete lesson.scheduleEditDraft;
+  if (lesson && !lesson.oneDayBooking) delete lesson.scheduleEditDraft;
   state.editingLessonId = null;
   state.coachQuickAdd = null;
   state.editingMakeupId = null;
