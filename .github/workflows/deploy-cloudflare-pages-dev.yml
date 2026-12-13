@@ -6,7 +6,7 @@ on:
         description: Existing deploy or upload-free metadata reconciliation
         type: choice
         default: deploy
-        options: [deploy, metadata-only]
+        options: [deploy, metadata-only, owned-lifecycle]
       expected_support_tree:
         description: Exact approved metadata support tree (metadata-only)
         type: string
@@ -19,6 +19,8 @@ on:
         description: Exact bound DEV624 inventory SHA256
         required: true
         type: string
+      arm_receipt_sha: {type: string, default: "", required: false}
+      arm_receipt_json: {type: string, default: "{}", required: false}
 permissions:
   contents: read
   actions: read
@@ -27,13 +29,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy-exact-integrated-development:
-    if: inputs.execution_mode != 'metadata-only'
+    if: inputs.execution_mode == 'owned-lifecycle'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: development
     env:
       GH_TOKEN: ${{ github.token }}
       REQUESTED_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      EXPECTED_SUPPORT_TREE: ${{ inputs.expected_support_tree }}
+      G4_EXECUTION_MODE: ${{ inputs.execution_mode }}
+      G4_ARM_SHA: ${{ inputs.arm_receipt_sha }}
+      G4_ARM_JSON: ${{ inputs.arm_receipt_json }}
       GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
       TENNISNOTE_ENVIRONMENT: development
       TENNISNOTE_SUPABASE_URL: ${{ secrets.DEV_TENNISNOTE_SUPABASE_URL }}
@@ -73,6 +79,14 @@ jobs:
           if [ -f delivery/deployment-receipt.json ]; then
             cat delivery/deployment-receipt.json
           fi
+      - name: Preserve bound DEV lifecycle receipt; never raw config or credentials
+        if: always() && inputs.execution_mode == 'owned-lifecycle'
+        uses: actions/upload-artifact@v4
+        with:
+          name: g4-owned-dev-receipt-${{ github.run_id }}
+          path: delivery/g4-owned-dev-receipt.json
+          if-no-files-found: ignore
+          retention-days: 1
   reconcile-admin-metadata:
     if: inputs.execution_mode == 'metadata-only'
     runs-on: ubuntu-latest
@@ -96,3 +110,4 @@ jobs:
           python-version: "3.12"
       - name: Read only the already-published administrator deployment metadata
         run: python scripts/read_cross_device_dev_metadata.py
+      # Metadata-only historical job remains unchanged above; it cannot upload.
