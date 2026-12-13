@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-coach-mode-v618";
+const CACHE_NAME = "tennis-note-coach-mode-v619";
 const CACHE_PREFIX = "tennis-note-coach-mode-";
 const APP_SHELL = [
   "./r4-ui-finish.css?v=7423d1e2d58a3c03",
