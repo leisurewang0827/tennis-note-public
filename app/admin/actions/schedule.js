@@ -1451,7 +1451,89 @@ async function deleteEditingLesson() {
   renderAll();
 }
 
-async function reviewAdminLessonChangeRequest(requestId, decision, button) {
+async function reviewAdminScheduleV2Request(requestId, decision, button) {
+  const context = adminScheduleV2ApprovalContext();
+  const matches = pendingAdminScheduleV2Approvals().filter((request) => String(request.serverRequestId) === String(requestId));
+  const request = matches.length === 1 ? matches[0] : null;
+  if (!context || !request || request.reviewBlocked || !["approved", "rejected"].includes(decision)) return;
+  if (decision === "rejected" && !window.confirm(`${request.member}님의 수업 요청을 거절할까요? 회원권은 차감하지 않습니다.`)) return;
+  const client = window.TennisNoteDataClient;
+  const attemptKey = `${context.key}:${requestId}`;
+  const attempts = adminLiveDataState.scheduleV2ApprovalAttempts ||= Object.create(null);
+  const fields = "id,branch_id,requester_user_id,coach_role_id,lesson_id,lesson_date,start_time,duration_minutes,schedule_kind,participants,note,status,created_at,updated_at";
+  const readCurrent = () => client.selectRows("tn_schedule_v2_requests", {
+    select: fields, filters: { id: requestId, branch_id: context.branchId }, limit: 2,
+    requireFresh: true, requireCurrentSession: true, retryAuth: false,
+  });
+  if (button) button.disabled = true;
+  try {
+    const before = await readCurrent();
+    if (adminScheduleV2ApprovalContext()?.key !== context.key) return;
+    if (!Array.isArray(before) || before.length !== 1 || fields.split(",").some((key) => JSON.stringify(before[0][key]) !== JSON.stringify(request.sourceRow[key]))) {
+      showToast("요청이 변경됐습니다. 최신 목록을 확인해 주세요.");
+      await syncAdminLiveData();
+      renderAdminView("schedule");
+      return;
+    }
+    if (attempts[attemptKey]) return;
+    attempts[attemptKey] = "submitting";
+    renderScheduleChangeApprovalQueue();
+    let response = null;
+    try {
+      response = await client.rpc("tn_schedule_v2_review_request", {
+        target_request_id: requestId, target_decision: decision,
+        target_reason: decision === "rejected" ? "관리자 승인 불가" : null,
+      }, { requireCurrentSession: true, retryAuth: false });
+    } catch {
+      // 응답 불명은 같은 요청의 조회로만 확인하며 자동 재제출하지 않는다.
+    }
+    attempts[attemptKey] = "unknown";
+    if (adminScheduleV2ApprovalContext()?.key !== context.key) return;
+    const after = await readCurrent();
+    if (adminScheduleV2ApprovalContext()?.key !== context.key) return;
+    const row = Array.isArray(after) && after.length === 1 ? after[0] : null;
+    let confirmed = row?.id === requestId && row.branch_id === context.branchId && row.status === decision
+      && response?.ok === true
+      && response?.requestId === requestId && response.status === decision
+      && (decision === "rejected" || /^[a-f0-9-]{36}$/i.test(String(response.lessonId || "")));
+    if (confirmed && decision === "approved") {
+      const lessons = await client.selectRows("tn_lessons", {
+        select: "id,branch_id,coach_role_id,lesson_date,start_time,duration_minutes",
+        filters: { id: response.lessonId, branch_id: context.branchId }, limit: 2,
+        requireFresh: true, requireCurrentSession: true, retryAuth: false,
+      });
+      if (adminScheduleV2ApprovalContext()?.key !== context.key) return;
+      const lesson = Array.isArray(lessons) && lessons.length === 1 ? lessons[0] : null;
+      confirmed = lesson?.id === response.lessonId && lesson.branch_id === request.branchId
+        && lesson.coach_role_id === request.sourceRow.coach_role_id
+        && lesson.lesson_date === request.sourceRow.lesson_date
+        && String(lesson.start_time).slice(0, 8) === String(request.sourceRow.start_time).slice(0, 8)
+        && Number(lesson.duration_minutes) === Number(request.sourceRow.duration_minutes);
+    }
+    if (!confirmed) {
+      showToast("처리 결과를 확정하지 못했습니다. 재제출하지 말고 승인 내역과 시간표를 확인해 주세요.");
+      renderScheduleChangeApprovalQueue();
+      return;
+    }
+    attempts[attemptKey] = "confirmed";
+    await syncAdminLiveData();
+    if (adminScheduleV2ApprovalContext()?.key !== context.key) return;
+    renderAdminView("schedule");
+    showToast(decision === "approved" ? "수업 요청을 승인했습니다." : "수업 요청을 거절했습니다.");
+  } catch {
+    if (attempts[attemptKey] === "submitting") attempts[attemptKey] = "unknown";
+    if (adminScheduleV2ApprovalContext()?.key === context.key) {
+      showToast(attempts[attemptKey] ? "처리 결과 확인이 필요합니다. 재제출하지 마세요." : "요청을 확인하지 못해 제출하지 않았습니다. 새로고침해 주세요.");
+      renderScheduleChangeApprovalQueue();
+    }
+  } finally {
+    if (button?.isConnected && !attempts[attemptKey]) button.disabled = false;
+  }
+}
+
+async function reviewAdminLessonChangeRequest(requestId, decision, button, requestType = "legacy") {
+  if (requestType === "schedule_v2") return reviewAdminScheduleV2Request(requestId, decision, button);
+  if (requestType !== "legacy") return;
   const request = makeupRequests.find((item) => String(item.serverRequestId || item.id) === String(requestId || ""));
   if (!request || request.status !== "pending") {
     showToast("이미 처리되었거나 요청을 찾을 수 없습니다. 시간표를 새로고침해 주세요.");

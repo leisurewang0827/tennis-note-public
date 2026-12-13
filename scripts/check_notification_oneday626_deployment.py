@@ -17,6 +17,103 @@ def need(value,tag):
     if not value: raise RuntimeError('NOTIFICATION626_'+tag)
 def digest(data):return hashlib.sha256(data).hexdigest()
 def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,stderr=subprocess.DEVNULL).decode().strip()
+ADMIN_KIND='admin-approval626/exact-admin-only/1'
+ADMIN_BASE='d9d859ed94e513b133123149fd64399bac1f015c'
+ADMIN_BASE_TREE='82233d7b474676413db5ae821e136cee3e4089cb'
+ADMIN_PRODUCT={'app/admin/index.html','app/admin/actions/common.js','app/admin/domain/schedule.js','app/admin/views/schedule.js','app/admin/actions/schedule.js','app/admin/events/delegated.js','app/admin/schedule-v2-admin.js'}
+ADMIN_FILES=ADMIN_PRODUCT|{'scripts/check_notification_oneday626_deployment.py','.github/workflows/deploy-cloudflare-pages-dev.yml','.github/workflows/deploy-cloudflare-pages.yml'}
+
+def admin_contract(contract):
+    if contract.get('contract')!=ADMIN_KIND:return False
+    need(contract.get('base')==ADMIN_BASE and contract.get('branch')==BRANCH and contract.get('version')==VERSION and contract.get('releaseId')==RELEASE,'ADMIN_CONTRACT')
+    need(contract.get('cache')=={'member':645,'coach':619,'adminDraft':30,'adminModules':'20261213-01'},'ADMIN_CACHE')
+    need(set(contract.get('files',{}))==ADMIN_FILES and set(contract.get('featureFiles',{}))==ADMIN_FILES-{'app/admin/index.html'}
+         and set(contract.get('releasePaths',[]))=={'app/admin/index.html',CONTRACT},'ADMIN_SCOPE')
+    need(contract.get('uploads')=={'development':{'member':0,'admin':1},'production':{'member':0,'admin':1}},'ADMIN_UPLOAD_SCOPE')
+    need(set(contract.get('baselineIndex',{}))=={'development','production'}
+         and all(re.fullmatch('[a-f0-9]{64}',v or '') for v in contract['baselineIndex'].values()),'ADMIN_BASELINE_PIN')
+    return True
+
+def admin_source(ci,sha,tree,feature,contract):
+    need(admin_contract(contract),'ADMIN_KIND')
+    need(git('rev-parse',ADMIN_BASE+'^{tree}')==ADMIN_BASE_TREE
+         and digest(subprocess.check_output(['git','show',ADMIN_BASE+':'+CONTRACT],cwd=ROOT))=='5f83de6334bfbce0a354cff23119393c7945214f6ebe3c67cf736305fd5e3111','ADMIN_BASE_SOURCE')
+    need(re.fullmatch('[a-f0-9]{40}',sha) and re.fullmatch('[a-f0-9]{40}',feature)
+         and git('show','-s','--format=%P',feature)==ADMIN_BASE,'ADMIN_EXACT_TWO_COMMIT_CHAIN')
+    need(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','ADMIN_REPOSITORY_ATTEMPT')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==sha and os.environ.get('TENNISNOTE_CANDIDATE_TREE')==tree,'ADMIN_SOURCE_TREE')
+    if ci:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='pull_request' and os.environ.get('GITHUB_HEAD_REF')==BRANCH
+             and os.environ.get('GITHUB_WORKFLOW')=='Tennis Note Public PWA CI','ADMIN_CI_CONTEXT')
+    else:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH and os.environ.get('GITHUB_SHA')==sha,'ADMIN_DISPATCH')
+        workflow='deploy-cloudflare-pages-dev.yml' if os.environ.get('TENNISNOTE_ENVIRONMENT')=='development' else 'deploy-cloudflare-pages.yml'
+        need(os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/{workflow}@refs/heads/{BRANCH}','ADMIN_WORKFLOW_REF')
+    need(git('rev-parse',feature+'^{tree}')==contract['featureTree'],'ADMIN_FEATURE_TREE')
+    need(set(git('diff','--name-only',ADMIN_BASE,feature).splitlines())==set(contract['featureFiles']),'ADMIN_FEATURE_SCOPE')
+    need(set(git('diff','--name-only',feature,sha).splitlines())==set(contract['releasePaths']),'ADMIN_CACHE_SCOPE')
+    need(set(git('diff','--name-only',ADMIN_BASE,sha).splitlines())==ADMIN_FILES|{CONTRACT},'ADMIN_CUMULATIVE_SCOPE')
+    for revision,pins in [(feature,contract['featureFiles']),(sha,contract['files'])]:
+        for name,expected in pins.items():
+            blob=subprocess.check_output(['git','show',f'{revision}:{name}'],cwd=ROOT)
+            need(digest(blob)==expected,'ADMIN_FILE_PIN')
+            if revision==sha:need((ROOT/name).read_bytes()==blob,'ADMIN_WORKING_RAW_PIN')
+    need(not git('status','--porcelain','--untracked-files=all'),'ADMIN_DIRTY')
+    release=json.loads((ROOT/'app/release.json').read_bytes())
+    need((release['version'],release['releaseId'])==(VERSION,RELEASE),'ADMIN_FROZEN_RELEASE')
+    if not ci and os.environ.get('GITHUB_ENV'):
+        with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_ONLY=true\n')
+    return sha,tree,contract
+
+def admin_preflight(sha,tree,contract,environment,ci):
+    if environment=='production':
+        github_run(os.environ.get('TENNISNOTE_DEV_RUN',''),sha,'Deploy Tennis Note development sites')
+        receipts=[os.environ.get(name,'') for name in ['TENNISNOTE_DEV_UI_RECEIPT_SHA','TENNISNOTE_CLEANUP_RECEIPT_SHA']]
+        need(all(re.fullmatch('[a-f0-9]{64}',value) for value in receipts) and len(set(receipts))==2
+             and all(value not in set(BASE_EVIDENCE.values())|{'9dc0d511b9b4ef728c968112b128e56c4465c33ee045a4c7f387517b59e67903','0f13941e5523b10a75bc4cb2b21715bf7ea6f9167b251c6ecdc33cc9ddad0f96'} for value in receipts),'ADMIN_FRESH_UI_CLEANUP_ACK')
+    roots=artifacts(environment)
+    admin=roots[1]
+    index=(admin/'index.html').read_text(encoding='utf-8')
+    need('schedule-v2-admin.js?v=schedule-v2-30' in index and index.count('admin=20261213-01')==5,'ADMIN_BUILT_CACHE')
+    need(existing._cache_counter((roots[0]/'service-worker.js').read_text(encoding='utf-8'),'tennis-note-member-pwa-')==645
+         and existing._cache_counter((roots[0]/'tennis-note-coach-app/service-worker.js').read_text(encoding='utf-8'),'tennis-note-coach-mode-')==619,'ADMIN_MEMBER_CACHE_FROZEN')
+    url='https://tennisnote-admin'+('-dev' if environment=='development' else '')+'.pages.dev/index.html'
+    request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
+    with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:
+        need(response.status==200 and response.geturl()==url,'ADMIN_BASELINE_URL')
+        baseline=response.read()
+    need(digest(baseline)==contract['baselineIndex'][environment] and b'schedule-v2-admin.js?v=schedule-v2-29' in baseline,'ADMIN_CURRENT_INDEX_BASELINE')
+    before=provider_baseline(environment,portals=('admin',))
+    inventory={str(admin.relative_to(ROOT)):{p.relative_to(admin).as_posix():digest(p.read_bytes()) for p in sorted(admin.rglob('*')) if p.is_file()}}
+    proof={'source':sha,'tree':tree,'environment':environment,'ci':ci,'providerBefore':before,'rawInventory':inventory,'uploadsAuthorizedPerPortal':{'member':0,'admin':1},'operatorUiAckOnly':True,'automaticRollback':False,'memberNativeFrozenBase':ADMIN_BASE}
+    (ROOT/'dist/notification626-preflight.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
+    print('PASS exact admin artifact/source/target; member upload budget0; operator UI still required')
+
+def admin_admit_upload(portal,sha,tree,contract,environment):
+    need(portal=='admin','ADMIN_MEMBER_UPLOAD_FORBIDDEN')
+    need(os.environ.get('TENNISNOTE_ADMIN_ONLY')=='true','ADMIN_WORKFLOW_FLAG')
+    root=artifacts(environment)[1]
+    proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
+    need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment
+         and proof['uploadsAuthorizedPerPortal']=={'member':0,'admin':1},'ADMIN_PREFLIGHT_BINDING')
+    current={p.relative_to(root).as_posix():digest(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file()}
+    need(current==proof['rawInventory'][str(root.relative_to(ROOT))],'ADMIN_RAW_ARTIFACT_DRIFT')
+    marker=ROOT/'dist/notification626-admin-upload-intent.json'
+    need(not marker.exists(),'ADMIN_UPLOAD_INTENT_ALREADY_EXISTS')
+    with marker.open('x',encoding='utf-8') as out:json.dump({'source':sha,'tree':tree,'environment':environment,'portal':'admin','rawInventorySha256':digest(json.dumps(current,sort_keys=True,separators=(',',':')).encode()),'intentOnly':True},out)
+    print('PASS exact raw administrator artifact; exclusive upload intent1')
+
+def admin_readback_plan(sha,tree,environment):
+    roots=artifacts(environment);root=roots[1]
+    proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
+    need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment,'ADMIN_PLAN_PREFLIGHT')
+    paths=sorted(name.removeprefix('app/admin/') for name in ADMIN_PRODUCT)
+    checks=[{'portal':'admin','path':name,'sha256':proof['rawInventory'][str(root.relative_to(ROOT))][name]} for name in paths]
+    result={'source':sha,'tree':tree,'environment':environment,'checks':checks,'memberUploads':0,'adminUploadsBudget':1,'hostedVerified':False,'operatorReadbackRequired':True,'actualUi':False,'actualDevice':False}
+    (ROOT/'dist/notification626-readback-plan.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
+    print('PUBLISH STAGE ONLY; exact administrator canonical7 and owned UI/cleanup ACK pending')
+
+
 def correction_contract(contract):
     if contract.get('contract')!=CORRECTION_KIND:return False
     need(contract.get('base')==CORRECTION_BASE and contract.get('priorDevRun')==49085390310
@@ -38,7 +135,9 @@ def correction_dev_baseline(candidate,member_cache,coach_cache,states):
 def source(ci=False):
     sha=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     feature=git('show','-s','--format=%P',sha)
-    contract=json.loads((ROOT/CONTRACT).read_bytes());correction=correction_contract(contract)
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    if contract.get('contract')==ADMIN_KIND:return admin_source(ci,sha,tree,feature,contract)
+    correction=correction_contract(contract)
     exact_base=CORRECTION_BASE if correction else BASE
     need(re.fullmatch('[a-f0-9]{40}',sha) and re.fullmatch('[a-f0-9]{40}',feature)
         and git('show','-s','--format=%P',feature)==exact_base,'EXACT_TWO_COMMIT_CHAIN')
@@ -98,12 +197,12 @@ def artifacts(environment):
         if environment=='development':need(payment.get('enabled') is False and payment.get('mode')=='disabled' and payment.get('allowedMethods')==[],'DEV_FINANCIAL_GATE')
     return roots
 
-def provider_baseline(environment):
+def provider_baseline(environment,portals=('app','admin')):
     account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','');token=os.environ.get('CLOUDFLARE_API_TOKEN','')
     fp=os.environ.get('EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT','')
     need(re.fullmatch('[a-f0-9]{32}',account) and token and digest(account.encode())==fp,'PROVIDER_ACCOUNT')
     dev=environment=='development';result={}
-    for portal in ['app','admin']:
+    for portal in portals:
         name='tennisnote-'+portal+('-dev' if dev else '');domain=name+'.pages.dev'
         item=existing.cloudflare_get(account,token,'pages/projects/'+name).get('result',{})
         need(item.get('name')==name and item.get('subdomain')==domain and domain in item.get('domains',[]) and item.get('production_branch')==('dev' if dev else 'main'),'PROVIDER_TARGET')
@@ -116,6 +215,7 @@ def provider_baseline(environment):
 def preflight():
     sha,tree,contract=source();correction=correction_contract(contract);environment=os.environ.get('TENNISNOTE_ENVIRONMENT');need(environment in ['development','production'],'ENVIRONMENT')
     ci=github_run(os.environ.get('TENNISNOTE_CI_RUN',''),sha,'Tennis Note Public PWA CI')
+    if admin_contract(contract):return admin_preflight(sha,tree,contract,environment,ci)
     if environment=='production':
         github_run(os.environ.get('TENNISNOTE_DEV_RUN',''),sha,'Deploy Tennis Note development sites')
         need(all(re.fullmatch('[a-f0-9]{64}',os.environ.get(name,'')) for name in ['TENNISNOTE_DEV_UI_RECEIPT_SHA','TENNISNOTE_CLEANUP_RECEIPT_SHA']),'DEV_UI_CLEANUP_ACK')
@@ -155,8 +255,9 @@ def preflight():
 
 def admit_upload(portal):
     sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT']
-    roots=artifacts(environment);proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
     contract=json.loads((ROOT/CONTRACT).read_bytes())
+    if admin_contract(contract):return admin_admit_upload(portal,sha,tree,contract,environment)
+    roots=artifacts(environment);proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
     need(not (correction_contract(contract) and environment=='development' and portal=='admin'),'CORRECTION_DEV_ADMIN_UPLOAD_FORBIDDEN')
     need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment,'UPLOAD_PREFLIGHT_BINDING')
     root=roots[0 if portal=='member' else 1]
@@ -168,7 +269,9 @@ def admit_upload(portal):
     print('PASS exact raw '+portal+' artifact; upload intent1')
 
 def readback():
-    sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT'];roots=artifacts(environment)
+    sha,tree,contract=source();environment=os.environ['TENNISNOTE_ENVIRONMENT']
+    if admin_contract(contract):return admin_readback_plan(sha,tree,environment)
+    roots=artifacts(environment)
     proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes());need(proof['source']==sha and proof['tree']==tree,'PREFLIGHT_SOURCE')
     dev=environment=='development';checks=[]
     contract=json.loads((ROOT/CONTRACT).read_bytes())

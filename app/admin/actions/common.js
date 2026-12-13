@@ -929,6 +929,27 @@ async function loadAdminPostWriteMemberRows(client, userId, key, table, fallback
   return [...(adminLiveDataState[key] || []).filter((row) => String(row.user_id) !== String(userId)), ...rows];
 }
 
+async function loadAdminScheduleV2ApprovalRequests() {
+  const context = adminScheduleV2ApprovalContext();
+  if (!context) return { contextKey: "", branchId: "", rows: [], unavailable: false };
+  try {
+    const rows = await window.TennisNoteDataClient.selectRows("tn_schedule_v2_requests", {
+      select: "id,branch_id,requester_user_id,coach_role_id,lesson_id,lesson_date,start_time,duration_minutes,schedule_kind,participants,note,status,created_at,updated_at",
+      filters: { branch_id: context.branchId, status: "pending" },
+      order: "created_at.asc,id.asc",
+      limit: 201,
+      requireFresh: true,
+      requireCurrentSession: true,
+      retryAuth: false,
+    });
+    if (adminScheduleV2ApprovalContext()?.key !== context.key) return { contextKey: "", branchId: "", rows: [], unavailable: true };
+    if (!Array.isArray(rows) || rows.length > 200 || rows.some((row) => row.branch_id !== context.branchId || row.status !== "pending")) throw new Error("approval_readback_scope");
+    return { contextKey: context.key, branchId: context.branchId, rows, unavailable: false };
+  } catch {
+    return { contextKey: context.key, branchId: context.branchId, rows: [], unavailable: true };
+  }
+}
+
 async function performAdminLiveDataSync(options = {}) {
   if (adminLocalPreviewMode) return false;
   const client = window.TennisNoteDataClient;
@@ -1058,6 +1079,8 @@ async function performAdminLiveDataSync(options = {}) {
       // Complete inactive-ticket history is a settlement-only dependency.
       Promise.resolve([]),
     ]);
+
+    const scheduleV2ApprovalRead = await loadAdminScheduleV2ApprovalRequests();
 
     if (options.abortIfDirty && adminHasUnsavedChanges()) {
       Object.assign(state, {
@@ -1666,6 +1689,7 @@ async function performAdminLiveDataSync(options = {}) {
       products: serverProducts || [],
       participantRows: lessonParticipants || [],
       changeRequests: serverChangeRequests || [],
+      scheduleV2ApprovalRead,
       makeupEntitlements: mappedMakeupEntitlements,
       lessonRecords: serverLessonRecords || [],
       curriculumRefs: serverCurriculumRefs || [],

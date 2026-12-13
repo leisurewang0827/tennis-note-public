@@ -3308,7 +3308,17 @@
       keywordInput.focus();
       return;
     }
+    const currentComment = String(commentInput.value || "").trim();
+    if (currentComment && currentComment !== draft.comment
+      && currentComment !== commentInput.dataset.generatedCommentDraft) {
+      if (!window.confirm("작성 중인 내용을 새 초안으로 바꿀까요? 현재 문장은 자동으로 저장되지 않습니다.")) {
+        setEditorMessage("작성 중인 내용을 유지했습니다.", "info");
+        commentInput.focus();
+        return;
+      }
+    }
     commentInput.value = draft.comment;
+    commentInput.dataset.generatedCommentDraft = draft.comment;
     commentInput.dataset.v2Keywords = draft.keywords.join("|");
     setEditorMessage("세부 피드백 초안을 만들었습니다. 회원에게 맞게 확인한 뒤 저장해 주세요.", "success");
   }

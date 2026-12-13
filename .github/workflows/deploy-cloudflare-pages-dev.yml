@@ -137,8 +137,10 @@ jobs:
       - name: Verify built target, scoped CI and exact provider baseline
         run: python -B scripts/check_notification_oneday626_deployment.py --live-preflight
       - name: Admit unchanged raw member artifact and one upload intent
+        if: env.TENNISNOTE_ADMIN_ONLY != 'true'
         run: python -B scripts/check_notification_oneday626_deployment.py --admit-member-upload
       - name: Deploy exact member artifact once
+        if: env.TENNISNOTE_ADMIN_ONLY != 'true'
         run: npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=dev
       - name: Admit unchanged raw administrator artifact and one upload intent
         if: env.TENNISNOTE_CORRECTION_MEMBER_ONLY != 'true'
