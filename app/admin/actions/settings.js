@@ -634,7 +634,7 @@ async function bootstrapAdminOperationsSession() {
   renderOperationsLoginGate();
   try {
     const verified = await refreshAdminImportAuthState();
-    if (verified && operationsRole() === "admin") {
+    if (verified && operationsRole() === "admin" && !window.TennisNoteR4ExistingAccount?.isWorkspaceMode?.()) {
       await refreshAdminPendingUsers();
       if (adminBankTransferOrder) {
         state.billingFilter = "deposit";

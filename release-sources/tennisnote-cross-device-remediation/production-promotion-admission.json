@@ -1,0 +1,76 @@
+{
+  "actualMainMerge": null,
+  "actualSupportCommit": null,
+  "deployEnvironmentGate": "unchanged check_cloudflare_build + check_production_release_order, including production FP; GHP same release-order gate",
+  "mergeMode": "squash only: one parent exact e09; tree equality to support candidate; associated PR287 merged exact title/head",
+  "productScope": "entire app subtree, exact Git bytes; no product/release/env delta from reviewed 82",
+  "publicationBase": "e09fff0bd37f483f475d697c20d75c0839660141",
+  "requiredCi": 48728135475,
+  "reviewedRelease": {
+    "coachCache": 617,
+    "memberCache": 644,
+    "releaseId": "2026.12.11.01",
+    "web": "1.0.623"
+  },
+  "runtime": {
+    "environment": "production",
+    "projectFingerprint": "3b5646933760625e785b2bffbb463032add55c53f7ae85a98eb58ba9550e0a9a",
+    "r4NewActivation": false
+  },
+  "schema": "cross-device-web623-production-promotion/1",
+  "source": "82b97e85f86b5c6ddb14a89cdde5e9680d766a36",
+  "sourceTree": "216241a0547fa2d61ef8ed926eaf72da6db6f081",
+  "supportFiles": {
+    "scripts/check_cross_device_623_promotion.py": "d889b885fd53e16b01a0e9813422c98b22d3def84cd51459eea48186af5b2b25",
+    "tests/cross-device-623-promotion.test.py": "1a1bfa23bb6126385194da17f4ecda16643ea3e16607651a64064b3302ab94b2"
+  },
+  "supportPaths": [
+    "release-sources/tennisnote-cross-device-remediation/production-promotion-admission.json",
+    "scripts/check_cross_device_623_promotion.py",
+    "tests/cross-device-623-promotion.test.py",
+    ".github/workflows/tennisnote-public-ci.yml",
+    ".github/workflows/deploy-cloudflare-pages.yml",
+    ".github/workflows/deploy-pages.yml"
+  ],
+  "workflowPatches": {
+    ".github/workflows/deploy-cloudflare-pages.yml": {
+      "beforeSha256": "8ae44be47b0b93ba564a28250f43ab79206b7ace6f526bbe536785ad0569d1df",
+      "patches": [
+        {
+          "after": "        run: |\n          if [ -f release-sources/tennisnote-cross-device-remediation/production-promotion-admission.json ]; then\n            python -B scripts/check_cross_device_623_promotion.py --mode deploy --contract-sha PROMOTION_CONTRACT_SHA\n          else\n            node scripts/check_r3_purchase_identity_admission.mjs --production-source --production\n          fi",
+          "before": "        run: node scripts/check_r3_purchase_identity_admission.mjs --production-source --production"
+        }
+      ]
+    },
+    ".github/workflows/deploy-pages.yml": {
+      "beforeSha256": "d779e4e06d57d50bfb1f974d0deaa44a4cc0037c075c7d5dc20d0e9988900190",
+      "patches": [
+        {
+          "after": "        run: |\n          if [ -f release-sources/tennisnote-cross-device-remediation/production-promotion-admission.json ]; then\n            python -B scripts/check_cross_device_623_promotion.py --mode deploy --contract-sha PROMOTION_CONTRACT_SHA\n          else\n            node scripts/check_r3_purchase_identity_admission.mjs --production-source --production\n          fi",
+          "before": "        run: node scripts/check_r3_purchase_identity_admission.mjs --production-source --production"
+        }
+      ]
+    },
+    ".github/workflows/tennisnote-public-ci.yml": {
+      "beforeSha256": "81a81e8cf412926f91fbc6f8d975adef9008f4d957197f36d137edc7b96888f5",
+      "patches": [
+        {
+          "after": "python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha PROMOTION_CONTRACT_SHA",
+          "before": "CROSS_DEVICE_REPAIR_SHA=88c061e3b4790921e92a5c0da924e880501250baa3761b9083085f75292a3e7e GH_TOKEN=\"${{ github.token }}\" python -B scripts/check_cross_device_ci_repair.py --pr"
+        },
+        {
+          "after": "          PROMOTION623_CLAIMED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'e09fff0bd37f483f475d697c20d75c0839660141' && startsWith(github.event.head_commit.message, 'Release Tennis Note web 1.0.623') }}\n          R3_DASHBOARD_CLAIMED: >-",
+          "before": "          R3_DASHBOARD_CLAIMED: >-"
+        },
+        {
+          "after": "          elif [ \"$PROMOTION623_CLAIMED\" = true ]; then\n            python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha PROMOTION_CONTRACT_SHA\n          elif [ \"$R3_TARGET\" = main ]; then",
+          "before": "          elif [ \"$R3_TARGET\" = main ]; then"
+        },
+        {
+          "after": "      - name: Verify new web623 promotion support only\n        if: steps.display.outputs.promotion623 == 'true' && github.event_name == 'pull_request'\n        run: python -B tests/cross-device-623-promotion.test.py\n      - name: Verify PROD566 schedule integrity candidate",
+          "before": "      - name: Verify PROD566 schedule integrity candidate"
+        }
+      ]
+    }
+  }
+}

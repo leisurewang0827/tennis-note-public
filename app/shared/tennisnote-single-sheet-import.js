@@ -11,9 +11,12 @@
   const HEADERS = Object.freeze(["회원명", "연락처", "코치", "회원권", "시작일", "총횟수", "사용횟수", "요일1", "시간1", "요일2", "시간2", "요일3", "시간3", "그룹코드"]);
   const TEMPLATE_FILE_NAME = "tennis-note-member-ticket-schedule-import.xlsx";
   const PRODUCT_SHEET = "상품목록", PRODUCT_NAME = "TN_ProductOptions", PRODUCT_LIMIT = 500;
+  const COACH_NAME = "TN_CoachOptions";
+  const DAY_NAME = "TN_DayOptions", TIME_NAME = "TN_TimeOptions";
   const LIMITS = Object.freeze({ rows: 500, physicalRows: 5001, bytes: 5 * 1024 * 1024, cells: 70014, sessions: 1000, horizonDays: 1096 });
   const DAY = 86400000;
   const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  const TIMES = Array.from({ length: 144 }, (_, i) => `${String(Math.floor(i / 6)).padStart(2, "0")}:${String(i % 6 * 10).padStart(2, "0")}`);
   const parsedState = new WeakMap();
   const previewState = new WeakMap();
   const text = value => String(value ?? "").normalize("NFC").trim();
@@ -77,11 +80,25 @@
     }
     return names;
   }
+  function coachNames(snapshot) {
+    if (!snapshot?.complete || !snapshot.branchId || !Array.isArray(snapshot.coaches) || !snapshot.coaches.length || snapshot.coaches.length > PRODUCT_LIMIT) fail("TEMPLATE_COACHES_REQUIRED");
+    const names = [], ids = new Set();
+    for (const c of snapshot.coaches) {
+      if (!c || c.branch_id !== snapshot.branchId || c.status !== "approved" || c.employment_status !== "active" || c.archived_at != null || c.deleted_at != null || typeof c.id !== "string" || !c.id || ids.has(c.id)) fail("TEMPLATE_COACHES_INVALID");
+      const name = typeof c.display_name === "string" ? text(c.display_name) : "";
+      if (!name || name.length > 160 || /[\p{Cc}\p{Cf}<>]/u.test(name) || /^[=+@]/.test(name)) fail("TEMPLATE_COACHES_INVALID");
+      if (names.includes(name)) fail("TEMPLATE_COACHES_AMBIGUOUS");
+      ids.add(c.id); names.push(name);
+    }
+    return names;
+  }
   function buildTemplateWorkbook(xlsx, snapshot) {
     if (typeof xlsx?.utils?.book_new !== "function" || typeof xlsx?.utils?.aoa_to_sheet !== "function" || typeof xlsx?.utils?.book_append_sheet !== "function") fail("XLSX_WRITER_REQUIRED");
     const workbook = xlsx.utils.book_new();
     const sheet = xlsx.utils.aoa_to_sheet([HEADERS]);
-    // Preserve leading zeroes and keep generated time inputs as HH:mm text.
+    // Preserve leading zeroes and the text type of HH:mm dropdown options.
+    // Automatic formatting can coerce a selected time into a numeric serial,
+    // which fails strict validation against the text-valued time catalog.
     for (let row = 2; row <= LIMITS.rows + 1; row += 1) {
       for (const column of ["B", "I", "K", "M"]) sheet[`${column}${row}`] = { t: "s", v: "", z: "@" };
     }
@@ -90,15 +107,62 @@
     xlsx.utils.book_append_sheet(workbook, sheet, SHEET);
     if (snapshot !== undefined) {
       const names = productNames(snapshot);
-      const catalog = xlsx.utils.aoa_to_sheet([["회원권"], ...names.map(name => [name])]);
-      catalog["!cols"] = [{ wch: 48 }];
+      const coaches = snapshot.coaches === undefined ? null : coachNames(snapshot);
+      const catalogRows = coaches ? [["회원권", "코치", "요일", "시간"], ...Array.from({ length: Math.max(names.length, coaches.length, TIMES.length) }, (_, i) => [names[i] ?? null, coaches[i] ?? null, DAYS[i] ?? null, TIMES[i] ?? null])] : [["회원권"], ...names.map(name => [name])];
+      const catalog = xlsx.utils.aoa_to_sheet(catalogRows);
+      catalog["!cols"] = coaches ? [{ wch: 48 }, { wch: 24 }, { wch: 10 }, { wch: 12 }] : [{ wch: 48 }];
       xlsx.utils.book_append_sheet(workbook, catalog, PRODUCT_SHEET);
       workbook.Workbook = { Names: [{ Name: PRODUCT_NAME, Ref: `'${PRODUCT_SHEET}'!$A$2:$A$${names.length + 1}` }] };
+      if (coaches) workbook.Workbook.Names.push({ Name: COACH_NAME, Ref: `'${PRODUCT_SHEET}'!$B$2:$B$${coaches.length + 1}` });
+      if (coaches) workbook.Workbook.Names.push({ Name: DAY_NAME, Ref: `'${PRODUCT_SHEET}'!$C$2:$C$8` }, { Name: TIME_NAME, Ref: `'${PRODUCT_SHEET}'!$D$2:$D$145` });
     }
     return workbook;
   }
   // SheetJS CE does not write data validation. Patch only our freshly generated
   // worksheet's ZIP entry; never rewrite a user's upload or trust ignored XML.
+  // Only for a newly generated, already checked, branch-specific blank template.
+  // Never called by the upload path. Formulas refer to catalog cells, not user strings.
+  function groupAuthoringCopy(xlsx, blank, snapshot) {
+    const names = productNames(snapshot);
+    const flags = snapshot.products.map(p => {
+      if (!Object.prototype.hasOwnProperty.call(p,"group_size")) fail("TEMPLATE_PRODUCTS_INVALID");
+      return p.group_size === 2 && ["regular", "group"].includes(p.product_kind) ? "1" : "0";
+    }).join("");
+    if (!flags.includes("1")) return blank;
+    const mask = flags.match(/.{1,180}/g).map(v => '"' + v + '"').join("&");
+    const catalogue = "'" + PRODUCT_SHEET + "'!$A$2:$A$" + (names.length + 1);
+    const x = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    const key = i => '"TN2-"&TEXT(' + i + ',"000")';
+    const phone = i => 'SUBSTITUTE(SUBSTITUTE(TRIM(B'+i+'),"-","")," ","")';
+    function pair(i,j) {
+      const cells = ["C","D","E","F","G","H","I","J","K","L","M"].map(c =>
+        ["C","D"].includes(c) ? "EXACT("+c+i+","+c+j+")" : c+i+"="+c+j);
+      return 'AND(A'+j+'<>"",ISTEXT(B'+j+'),B'+j+'<>"",'+phone(i)+'<>'+phone(j)+','+cells.join(",")+')';
+    }
+    const rowLast = LIMITS.rows + 1;
+    const archive = xlsx.CFB.read(blank,{type:"array"});
+    const path = "Root Entry/xl/worksheets/sheet1.xml";
+    const original = xlsx.CFB.find(archive,path);
+    if (!original) fail("TEMPLATE_STRUCTURE_INVALID");
+    const source = new TextDecoder("utf-8",{fatal:true}).decode(original.content);
+    let count = 0;
+    const after = source.replace(/<row\b([^>]*\br="(\d+)"[^>]*)>([\s\S]*?)<\/row>/g,(row,attrs,r,body) => {
+      const i=Number(r);
+      if (i===1) return row;
+      if (i!==count+2 || i>rowLast || /<c\b[^>]*\br="N\d+"/.test(body)) fail("TEMPLATE_STRUCTURE_INVALID");
+      count++;
+      // EXACT is literal and case-sensitive. Position 1 is a permanent zero for an unknown product.
+      const allowed='MID("0"&'+mask+',1+SUMPRODUCT(--EXACT(D'+i+','+catalogue+'),ROW('+catalogue+')-1),1)="1"';
+      let choice=i===rowLast?'""':'IF('+pair(i,i+1)+','+key(i)+',"")';
+      if(i>2) choice='IF(AND(N'+(i-1)+'=('+key(i-1)+'),'+pair(i,i-1)+'),N'+(i-1)+','+choice+')';
+      const f='IF(OR(A'+i+'="",B'+i+'="",NOT(ISTEXT(B'+i+')),C'+i+'="",D'+i+'="",E'+i+'="",F'+i+'="",NOT('+allowed+')),"",'+choice+')';
+      return row.slice(0,-6)+'<c r="N'+i+'" t="str"><f>'+x(f)+'</f><v></v></c></row>';
+    });
+    if (count!==LIMITS.rows) fail("TEMPLATE_STRUCTURE_INVALID");
+    xlsx.CFB.utils.cfb_add(archive,path,new TextEncoder().encode(after));
+    return new Uint8Array(xlsx.CFB.write(archive,{type:"array",fileType:"zip",compression:false}));
+  }
+
   function buildProductTemplateBytes(xlsx, snapshot) {
     productNames(snapshot);
     const workbook = buildTemplateWorkbook(xlsx, snapshot);
@@ -108,7 +172,9 @@
     if (!entry) fail("TEMPLATE_STRUCTURE_INVALID");
     const source = new TextDecoder("utf-8", { fatal: true }).decode(entry.content);
     if (!source.endsWith("</worksheet>") || source.split("</sheetData>").length !== 2 || /dataValidation/.test(source)) fail("TEMPLATE_STRUCTURE_INVALID");
-    const validation = `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="D2:D501"><formula1>${PRODUCT_NAME}</formula1></dataValidation></dataValidations>`;
+    const coachValidation = snapshot.coaches === undefined ? "" : `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="C2:C501"><formula1>${COACH_NAME}</formula1></dataValidation>`;
+    const scheduleValidation = coachValidation ? `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="H2:H501 J2:J501 L2:L501"><formula1>${DAY_NAME}</formula1></dataValidation><dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="I2:I501 K2:K501 M2:M501"><formula1>${TIME_NAME}</formula1></dataValidation>` : "";
+    const validation = `<dataValidations count="${coachValidation ? 4 : 1}"><dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="D2:D501"><formula1>${PRODUCT_NAME}</formula1></dataValidation>${coachValidation}${scheduleValidation}</dataValidations>`;
     // OOXML order: validation precedes ignoredErrors/page options, not last.
     xlsx.CFB.utils.cfb_add(archive, "Root Entry/xl/worksheets/sheet1.xml", new TextEncoder().encode(source.replace("</sheetData>", "</sheetData>" + validation)));
     return new Uint8Array(xlsx.CFB.write(archive, { type: "array", fileType: "zip", compression: false }));
@@ -131,9 +197,21 @@
   }
   // Canonicalize only verified package namespaces, never the uploaded bytes.
   // Both default SpreadsheetML and artifact_tool's exact x: spelling are valid.
+  // Extra declarations emitted by Google are inert only while unused.
+  // Prefixed content/attributes still require an explicit rule below.
+  const OFFICE_DECLARATIONS = new Set([
+    "http://schemas.microsoft.com/office/excel/2006/main",
+    "http://schemas.microsoft.com/office/mac/excel/2008/main",
+    "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac",
+    "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main",
+    "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main",
+    "http://schemas.openxmlformats.org/markup-compatibility/2006",
+    "urn:schemas-microsoft-com:mac:vml"
+  ]);
+  const GOOGLE_DATA_NS = "http://customooxmlschemas.google.com/";
   function packageXml(xml, rootName, namespace) {
     const relationshipNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    const stack = []; let roots = 0, prefix = null;
+    const stack = []; let roots = 0, prefix = null; const declarations = new Map();
     const body = xml.replace(/^\s*<\?xml\s+[^?]*\?>/, "");
     if (/<[!?]/.test(body)) fail("PRODUCT_CATALOG_UNSAFE");
     const canonical = body.replace(/<([^<>]*)>/g, (_tag, content) => {
@@ -152,49 +230,147 @@
         prefix = usedPrefix;
         if (attrs[prefix ? "xmlns:x" : "xmlns"] !== namespace) fail("PRODUCT_CATALOG_UNSAFE");
       }
-      if (usedPrefix !== prefix) fail("PRODUCT_CATALOG_UNSAFE");
+      const googleLeaf = rootName === "workbook" && local === "sheetsCustomData"
+        && (declarations.get(usedPrefix) === GOOGLE_DATA_NS || attrs[`xmlns:${usedPrefix}`] === GOOGLE_DATA_NS) && selfClosing
+        && stack.length === 3 && stack[0].qname === `${prefix ? prefix + ":" : ""}workbook`
+        && stack[1].local === "extLst" && stack[2].local === "ext"
+        && stack[2].attrs.uri === "GoogleSheetsCustomDataVersion2"
+        && Object.keys(attrs).every(k => ["r:id", "roundtripDataChecksum", `xmlns:${usedPrefix}`].includes(k)) && /^rId[0-9]+$/.test(attrs["r:id"] || "")
+        && /^[A-Za-z0-9+/]{43}=$/.test(attrs.roundtripDataChecksum || "");
+      if (usedPrefix !== prefix && !googleLeaf) fail("PRODUCT_CATALOG_UNSAFE");
       let rBound = stack[stack.length - 1]?.rBound || false;
       for (const [key, value] of Object.entries(attrs)) {
         if (key === "xmlns:r") {
           if (value !== relationshipNS) fail("PRODUCT_CATALOG_UNSAFE");
           rBound = true;
         } else if (key === "xmlns" || key.startsWith("xmlns:")) {
-          if (!root || key !== (prefix ? "xmlns:x" : "xmlns") || value !== namespace) fail("PRODUCT_CATALOG_UNSAFE");
+          if (root && key === (prefix ? "xmlns:x" : "xmlns") && value === namespace) continue;
+          if (googleLeaf && key === `xmlns:${usedPrefix}` && value === GOOGLE_DATA_NS) continue;
+          if (!root || !key.startsWith("xmlns:") || key === "xmlns:x" || key === "xmlns:r"
+            || (!OFFICE_DECLARATIONS.has(value) && !(rootName === "workbook" && value === GOOGLE_DATA_NS))) fail("PRODUCT_CATALOG_UNSAFE");
+          declarations.set(key.slice(6), value);
         } else if (key.includes(":") && key !== "r:id") fail("PRODUCT_CATALOG_UNSAFE");
       }
       if ("r:id" in attrs && !rBound) fail("PRODUCT_CATALOG_UNSAFE");
-      if (!selfClosing) stack.push({ qname, rBound });
+      if (!selfClosing) stack.push({ qname, local, attrs, rBound });
       const attributes = Object.entries(attrs).filter(([k]) => k !== "xmlns" && !k.startsWith("xmlns:")).map(([k, v]) => ` ${k}="${v.replace(/"/g, "&quot;")}"`).join("");
       return `<${local}${attributes}${selfClosing ? "/" : ""}>`;
     });
     if (roots !== 1 || stack.length || /<[^>]*$/.test(canonical)) fail("PRODUCT_CATALOG_UNSAFE");
     return canonical;
   }
+  function verifiedDrawingView(workbook, path, xml, claimed) {
+    const drawings = [...xml.matchAll(/<drawing\s+([^<>]*?)\/\s*>/g)];
+    if (!drawings.length) return xml;
+    if (drawings.length !== 1) fail("PRODUCT_CATALOG_UNSAFE");
+    const attrs = xmlAttrs(drawings[0][1]);
+    if (Object.keys(attrs).length !== 1 || !/^rId[0-9]+$/.test(attrs["r:id"] || "")) fail("PRODUCT_CATALOG_UNSAFE");
+    const relPath = path.replace(/([^/]+)$/, "_rels/$1.rels");
+    const relXml = packageXml(xmlText(workbook, relPath), "Relationships", "http://schemas.openxmlformats.org/package/2006/relationships");
+    const relations = [...relXml.matchAll(/<Relationship\s+([^<>]*?)\/?\s*>/g)].map(m => xmlAttrs(m[1]));
+    if (relations.length !== 1) fail("PRODUCT_CATALOG_UNSAFE");
+    const rel = relations[0];
+    if (Object.keys(rel).length !== 3 || rel.Id !== attrs["r:id"] || rel.Type !== "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
+      || !/^\.\.\/drawings\/drawing[1-9][0-9]*\.xml$/.test(rel.Target)) fail("PRODUCT_CATALOG_UNSAFE");
+    const target = `xl/${rel.Target.slice(3)}`;
+    if (claimed.has(target)) fail("PRODUCT_CATALOG_UNSAFE");
+    const raw = xmlText(workbook, target).replace(/^\s*<\?xml\s+[^?]*\?>/, "").trim();
+    const match = /^<((?:[A-Za-z_][\w.-]*:)?wsDr)\s+([^<>]*?)\/\s*>$/.exec(raw);
+    if (!match) fail("PRODUCT_CATALOG_UNSAFE");
+    const drawingAttrs = xmlAttrs(match[2]);
+    const drawingNS = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    const drawingPrefix = match[1].includes(":") ? match[1].split(":")[0] : "";
+    const allowed = new Set([drawingNS,
+      "http://schemas.openxmlformats.org/drawingml/2006/main",
+      "http://schemas.openxmlformats.org/drawingml/2006/chart",
+      "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+      "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+      "http://schemas.openxmlformats.org/markup-compatibility/2006",
+      "http://schemas.microsoft.com/office/drawing/2010/slicer",
+      "http://schemas.microsoft.com/office/drawing/2012/slicer",
+      "http://schemas.microsoft.com/office/drawing/2014/chartex",
+      "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"]);
+    if (drawingAttrs[drawingPrefix ? `xmlns:${drawingPrefix}` : "xmlns"] !== drawingNS
+      || Object.entries(drawingAttrs).some(([key, value]) => !(key === "xmlns" || key.startsWith("xmlns:")) || !allowed.has(value))) fail("PRODUCT_CATALOG_UNSAFE");
+    claimed.add(target);
+    return xml.replace(drawings[0][0], "");
+  }
+  function validationRangeSafe(actual, expected, sheet) {
+    if (typeof actual !== "string") return false;
+    const wanted = expected.split(" ").map(r => r[0]);
+    const ranges = actual.trim().split(/\s+/);
+    if (ranges.length !== wanted.length) return false;
+    const seen = new Set();
+    for (const range of ranges) {
+      const m = /^([A-N])2:([A-N])(500|501)$/.exec(range);
+      if (!m || m[1] !== m[2] || !wanted.includes(m[1]) || seen.has(m[1])) return false;
+      if (m[3] === "500" && Object.keys(sheet).some(k => /^[A-N]501$/.test(k) && occupied(sheet[k]))) return false;
+      seen.add(m[1]);
+    }
+    return true;
+  }
   function catalogSafe(workbook) {
     try {
       const catalog = workbook.Sheets[PRODUCT_SHEET];
       if (!catalog || catalog["!merges"]?.length || catalog["!rows"]?.some(r => r?.hidden) || catalog["!cols"]?.some(c => c?.hidden)) return false;
       const cells = Object.keys(catalog).filter(k => !k.startsWith("!"));
-      if (cells.length < 2 || cells.length > PRODUCT_LIMIT + 1) return false;
-      const names = [];
-      for (let i = 0; i < cells.length; i++) {
-        const cell = catalog[`A${i + 1}`];
-        if (!cell || cell.t !== "s" || unsafeCell(cell) || typeof cell.v !== "string" || cell.v !== text(cell.v) || !cell.v || cell.v.length > 160 || /[\p{Cc}\p{Cf}<>]/u.test(cell.v) || /^[=+@]/.test(cell.v)) return false;
-        if (i === 0) { if (cell.v !== "회원권") return false; }
-        else { if (names.includes(cell.v)) return false; names.push(cell.v); }
-      }
       const defined = workbook.Workbook?.Names;
-      if (defined?.length !== 1 || defined[0].Name !== PRODUCT_NAME || defined[0].Ref !== `'${PRODUCT_SHEET}'!$A$2:$A$${names.length + 1}` || Object.keys(defined[0]).some(k => !["Name", "Ref"].includes(k))) return false;
+      if (!Array.isArray(defined) || ![1, 2, 4].includes(defined.length)) return false;
+      const columns = [{ column: "A", header: "회원권", name: PRODUCT_NAME, input: "D2:D501" }];
+      if (defined.length >= 2) columns.push({ column: "B", header: "코치", name: COACH_NAME, input: "C2:C501" });
+      if (defined.length === 4) columns.push({ column: "C", header: "요일", name: DAY_NAME, input: "H2:H501 J2:J501 L2:L501", values: DAYS }, { column: "D", header: "시간", name: TIME_NAME, input: "I2:I501 K2:K501 M2:M501", values: TIMES });
+      // Excel 2007은 이름을 정렬하고 불필요한 시트 따옴표를 제거한다.
+      // 허용된 내부 시트의 표기만 정규화하며 외부 참조/수식/범위는 그대로 검증한다.
+      const normalizeRef = ref => typeof ref === "string" && ref.startsWith(`${PRODUCT_SHEET}!`)
+        ? `'${PRODUCT_SHEET}'!${ref.slice(PRODUCT_SHEET.length + 1)}` : ref;
+      const definedByName = new Map();
+      for (const item of defined) {
+        if (!item || !columns.some(c => c.name === item.Name) || definedByName.has(item.Name) || Object.keys(item).some(k => !["Name", "Ref"].includes(k))) return false;
+        definedByName.set(item.Name, normalizeRef(item.Ref));
+      }
+      if (cells.length < columns.length * 2 || cells.length > columns.length * (PRODUCT_LIMIT + 1) || cells.some(k => !columns.some(c => new RegExp(`^${c.column}[1-9]\\d*$`).test(k)))) return false;
+      for (let n = 0; n < columns.length; n++) {
+        const c = columns[n], columnCells = cells.filter(k => k.startsWith(c.column));
+        if (columnCells.length < 2 || columnCells.length > PRODUCT_LIMIT + 1) return false;
+        const names = [];
+        for (let i = 0; i < columnCells.length; i++) {
+          const cell = catalog[`${c.column}${i + 1}`];
+          if (!cell || cell.t !== "s" || unsafeCell(cell) || typeof cell.v !== "string" || cell.v !== text(cell.v) || !cell.v || cell.v.length > 160 || /[\p{Cc}\p{Cf}<>]/u.test(cell.v) || /^[=+@]/.test(cell.v)) return false;
+          if (i === 0) { if (cell.v !== c.header) return false; }
+          else { if (names.includes(cell.v)) return false; names.push(cell.v); }
+        }
+        const start = `'${PRODUCT_SHEET}'!$${c.column}$2`, ref = definedByName.get(c.name);
+        // Google may serialize the sole product or coach as one absolute cell.
+        const singleton = (c.name === PRODUCT_NAME || c.name === COACH_NAME) && names.length === 1 && ref === start;
+        if (!singleton && ref !== `${start}:$${c.column}$${names.length + 1}`) return false;
+        if (c.values && canonical(names) !== canonical(c.values)) return false;
+      }
       if (!HEADERS.every((h, i) => { const c = workbook.Sheets[SHEET][`${String.fromCharCode(65 + i)}1`]; return c && !unsafeCell(c) && text(c.v).replace(/\s*\*$/, "") === h; })) return false;
       // Require raw package proof: the reader drops validation/extension XML.
       const sheetNS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
       const book = packageXml(xmlText(workbook, "xl/workbook.xml"), "workbook", sheetNS);
       const rels = packageXml(xmlText(workbook, "xl/_rels/workbook.xml.rels"), "Relationships", "http://schemas.openxmlformats.org/package/2006/relationships");
       const rawNames = [...book.matchAll(/<definedName\s+([^<>]*)>([^<>]*)<\/definedName>/g)];
-      if (rawNames.length !== 1 || JSON.stringify(xmlAttrs(rawNames[0][1])) !== `{"name":"${PRODUCT_NAME}"}` || rawNames[0][2].replace(/&apos;/g, "'") !== defined[0].Ref || /<definedName\b/.test(book.replace(rawNames[0][0], ""))) return false;
+      if (rawNames.length !== columns.length) return false;
+      let bookWithoutNames = book;
+      const seenRawNames = new Set();
+      for (let i = 0; i < rawNames.length; i++) {
+        const attrs = xmlAttrs(rawNames[i][1]);
+        if (Object.keys(attrs).length !== 1 || !definedByName.has(attrs.name) || seenRawNames.has(attrs.name) || normalizeRef(rawNames[i][2].replace(/&apos;/g, "'")) !== definedByName.get(attrs.name)) return false;
+        seenRawNames.add(attrs.name);
+        bookWithoutNames = bookWithoutNames.replace(rawNames[i][0], "");
+      }
+      if (/<definedName\b/.test(bookWithoutNames)) return false;
       const sheets = [...book.matchAll(/<sheet\s+([^<>]*?)\/?\s*>/g)].map(m => xmlAttrs(m[1]));
       if (sheets.length !== 2 || sheets[0].name !== SHEET || sheets[1].name !== PRODUCT_SHEET) return false;
       const relationships = [...rels.matchAll(/<Relationship\s+([^<>]*?)\/?\s*>/g)].map(m => xmlAttrs(m[1]));
+      const googleLeaves = [...book.matchAll(/<sheetsCustomData\s+([^<>]*?)\/\s*>/g)];
+      const googleRelations = relationships.filter(r => r.Type === "http://customschemas.google.com/relationships/workbookmetadata");
+      if (googleLeaves.length || googleRelations.length) {
+        if (googleLeaves.length !== 1 || googleRelations.length !== 1) return false;
+        const attrs = xmlAttrs(googleLeaves[0][1]), rel = googleRelations[0];
+        if (Object.keys(rel).length !== 3 || rel.Id !== attrs["r:id"] || rel.Target !== "metadata" || !workbook.files?.["xl/metadata"]?.content) return false;
+      }
       const paths = sheets.map(s => {
         const matches = relationships.filter(r => r.Id === s["r:id"] && r.Type === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" && !r.TargetMode);
         if (matches.length !== 1 || !/^(?:\/xl\/)?worksheets\/sheet\d+\.xml$/.test(matches[0].Target)) fail("PRODUCT_CATALOG_UNSAFE");
@@ -205,15 +381,25 @@
         if (/\.rels$/i.test(path) && /TargetMode\s*=\s*["']External["']/i.test(xmlText(workbook, path))) return false;
         if (/^xl\/worksheets\/[^/]+\.xml$/i.test(path) && !paths.includes(path)) return false;
       }
-      const inputXml = packageXml(xmlText(workbook, paths[0]), "worksheet", sheetNS);
-      const catalogXml = packageXml(xmlText(workbook, paths[1]), "worksheet", sheetNS);
+      const claimed = new Set();
+      const inputXml = verifiedDrawingView(workbook, paths[0], packageXml(xmlText(workbook, paths[0]), "worksheet", sheetNS), claimed);
+      const catalogXml = verifiedDrawingView(workbook, paths[1], packageXml(xmlText(workbook, paths[1]), "worksheet", sheetNS), claimed);
+      if (Object.keys(workbook.files || {}).some(p => /^xl\/drawings\//.test(p) && !claimed.has(p))) return false;
       if (/<(?:\w+:)?(?:extLst|AlternateContent|drawing|legacyDrawing|oleObjects|controls|hyperlinks|tableParts)\b/i.test(inputXml + catalogXml) || /dataValidation/i.test(catalogXml)) return false;
-      const blocks = [...inputXml.matchAll(/<dataValidations\s+([^<>]*)>([\s\S]*?)<\/dataValidations>/g)];
-      if (blocks.length !== 1 || JSON.stringify(xmlAttrs(blocks[0][1])) !== '{"count":"1"}') return false;
-      const validation = /^\s*<dataValidation\s+([^<>]*)>\s*<formula1>\s*TN_ProductOptions\s*<\/formula1>\s*<\/dataValidation>\s*$/.exec(blocks[0][2]);
-      if (!validation) return false;
-      const attrs = xmlAttrs(validation[1]);
-      if (attrs.type !== "list" || attrs.sqref !== "D2:D501" || attrs.showErrorMessage !== "1" || (attrs.errorStyle && attrs.errorStyle !== "stop") || (attrs.showDropDown && attrs.showDropDown !== "0") || ["allowBlank", "showInputMessage"].some(k => k in attrs && !["0", "1"].includes(attrs[k])) || Object.keys(attrs).some(k => !["type", "sqref", "allowBlank", "showErrorMessage", "showInputMessage", "showDropDown", "errorStyle"].includes(k))) return false;
+      const blocks = [...inputXml.matchAll(/<dataValidations\b([^<>]*)>([\s\S]*?)<\/dataValidations>/g)];
+      if (blocks.length !== 1) return false;
+      const blockAttrs = xmlAttrs(blocks[0][1]);
+      if (Object.keys(blockAttrs).some(k => k !== "count") || ("count" in blockAttrs && blockAttrs.count !== String(columns.length))) return false;
+      const validations = [...blocks[0][2].matchAll(/<dataValidation\s+([^<>]*)>\s*<formula1>\s*(TN_ProductOptions|TN_CoachOptions|TN_DayOptions|TN_TimeOptions)\s*<\/formula1>\s*<\/dataValidation>/g)];
+      if (validations.length !== columns.length) return false;
+      let remainder = blocks[0][2];
+      for (let i = 0; i < validations.length; i++) {
+        const v = validations[i], attrs = xmlAttrs(v[1]);
+        const column = columns.find(c => c.name === v[2]);
+        if (!column || validations.filter(other => other[2] === v[2]).length !== 1 || attrs.type !== "list" || !validationRangeSafe(attrs.sqref, column.input, workbook.Sheets[SHEET]) || attrs.showErrorMessage !== "1" || (attrs.errorStyle && attrs.errorStyle !== "stop") || (attrs.showDropDown && attrs.showDropDown !== "0") || ["allowBlank", "showInputMessage"].some(k => k in attrs && !["0", "1"].includes(attrs[k])) || Object.keys(attrs).some(k => !["type", "sqref", "allowBlank", "showErrorMessage", "showInputMessage", "showDropDown", "errorStyle"].includes(k))) return false;
+        remainder = remainder.replace(v[0], "");
+      }
+      if (remainder.trim()) return false;
       if (/dataValidation/i.test(inputXml.replace(blocks[0][0], ""))) return false;
       return true;
     } catch { return false; }
@@ -267,6 +453,10 @@
     if (sheet["!merges"]?.length || sheet["!rows"]?.some(r => r?.hidden) || sheet["!cols"]?.some(c => c?.hidden)) block("HIDDEN_OR_MERGED_CELLS");
     const addresses = Object.keys(sheet).filter(key => /^[A-Z]+\d+$/.test(key));
     if (addresses.length > LIMITS.cells) block("WORKBOOK_LIMIT");
+    // Never offer the manual subset of a partly converted authoring workbook.
+    if (addresses.some(key => /^N[1-9]\d*$/.test(key) && (sheet[key]?.f != null || sheet[key]?.F != null))) {
+      block("FORMULA_OR_LINK_FORBIDDEN"); return finish();
+    }
     const cellRows = new Map();
     for (const address of addresses) {
       const cell = sheet[address];
@@ -298,6 +488,14 @@
         values[headers[column]] = cell.v;
       }
       const normalized = normalizeRow(values, Boolean(workbook.Workbook?.WBProps?.date1904));
+      if (productTemplate) {
+        const catalog = workbook.Sheets[PRODUCT_SHEET];
+        for (const [field, column, code] of [["product", "A", "PRODUCT_NOT_IN_TEMPLATE"], ["coach", "B", "COACH_NOT_IN_TEMPLATE"]]) {
+          if (!catalog[`${column}1`]) continue;
+          const names = Object.keys(catalog).filter(k => new RegExp(`^${column}[2-9]$|^${column}[1-9]\\d+$`).test(k)).map(k => text(catalog[k].v));
+          if (!names.includes(normalized.row[field])) normalized.problems.push(code);
+        }
+      }
       const rowHash = await hash(canonical(normalized.row));
       const operationKey = await hash(canonical([VERSION, fileHash, SHEET, rowNumber, rowHash]));
       privateRows.push({ ...normalized.row, rowNumber, rowHash, operationKey, reasons: [...new Set([...reasons, ...normalized.problems])] });
@@ -493,5 +691,5 @@
     }
     return { protocol: "local-synthetic/1", fileHash: parsed.fileHash, units, held };
   }
-  return Object.freeze({ VERSION, SHEET, HEADERS, LIMITS, TEMPLATE_FILE_NAME, buildTemplateWorkbook, buildProductTemplateBytes, productNames, readFile, parseWorkbook, buildPreview, checkFresh, safeSummary, serverUnits });
+  return Object.freeze({ VERSION, SHEET, HEADERS, LIMITS, TEMPLATE_FILE_NAME, buildTemplateWorkbook, buildProductTemplateBytes, groupAuthoringCopy, productNames, coachNames, readFile, parseWorkbook, buildPreview, checkFresh, safeSummary, serverUnits });
 });

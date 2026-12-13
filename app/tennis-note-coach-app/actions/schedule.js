@@ -330,6 +330,10 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
         id: request.id,
         serverRequestId: request.id,
         originalLessonId: String(request.lesson_id || ""),
+          requesterUserId: String(request.requester_user_id || ""),
+          memberUserIds: lesson.memberUserIds || [],
+          originalDate,
+          originalTime,
         member: lesson.member || "회원",
         original: `${originalDate} ${originalTime}`.trim() || "기존 수업",
         requested: `${request.requested_lesson_date || ""} ${String(request.requested_start_time || "").slice(0, 5)}`.trim(),
@@ -598,6 +602,7 @@ async function saveLessonEdit(id) {
   if (!lesson) return;
   if (lesson.scheduleEditInFlight) return;
   if (!canRescheduleLesson(lesson)) return;
+  if (normalCoachAssignedMove.active(lesson) && await normalCoachAssignedMove.save(lesson)) return;
   const targetDate = $("#editLessonDate")?.value || "";
   const targetTime = $("#editLessonTime")?.value || lesson.time;
   const reason = $("#editLessonReason")?.value.trim() || "";

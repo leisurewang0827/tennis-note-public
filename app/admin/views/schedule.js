@@ -1233,7 +1233,7 @@ function renderScheduleChangeApprovalQueue() {
             <i aria-hidden="true">→</i>
             <span><small>요청 시간</small><b>${escapeHtml(request.requested)}</b></span>
           </div>
-          <p>${escapeHtml(request.reason || "변경 사유 미입력")}<br><small>${escapeHtml(request.requestedAtLabel || "신청 시각 확인 필요")} · ${escapeHtml(request.remainingTime || "남은 시간 확인 필요")}</small></p>
+          <p>${escapeHtml(request.reason || "변경 사유 미입력")}<br><small>${escapeHtml(request.requestedAtLabel || "신청 시각 확인 필요")} · <span data-admin-change-countdown data-original-date="${escapeHtml(request.originalDate || "")}" data-original-time="${escapeHtml(request.originalTime || "")}">${escapeHtml(adminLessonChangeRemaining(request.originalDate, request.originalTime))}</span></small></p>
           <div class="schedule-change-approval-actions">
             <button class="primary-button" type="button" data-review-change-request="${request.serverRequestId}" data-review-decision="approved">변경 승인</button>
             <button class="ghost-button" type="button" data-review-change-request="${request.serverRequestId}" data-review-decision="rejected">거절</button>
@@ -1242,6 +1242,26 @@ function renderScheduleChangeApprovalQueue() {
         </article>
       `).join("")
     : `<p class="empty-text">현재 승인할 수업 변경 요청이 없습니다.</p>`;
+  refreshAdminChangeCountdowns();
+}
+
+function refreshAdminChangeCountdowns() {
+  const refresh = refreshAdminChangeCountdowns;
+  window.clearTimeout(refresh.timer);
+  refresh.timer = 0;
+  if (!refresh.bound) {
+    refresh.bound = true;
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("pagehide", () => { window.clearTimeout(refresh.timer); refresh.timer = 0; });
+  }
+  if (document.hidden) return;
+  const nodes = document.querySelectorAll("[data-admin-change-countdown]");
+  nodes.forEach((node) => {
+    const text = adminLessonChangeRemaining(node.dataset.originalDate || "", node.dataset.originalTime || "");
+    if (node.textContent !== text) node.textContent = text;
+  });
+  if (nodes.length) refresh.timer = window.setTimeout(refresh, 1000 - Date.now() % 1000);
 }
 
 function renderLessonRecordCurriculumSuggestions(choices, query) {

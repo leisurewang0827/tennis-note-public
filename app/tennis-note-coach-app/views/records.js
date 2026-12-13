@@ -6,47 +6,44 @@
 
 function renderMakeupApprovalPanel() {
   const request = state.makeupRequests.find((item) => item.id === state.editingMakeupId);
-  if (!request) {
-    return `
-      <section class="schedule-edit-panel is-empty">
-        <strong>확인할 수업 변경 요청이 없습니다.</strong>
-        <div class="actions">
-          <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
-        </div>
-      </section>`;
-  }
-  const linkedLog = getMakeupLinkedLog(request.member);
-  const canReview = !request.serverRequestV2 || request.canReview;
+  if (!request) return '<section class="schedule-edit-panel is-empty"><strong>확인할 수업 변경 요청이 없습니다.</strong><button class="small-button" type="button" data-cancel-schedule-edit>닫기</button></section>';
+  const linkedLog = getMakeupLinkedLog(request);
+  const canReview = (!request.serverRequestV2 || request.canReview) && ["승인 대기", "pending"].includes(request.status);
   const rejectionWarning = "거절하면 원래 수업을 그대로 유지하며 회원권은 차감하지 않습니다. 거절 사유는 처리 결과로 남습니다.";
-  return `
-    <section class="schedule-edit-panel makeup-detail-panel">
-      <div class="wide">
-        <strong>${request.member} 수업 변경 승인</strong>
-        <span>${request.original} → ${request.requested}</span>
-      </div>
-      <article class="modal-info-card">
-        <span>현재 상태</span>
-        <strong>${request.status}</strong>
-        <small>${requestCoach(request)} 담당 · ${request.policy}</small>
-      </article>
-      <article class="modal-info-card">
-        <span>변경 사유</span>
-        <strong>${escapeHtml(request.reason || "이유 미입력")}</strong>
-        <small>${escapeHtml(request.requestedAt || "신청 시각 확인 필요")} · ${escapeHtml(request.remainingTime || "남은 시간 확인 필요")}</small>
-      </article>
-      <article class="modal-info-card">
-        <span>연결 기록</span>
-        <strong>${linkedLog ? linkedLog.lesson : "연결된 회원기록 없음"}</strong>
-        <small>${linkedLog ? linkedLog.status : "승인 후 기록/차감 확인이 가능합니다."}</small>
-      </article>
-      <p class="permission-note wide">${rejectionWarning}</p>
-      <div class="actions wide">
-        ${linkedLog ? `<button class="small-button" type="button" data-open-linked-log="${request.id}">회원기록 보기</button>` : ""}
-        ${canReview ? `<button class="approve-button" type="button" data-approve-makeup="${request.id}" ${request.reviewing ? "disabled" : ""}>${request.reviewing ? "처리 중" : "승인"}</button>
-        <button class="reject-button" type="button" data-reject-makeup="${request.id}" ${request.reviewing ? "disabled" : ""}>거절</button>` : '<span class="permission-note">담당 코치 또는 관리자만 처리할 수 있습니다.</span>'}
-        <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
-      </div>
-    </section>`;
+  const remaining = lessonChangeRemainingText(request.originalDate, request.originalTime);
+  return `<section class="schedule-edit-panel makeup-detail-panel" data-tn-cd-approval="v1">
+    <header class="makeup-approval-header wide">
+      <div><strong>${escapeHtml(request.member)} 수업 변경 승인</strong><small>${escapeHtml(request.status)}</small></div>
+      <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
+    </header>
+    <p class="makeup-approval-path wide">${escapeHtml(request.original)} → ${escapeHtml(request.requested)}</p>
+    <article class="makeup-approval-reason wide"><span>변경 사유</span><strong>${escapeHtml(request.reason || "이유 미입력")}</strong>
+      <small>${escapeHtml(request.requestedAt || "신청 시각 확인 필요")} · <span data-coach-change-countdown data-original-date="${escapeHtml(request.originalDate || "")}" data-original-time="${escapeHtml(request.originalTime || "")}">${escapeHtml(remaining)}</span></small>
+    </article>
+    <p class="permission-note wide">${escapeHtml(requestCoach(request))} 담당 · ${escapeHtml(request.policy || "운영 정책에 따른 승인 요청")}</p>
+    <div class="makeup-approval-reference wide">${linkedLog ? `<button class="small-button" type="button" data-open-linked-log="${escapeHtml(request.id)}">회원기록 보기</button><small>${escapeHtml(linkedLog.lesson)} · ${escapeHtml(linkedLog.status)}</small>` : '<small>회원기록 연결 확인 필요</small>'}</div>
+    <p class="permission-note wide">${rejectionWarning}</p>
+    <div class="actions makeup-approval-actions wide">${canReview ? `<button class="reject-button" type="button" data-reject-makeup="${escapeHtml(request.id)}" ${request.reviewing ? "disabled" : ""}>거절</button><button class="approve-button" type="button" data-approve-makeup="${escapeHtml(request.id)}" ${request.reviewing ? "disabled" : ""}>${request.reviewing ? "처리 중" : "승인"}</button>` : '<span class="permission-note">담당 코치 또는 관리자만 처리할 수 있습니다.</span>'}</div>
+  </section>`;
+}
+
+function refreshCoachChangeCountdowns() {
+  const refresh = refreshCoachChangeCountdowns;
+  window.clearTimeout(refresh.timer);
+  refresh.timer = 0;
+  if (!refresh.bound) {
+    refresh.bound = true;
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("pagehide", () => { window.clearTimeout(refresh.timer); refresh.timer = 0; });
+  }
+  if (document.hidden) return;
+  const nodes = [...document.querySelectorAll("[data-coach-change-countdown]")].filter((node) => node.getClientRects().length);
+  nodes.forEach((node) => {
+    const text = lessonChangeRemainingText(node.dataset.originalDate || "", node.dataset.originalTime || "");
+    if (node.textContent !== text) node.textContent = text;
+  });
+  if (nodes.length) refresh.timer = window.setTimeout(refresh, 1000 - Date.now() % 1000);
 }
 
 function renderLessonRecordWritePanel() {

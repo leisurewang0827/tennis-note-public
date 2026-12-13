@@ -6808,3 +6808,21 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   #lessonEditModal :is(input, select, textarea),
   #memberDetailModal :is(input, select, textarea) { font-size: max(1em, 16px); }
 }
+
+/* TN_CROSS_DEVICE_APPROVAL_V1_BEGIN */
+.makeup-detail-panel { align-items: start; }
+.makeup-approval-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.makeup-approval-header > div { display: grid; gap: 4px; min-width: 0; }
+.makeup-approval-header small, .makeup-approval-reason small, .makeup-approval-reference small { color: var(--muted); font-size: 12px; }
+.makeup-approval-path { margin: 0; overflow-wrap: anywhere; }
+.makeup-approval-reason { display: grid; gap: 6px; min-width: 0; }
+.makeup-approval-reason > span { color: var(--muted); font-size: 12px; }
+.makeup-approval-reason strong { white-space: pre-wrap; overflow-wrap: anywhere; }
+.makeup-approval-reference { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.makeup-approval-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.makeup-detail-panel button { min-height: 44px; }
+/* TN_CROSS_DEVICE_APPROVAL_V1_END */
+
+/* TN_CROSS_DEVICE_TODAY_V1_BEGIN */
+body[data-active-view="todayView"] .summary-grid { display: none; }
+/* TN_CROSS_DEVICE_TODAY_V1_END */

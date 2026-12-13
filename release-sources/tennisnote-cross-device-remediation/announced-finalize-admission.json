@@ -1,0 +1,38 @@
+{
+  "files": {
+    "app/admin/schedule-v2-admin.css": "d662bd9861f2059086f17288aa0bba110379c746e2d8d154aa2090b6d07eeb42",
+    "app/admin/schedule-v2-admin.js": "b9a183b07bdb2f2fbff6f61d8f092cdc3df7f4118c4a580abffc14cd2ca13e97",
+    "scripts/check_announced_finalize_admission.py": "dbfb580d48509a641341da69ac40f01b34652eb98663d05ae2952682c3605f4d",
+    "scripts/verify.sh": "99c22ec8bfee672892e6e8f7e8dbe782be0628dfafd08fe55382718d5c45c88e",
+    "tests/announced-finalize.browser.cjs": "6048307251d857552fb793b0bb7f71c9d008dabcfdaa05861275e95e02c67287"
+  },
+  "nativePin": "HOLD: old product82",
+  "parent": "1e14689e4a858e0fb8c76dcc03862a3483a5b8f2",
+  "parentTree": "e7a305b2e88e8d92962ea086c25f433a6d92b8ae",
+  "patches": {
+    ".github/workflows/tennisnote-public-ci.yml": {
+      "beforeSha256": "fa672d7ec38e2bd26cc42e02779e0854d0683b4e3e518f6295153a8cbd867e98",
+      "deltas": [
+        {
+          "after": "          elif [ \"$CROSS_DEVICE_CLAIMED\" = true ]; then\n            python -B scripts/check_announced_finalize_admission.py --contract-sha ANNOUNCED_CONTRACT_SHA",
+          "before": "          elif [ \"$CROSS_DEVICE_CLAIMED\" = true ]; then\n            python -B scripts/check_cross_device_623_promotion.py --mode ci --contract-sha 76127d99505da9af631ec4daf7e63de95b25b4b3fd0615d9c435eb33ccebe45c"
+        }
+      ]
+    }
+  },
+  "paths": [
+    ".github/workflows/tennisnote-public-ci.yml",
+    "app/admin/schedule-v2-admin.css",
+    "app/admin/schedule-v2-admin.js",
+    "release-sources/tennisnote-cross-device-remediation/announced-finalize-admission.json",
+    "scripts/check_announced_finalize_admission.py",
+    "scripts/verify.sh",
+    "tests/announced-finalize.browser.cjs"
+  ],
+  "privateProductBase": "de05ad49deb1b1cec4703164c9b939f77784e913",
+  "productTransitionSha256": "4e3cf0d9f3190ac79d3c860c78b35f2243b5a19c9d814e0ced25b169f1692a5b",
+  "productionPromotion": "HOLD: new product needs separate exact production admission",
+  "reusedCi": 48728135475,
+  "reusedSupportCi": 48785862232,
+  "schema": "g4-announced-pr-only/1"
+}

@@ -33,7 +33,8 @@ function renderMemberHomeOverview() {
   const pendingFeedback = pendingMemberFeedbackLog();
   const hasNewFeedback = Boolean(latestFeedback && latestFeedback.id !== state.lastReadFeedbackId);
   const paymentPending = memberHasPendingPaymentOnly();
-  const ticketRefreshing = state.dataMode === "live" && state.member && /확인 중/.test(state.ticketSyncStatus?.text || "");
+  const ticketRefreshing = state.dataMode === "live" && state.member
+    && state.ticketSyncStatus?.phase !== "ready" && state.ticketSyncStatus?.tone !== "alert";
   const lessonSyncFailed = state.dataMode === "live" && !memberHomeScheduleAuthority() && Boolean(state.scheduleV2SyncErrorCode);
   const lessonRefreshing = state.dataMode === "live" && state.member && !lessonSyncFailed && !memberHomeScheduleAuthority();
   const refreshing = Boolean(ticketRefreshing || lessonRefreshing);
@@ -301,6 +302,10 @@ function renderPendingApprovalGate() {
 }
 
 function renderAll() {
+  void window.TennisNoteR4Marketplace?.refresh?.({
+    allowed: hasLiveMemberSession(), client: window.TennisNoteDataClient,
+  });
+
   renderProfile();
   renderTodayActions();
   renderSchedule();
@@ -322,6 +327,10 @@ function renderAll() {
 }
 
 function renderActiveMemberView(viewId = activeMemberViewId()) {
+  void window.TennisNoteR4Marketplace?.refresh?.({
+    allowed: hasLiveMemberSession(), client: window.TennisNoteDataClient,
+  });
+
   renderProfile();
   renderPendingApprovalGate();
 

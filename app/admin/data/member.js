@@ -14,11 +14,22 @@ async function loadAdminMemberDetail(member, { force = false, renderResult = tru
   const entry = { status: "loading", error: "", data: null, requestId, promise: null };
   entry.promise = window.TennisNoteDataClient.rpc("tn_admin_member_detail", {
     target_user_id: userId,
-  }).then((response) => {
+  }).then(async (response) => {
     const latest = adminMemberDetailCache.get(userId);
     if (latest?.requestId !== requestId) return false;
     const payload = Array.isArray(response) ? response[0] : response;
     applyAdminMemberDetail(member, payload);
+    if (window.TennisNoteDevelopmentPreservation?.allowed?.("admin") === true) {
+      for (const ticket of memberManagementTickets(member)) {
+        if (["active", "paused"].includes(ticket.status) && Number(ticket.remaining) > 0
+          && String(ticket.expires || "") >= adminLocalDateKey(new Date())) {
+          try { await loadMemberPurchaseBookingStatus(window.TennisNoteDataClient, ticket); }
+          catch { /* Existing member detail remains available; booking card retains pending. */ }
+          if (adminMemberDetailCache.get(userId)?.requestId !== requestId) return false;
+        }
+      }
+    }
+
     Object.assign(latest, { status: "loaded", error: "", data: payload, promise: null });
     if (renderResult && state.view === "members" && state.selectedMemberId === member.id) {
       renderMembers({ preserveList: true });

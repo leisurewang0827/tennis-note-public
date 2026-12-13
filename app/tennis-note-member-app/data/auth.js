@@ -380,7 +380,40 @@ async function refreshAuthProviderCapabilities({ force = false } = {}) {
   return identityAuthCapabilityPromise;
 }
 
+async function loginWithEmailDevelopmentPreserved(event) {
+  event.preventDefault();
+  if (!emailPasswordSignInUiEnabled()) {
+    setEmailAuthStatus(emailAuthUiUnavailableMessage, "alert");
+    return;
+  }
+  const form = event.currentTarget;
+  const submitButton = form.querySelector('button[type="submit"]');
+  if (submitButton.disabled) return;
+  submitButton.disabled = true;
+  setEmailAuthStatus("로그인 확인 중");
+  try {
+    const client = window.TennisNoteDataClient;
+    const email = $("#memberLoginEmail").value;
+    const password = $("#memberLoginPassword").value;
+    // Recheck the effective client after reading inputs, immediately before Auth dispatch.
+    if (client !== window.TennisNoteDataClient || !emailPasswordSignInUiEnabled()) {
+      setEmailAuthStatus(emailAuthUiUnavailableMessage, "alert");
+      return;
+    }
+    await client.signInWithPassword(email, password);
+    const opened = await applySupabaseMemberSession(true);
+    if (!opened) throw new Error("profile_bootstrap_failed");
+    form.reset();
+    setEmailAuthStatus();
+  } catch (error) {
+    setEmailAuthStatus(emailLoginErrorMessage(error), "alert");
+  } finally {
+    submitButton.disabled = false;
+  }
+}
+
 async function loginWithEmail(event) {
+  if (window.TennisNoteRuntimeEnvironment?.canSignInWithEmail?.() === true) return loginWithEmailDevelopmentPreserved(...arguments);
   event.preventDefault();
   if (!emailPasswordAuthUiEnabled()) {
     setEmailAuthStatus(emailAuthUiUnavailableMessage, "alert");
@@ -405,6 +438,7 @@ async function loginWithEmail(event) {
 }
 
 async function logout() {
+  memberScheduleDisplayScope.clear();
   window.TennisNoteR4CoachEntry?.reset();
   window.TennisNoteR4CoachEntry?.remember(false);
   await disableNativePushForLogout();

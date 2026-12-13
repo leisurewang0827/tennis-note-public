@@ -1,0 +1,24 @@
+<section id="r4MarketSeller" class="tn-market-panel" aria-labelledby="r4MarketSellerTitle" hidden>
+          <header class="tn-market-heading">
+            <h2 id="r4MarketSellerTitle">내 상품</h2>
+            <button id="r4MarketSellerRefresh" class="ghost-button" type="button">다시 확인</button>
+          </header>
+          <p id="r4MarketSellerStatus" role="status" aria-live="polite"></p>
+          <p class="tn-market-note">초안만 저장됩니다. 유료 판매는 준비 중입니다.</p>
+          <form id="r4MarketStartForm" class="tn-market-form" hidden>
+            <label>운영 형태<select name="kind" aria-label="운영 형태"><option value="business">사업장</option><option value="independent_coach">독립 코치</option></select></label>
+            <label>활동 이름<input name="displayName" minlength="2" maxlength="100" required /></label>
+            <button class="primary-button" type="submit">초안 만들기</button>
+          </form>
+          <label id="r4MarketWorkspaceLabel" hidden>운영 공간<select id="r4MarketWorkspace" aria-label="운영 공간"></select></label>
+          <form id="r4MarketDraftForm" class="tn-market-form" hidden>
+            <label>상품 유형<select name="kind" aria-label="상품 유형"><option value="single_lesson">단건 레슨</option><option value="lesson_pass">회차권</option></select></label>
+            <label>상품명<input name="title" minlength="2" maxlength="100" required /></label>
+            <div class="tn-market-fields">
+              <label>가격 (원)<input name="price" type="number" min="0" max="10000000" step="1" inputmode="numeric" required /></label>
+              <label>이용 횟수<input name="sessions" type="number" min="1" max="100" step="1" inputmode="numeric" value="1" required /></label>
+            </div>
+            <button class="primary-button" type="submit">초안 저장</button>
+          </form>
+          <ul id="r4MarketDrafts" class="tn-market-list"></ul>
+        </section>

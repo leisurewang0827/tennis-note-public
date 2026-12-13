@@ -79,6 +79,7 @@ step "테스트"
 node --test tests/admin-dashboard-summary.test.cjs
 node --test tests/admin-dashboard-task-label.test.cjs tests/admin-dashboard-repair-context.test.cjs
 node --test tests/admin-responsive.test.mjs
+node tests/announced-finalize.browser.cjs
 "$PYTHON_BIN" -B tests/admin-brand-assets.test.py
 TENNISNOTE_HOME_BROWSER=true node --test --test-name-pattern="Chromium/WebKit|실제 modular entry" tests/member-home-source.test.js tests/member-home-entry.test.js
 TENNISNOTE_ROUND_BROWSER=true node --test --test-name-pattern="modular Chromium/WebKit" tests/coach-future-round.test.js

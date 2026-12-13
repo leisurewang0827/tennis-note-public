@@ -5,6 +5,11 @@
   const DEADLINE = 10000;
   let templateDependenciesPromise = null;
   const reasons = {
+    SHEET_PRODUCT_SESSION_MISMATCH: "새 회원권의 총횟수가 선택한 상품의 기본 횟수와 다릅니다. 맞는 상품을 선택해 주세요. 기존권 증회·별도 이관은 이 양식으로 자동 처리하지 않습니다.",
+    TEMPLATE_COACHES_REQUIRED: "현재 지점에 등록 가능한 코치를 확인할 수 없습니다. 코치 승인·재직 상태를 확인해 주세요.",
+    TEMPLATE_COACHES_INVALID: "현재 지점의 코치 목록을 확인하지 못해 양식을 만들지 않았습니다.",
+    TEMPLATE_COACHES_AMBIGUOUS: "현재 지점에 같은 표시명의 코치가 여러 명입니다. 관리자 코치 설정에서 구분한 뒤 양식을 받아 주세요.",
+    TEMPLATE_COACHES_LIMIT: "코치 목록이 양식의 안전 한도를 초과해 다운로드하지 않았습니다.",
     PRODUCT_CATALOG_UNSAFE: "상품목록 또는 드롭다운 참조가 기본 양식과 다릅니다. 양식을 다시 받아 주세요.",
     TEMPLATE_PRODUCTS_AMBIGUOUS: "현재 지점에 같은 이름의 활성 상품이 여러 개 있어 양식을 만들지 않았습니다. 상품명을 구분한 뒤 다시 받아 주세요.",
     TEMPLATE_PRODUCTS_REQUIRED: "현재 지점의 활성 상품 목록을 확인할 수 없습니다. 관리자 로그인·지점을 확인해 주세요.",
@@ -97,10 +102,10 @@
     });
   }
   function ensureTemplateDependencies() {
-    if (root.TennisNoteSingleSheetImport?.buildProductTemplateBytes && typeof root.XLSX?.write === "function") return Promise.resolve();
+    if (root.TennisNoteSingleSheetImport?.groupAuthoringCopy && typeof root.XLSX?.write === "function") return Promise.resolve();
     if (templateDependenciesPromise) return templateDependenciesPromise;
     templateDependenciesPromise = (async () => {
-      await loadTemplateDependency("./tennisnote-single-sheet-import.js", () => Boolean(root.TennisNoteSingleSheetImport?.buildProductTemplateBytes));
+      await loadTemplateDependency("./tennisnote-single-sheet-import.js?v=399d5cb37ebf21cb", () => Boolean(root.TennisNoteSingleSheetImport?.groupAuthoringCopy));
       await loadTemplateDependency("./vendor/xlsx.full.min.js?v=0.18.5", () => typeof root.XLSX?.write === "function");
     })().catch(error => { templateDependenciesPromise = null; throw error; });
     return templateDependenciesPromise;
@@ -188,7 +193,7 @@
       if (batch) renderBatch(batch.view()); else void inspectReadiness();
       history.pushState({ ...(history.state || {}), tnExcelPreview: true }, ""); input.focus();
     }
-    async function downloadTemplate() {
+    async function downloadLegacyTemplate() {
       if (templateBusy || options.canOpen?.() !== true || backdrop.hidden) return;
       const id = generation;
       templateBusy = true; template.disabled = true; template.setAttribute("aria-disabled", "true");
@@ -216,6 +221,41 @@
         templateBusy = false; template.disabled = false; template.removeAttribute("aria-disabled");
       }
     }
+
+    async function downloadTemplate() {
+      if (root.TennisNoteDevelopmentPreservation?.allowed?.("admin") !== true) return downloadLegacyTemplate(...arguments);
+      if (templateBusy || options.canOpen?.() !== true || backdrop.hidden) return;
+      const id = generation;
+      templateBusy = true; template.disabled = true; template.setAttribute("aria-disabled", "true");
+      status.textContent = "한 장 엑셀 양식을 준비하고 있습니다…";
+      try {
+        await ensureTemplateDependencies();
+        const transport = await options.getPreviewTransport?.();
+        if (!transport?.enabled || !transport.isReady?.() || typeof transport.templateProducts !== "function") throw new Error("TEMPLATE_PRODUCTS_REQUIRED");
+        if (typeof transport.templateCoaches !== "function") throw new Error("TEMPLATE_COACHES_REQUIRED");
+        const snapshot = await transport.templateProducts();
+        const coachSnapshot = await transport.templateCoaches();
+        if (!coachSnapshot?.complete || coachSnapshot.branchId !== snapshot.branchId) throw new Error("TARGET_OR_REVISION_MISMATCH");
+        snapshot.coaches = coachSnapshot.coaches;
+        if (id !== generation || backdrop.hidden || options.canOpen?.() !== true) return;
+        if (!transport.isReady()) throw new Error("TARGET_OR_REVISION_MISMATCH");
+        const api = root.TennisNoteSingleSheetImport;
+        const blank = api.buildProductTemplateBytes(root.XLSX, snapshot);
+        const proof = await api.readFile(blank, root.XLSX);
+        if (proof.errors.length !== 1 || proof.errors[0] !== "EMPTY_DATA" || proof.rows.length) throw new Error("PRODUCT_CATALOG_UNSAFE");
+        const bytes = api.groupAuthoringCopy(root.XLSX, blank, snapshot);
+        if (id !== generation || backdrop.hidden || options.canOpen?.() !== true || !transport.isReady()) return;
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const link = document.createElement("a"); link.href = url; link.download = api.TEMPLATE_FILE_NAME;
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = "양식 다운로드 완료 · 2:1 동반 회원은 연속 두 줄에 입력하세요. 작성 후 사본의 그룹코드 N2:N501 전체를 값으로 붙여넣고 업로드하세요.  회원등록의 코치·회원권 칸에서 현재 지점 목록을 선택하세요. 목록은 다운로드 시점 기준이며 등록 전 서버가 다시 확인합니다. 연락처는 앞자리 0을 보존하는 텍스트 형식입니다.";
+      } catch (error) {
+        if (id === generation && !backdrop.hidden) status.textContent = reasons[error?.message] || "엑셀 양식을 만들지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
+      } finally {
+        templateBusy = false; template.disabled = false; template.removeAttribute("aria-disabled");
+      }
+    }
     const line = (parent, tag, value) => { const el = document.createElement(tag); el.textContent = value; parent.append(el); return el; };
     const planText = plan => !plan.unknownUnits ? String(plan.value) : plan.knownUnits
       ? `확정 ${plan.known} · ${plan.unknownUnits}단위 미확정` : `미확정 (${plan.unknownUnits}단위)`;
@@ -224,7 +264,7 @@
     const initialText = row => {
       const d = row.initial;
       if (!d) return row.state === "NO_OP" || row.status === "NO_OP" ? "이미 처리된 원본 · 추가 등록 없음. 현재 잔여는 회원권에서 확인해 주세요." : "";
-      const label = { NEW_TICKET: "새 회원권 등록", ADD_TICKET: "다른 코치 회원권 추가 · 기존권 보존", TOPUP_EXISTING: "기존 회원권 횟수 추가" }[d.kind];
+      const label = { NEW_TICKET: "새 회원권 등록", ADD_TICKET: "기존 회원에 새 회원권 추가 · 기존권 보존", TOPUP_EXISTING: "기존 회원권 횟수 추가" }[d.kind];
       if (d.historicalReceipt) return `${label} 이력 · 추가 등록 없음. 현재 잔여는 회원권에서 다시 확인해 주세요.`;
       return `${label} · 잔여 ${d.remainingBefore}회 + 추가 ${d.addedSessions}회 = ${d.remainingAfter}회 · 만료 ${d.expiresOn} · 기존 수업 ${d.preservedLessons}개 보존 · ${d.manualAssignment ? "시간 수동 배정" : `새 수업 ${row.newLessons}개`}`;
     };
@@ -367,7 +407,7 @@
         const bytes = await file.arrayBuffer();
         if (id !== generation || backdrop.hidden) return;
         if (!currentAccess() || (remote && !previewTransport.isReady())) { error("TARGET_OR_REVISION_MISMATCH"); return; }
-        worker = new Worker(new URL("./tennisnote-single-sheet-worker.js", scriptURL));
+        worker = new Worker(new URL("./tennisnote-single-sheet-worker.js?v=36c17dedec7fab05", scriptURL));
         worker.onerror = event => { event.preventDefault(); if (id === generation) error("XLSX_PARSE_FAILED"); };
         worker.onmessage = async event => {
           if (id !== generation || event.data?.id !== id) return;

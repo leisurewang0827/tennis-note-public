@@ -96,6 +96,7 @@ function closeCoachModal(modalId, fromHistory = false) {
   const returnContext = coachModalReturnContext;
   coachModalReturnContext = null;
   modal.hidden = true;
+  if (modalId === "lessonEditModal") refreshCoachChangeCountdowns();
   if (activeCoachModalId === modalId) activeCoachModalId = "";
   refreshCoachModalState();
   if (!fromHistory && history.state?.tennisNoteModal === modalId) {

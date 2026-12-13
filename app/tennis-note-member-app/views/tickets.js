@@ -5,6 +5,7 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
+  const preservedDisplay = window.TennisNoteDevelopmentPreservation?.allowed?.("member") === true && memberScheduleDisplayScope.useCurrentSelection();
   const syncMessage = state.ticketSyncStatus?.text || "";
   const checking = state.dataMode === "live" && /회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(syncMessage);
   const checkFailed = state.dataMode === "live"
@@ -32,6 +33,7 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
   }
   const selectedTicketId = ensureMemberScheduleTicketSelection();
   const ticket = tickets.find((item) => String(item.id) === selectedTicketId) || tickets[0];
+  const confirmedLabel = preservedDisplay && memberScheduleDisplayScope.confirmsTicket(ticket) ? window.TennisNoteTicketState?.label?.(ticket) || "" : "";
   const ticketState = window.TennisNoteTicketState;
   const today = ticketState?.localDateKey?.();
   const display = (option) => {
@@ -52,7 +54,7 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
       <div class="member-ticket-summary-copy">
         <span>${escapeHtml(heading)}</span>
         <strong>${escapeHtml(`${title} · ${availability}`)}</strong>
-        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치</small>
+        <small>${escapeHtml(memberScheduleTicketCoachName(ticket, policy))} 코치${confirmedLabel ? ` · ${escapeHtml(confirmedLabel)}` : ""}</small>
       </div>
       ${tickets.length > 1 ? `
         <label class="member-ticket-summary-switch">

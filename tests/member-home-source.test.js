@@ -18,7 +18,7 @@ const extract = (source, name) => {
 };
 const modules = [...manifest.files.map(row => row.path), "app/tennis-note-member-app/domain/lessons.js", "app/tennis-note-member-app/views/common.js"];
 const all = modules.map(read).join("\n");
-const script = names.map(name => extract(all, name)).join("\n");
+const script = read("app/tennis-note-member-app/domain/confirmed-display.js") + "\n" + names.map(name => extract(all, name)).join("\n");
 
 test("회원 홈: 9모듈의 현재 앱과 캐시 등록", () => {
   assert.equal(manifest.privateSource, "860b53fa8d0cf303d4405f023e7dd10bc5c204c3");

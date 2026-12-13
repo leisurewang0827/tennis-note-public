@@ -1,0 +1,12 @@
+{
+  "basis": "Existing DEV622 HTML only. No new screen/controls. Entry injection is development-only; production index remains unchanged.",
+  "origin": "https://tennisnote-admin-dev.pages.dev / https://tennisnote-app-dev.pages.dev",
+  "fingerprint": "63350140ffe50d07136f3e5a27f66a20266c84ebf02987f536949c9a400ebcba",
+  "fragments": {
+    "r4BranchHoursPanel.html": "f58bccbfa6bae38e66a20186b8861fbbbf1e7bbd0ebb0aa7706e88f775e0ebd3",
+    "r4MarketBuyer.html": "a1063955e122c262e9d061d187bb3f735939b3515249424da3c8c52dc0e538c3",
+    "r4MarketDetail.html": "47380ad6a00d7443b901524545c6d564d08a36cd9340163a06e9d93cf49b5254",
+    "r4MarketSeller.html": "ac7c036fe2576b8f698e6a4b5919f2e0f15df0a9c61e2c52e9dff9b3e809f0aa",
+    "r4Onboarding.html": "452201100eef051c2b64ce04e535829c07a660fa0615019469928680d92092ba"
+  }
+}

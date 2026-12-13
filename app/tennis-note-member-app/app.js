@@ -1124,7 +1124,7 @@ let memberConnectivityHideTimer = 0;
 let memberScheduleRevisionWatcher = null;
 async function initApp() {
   registerPwaServiceWorker();
-  window.TennisNoteModeTransition?.warm("../tennis-note-coach-app/index.html?v=1.0.621");
+  window.TennisNoteModeTransition?.warm("../tennis-note-coach-app/index.html?v=1.0.623");
   void refreshMemberRuntimeDiagnostics();
   registerPwaInstallPrompt();
   purgeLegacyDemoStorage();
@@ -1182,6 +1182,7 @@ async function initApp() {
   }
   setMemberSessionRestoring(false);
   if (emailPasswordRecoveryPending) {
+    window.TennisNoteR4Marketplace?.reset?.();
     $("#appScreen").hidden = true;
     $("#loginScreen").hidden = false;
     return;
@@ -1203,13 +1204,14 @@ async function initApp() {
     openAppFromSession(true);
     renderAll();
   } else if (!openedFromSupabase) {
+    window.TennisNoteR4Marketplace?.reset?.();
     $("#appScreen").hidden = true;
     $("#loginScreen").hidden = false;
   }
 }
 
 window.__TENNIS_NOTE_MEMBER_APP_RUNTIME__ = Object.freeze({
-  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.621",
+  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.623",
   loadedAt: new Date().toISOString(),
 });
 sessionStorage.setItem(
