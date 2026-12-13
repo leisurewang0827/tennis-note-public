@@ -8,16 +8,40 @@ REPO='leisurewang0827/tennis-note-public'
 BRANCH='codex/tennisnote-notification-one-day-feedback-public-20261213'
 BASE='e09fff0bd37f483f475d697c20d75c0839660141'
 CONTRACT='tests/fixtures/notification-oneday626-source.json'
+CORRECTION_BASE='53f1983b75f16a4e243f2ff16c9f29e332f10108'
+CORRECTION_KIND='guest-completion626/exact-correction/1'
+CORRECTION_PATHS={'app/tennis-note-coach-app/domain/lessons.js','app/tennis-note-coach-app/domain/schedule.js','app/tennis-note-coach-app/service-worker.js','scripts/check_notification_oneday626_deployment.py','.github/workflows/deploy-cloudflare-pages-dev.yml','.github/workflows/deploy-cloudflare-pages.yml'}
+BASE_EVIDENCE={'ROOT-DEV-626-READBACK-RECONCILIATION.json': '86230e7d31fc201a6754cf8e5e4bfbf0dfba7f43139e5b3b102aa7dd484b9c64', 'ROOT-DEV-ONE-DAY-EXECUTION.json': '7bd119ba1217d1effc836f71a6e8fc2c19b20bd46dd13b02f67ef8541e6aa905', 'ROOT-DEV-ONE-DAY-CLEANUP-RESULT.json': 'abbad45d481436535fac52c17cf17ef799c38f1c09c2c9508f2c17fa724d4477'}
 VERSION='1.0.626'; RELEASE='2026.12.13.01'
 def need(value,tag):
     if not value: raise RuntimeError('NOTIFICATION626_'+tag)
 def digest(data):return hashlib.sha256(data).hexdigest()
 def git(*args):return subprocess.check_output(['git',*args],cwd=ROOT,stderr=subprocess.DEVNULL).decode().strip()
+def correction_contract(contract):
+    if contract.get('contract')!=CORRECTION_KIND:return False
+    need(contract.get('base')==CORRECTION_BASE and contract.get('priorDevRun')==49085390310
+        and contract.get('priorRunConclusion')=='failure' and contract.get('operatorEvidence')==BASE_EVIDENCE,'CORRECTION_BASE_EVIDENCE')
+    need(set(contract['files'])==CORRECTION_PATHS and set(contract['releasePaths'])=={'app/tennis-note-coach-app/service-worker.js',CONTRACT}
+        and set(contract['featureFiles'])==CORRECTION_PATHS-{'app/tennis-note-coach-app/service-worker.js'},'CORRECTION_SCOPE')
+    need(contract.get('cache')=={'member':645,'coach':619},'CORRECTION_CACHE')
+    original=subprocess.check_output(['git','show',CORRECTION_BASE+':'+CONTRACT],cwd=ROOT)
+    need(digest(original)=='4fcce46e1289c7b8ed9f7d205c3bec1692a143e258e8b626b3edf299ffc06563'
+        and git('rev-parse',CORRECTION_BASE+'^{tree}')=='111826b638aac738dc195d88842993036a19b93d'
+        and git('show','-s','--format=%P',CORRECTION_BASE)=='51db0f39de87ac98005bcf763550bf5618ad03b0'
+        and git('show','-s','--format=%P','51db0f39de87ac98005bcf763550bf5618ad03b0')==BASE,'CORRECTION_ORIGINAL_CHAIN')
+    return True
+
+def correction_dev_baseline(candidate,member_cache,coach_cache,states):
+    need((member_cache,coach_cache)==(645,619) and len(states)==2,'CORRECTION_CACHE_DELTA')
+    need(all(state['release']==candidate and state['member_cache']==645 and state['coach_cache']==618 for state in states),'CORRECTION_CURRENT_BASELINE')
+
 def source(ci=False):
     sha=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     feature=git('show','-s','--format=%P',sha)
+    contract=json.loads((ROOT/CONTRACT).read_bytes());correction=correction_contract(contract)
+    exact_base=CORRECTION_BASE if correction else BASE
     need(re.fullmatch('[a-f0-9]{40}',sha) and re.fullmatch('[a-f0-9]{40}',feature)
-        and git('show','-s','--format=%P',feature)==BASE,'EXACT_TWO_COMMIT_CHAIN')
+        and git('show','-s','--format=%P',feature)==exact_base,'EXACT_TWO_COMMIT_CHAIN')
     need(os.environ.get('GITHUB_REPOSITORY')==REPO,'REPOSITORY')
     need(os.environ.get('GITHUB_RUN_ATTEMPT')=='1','RUN_ATTEMPT')
     need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==sha,'SOURCE_SHA')
@@ -30,15 +54,14 @@ def source(ci=False):
         need(os.environ.get('GITHUB_SHA')==sha,'CHECKOUT')
         workflow='deploy-cloudflare-pages-dev.yml' if os.environ.get('TENNISNOTE_ENVIRONMENT')=='development' else 'deploy-cloudflare-pages.yml'
         need(os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/{workflow}@refs/heads/{BRANCH}','WORKFLOW_REF')
-    contract=json.loads((ROOT/CONTRACT).read_bytes())
-    need(contract['base']==BASE and contract['branch']==BRANCH and contract['version']==VERSION and contract['releaseId']==RELEASE,'CONTRACT')
+    need(contract['base']==exact_base and contract['branch']==BRANCH and contract['version']==VERSION and contract['releaseId']==RELEASE,'CONTRACT')
     need(git('rev-parse',feature+'^{tree}')==contract['featureTree'],'FEATURE_TREE')
-    need(set(git('diff','--name-only',BASE,feature).splitlines())==set(contract['featureFiles']),'FEATURE_SCOPE')
+    need(set(git('diff','--name-only',exact_base,feature).splitlines())==set(contract['featureFiles']),'FEATURE_SCOPE')
     need(set(git('diff','--name-only',feature,sha).splitlines())==set(contract['releasePaths']),'RELEASE_SCOPE')
     for name,expected in contract['featureFiles'].items():
         blob=subprocess.check_output(['git','show',f'{feature}:{name}'],cwd=ROOT)
         need(digest(blob)==expected,'FEATURE_FILE_PIN')
-    changed=set(git('diff','--name-only',BASE,sha).splitlines())
+    changed=set(git('diff','--name-only',exact_base,sha).splitlines())
     need(changed==set(contract['files'])|{CONTRACT},'SCOPE')
     for name,expected in contract['files'].items():
         blob=subprocess.check_output(['git','show',f'{sha}:{name}'],cwd=ROOT)
@@ -46,6 +69,8 @@ def source(ci=False):
     need(not git('status','--porcelain','--untracked-files=all'),'DIRTY')
     release=json.loads((ROOT/'app/release.json').read_bytes())
     need((release['version'],release['releaseId'])==(VERSION,RELEASE),'RELEASE')
+    if not ci and correction and os.environ.get('GITHUB_ENV'):
+        with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_CORRECTION_MEMBER_ONLY=true\n')
     return sha,tree,contract
 
 def github_run(run_id,sha,workflow_name):
@@ -89,20 +114,25 @@ def provider_baseline(environment):
     return result
 
 def preflight():
-    sha,tree,_=source();environment=os.environ.get('TENNISNOTE_ENVIRONMENT');need(environment in ['development','production'],'ENVIRONMENT')
+    sha,tree,contract=source();correction=correction_contract(contract);environment=os.environ.get('TENNISNOTE_ENVIRONMENT');need(environment in ['development','production'],'ENVIRONMENT')
     ci=github_run(os.environ.get('TENNISNOTE_CI_RUN',''),sha,'Tennis Note Public PWA CI')
     if environment=='production':
         github_run(os.environ.get('TENNISNOTE_DEV_RUN',''),sha,'Deploy Tennis Note development sites')
         need(all(re.fullmatch('[a-f0-9]{64}',os.environ.get(name,'')) for name in ['TENNISNOTE_DEV_UI_RECEIPT_SHA','TENNISNOTE_CLEANUP_RECEIPT_SHA']),'DEV_UI_CLEANUP_ACK')
+        if correction:
+            need(os.environ.get('TENNISNOTE_CLEANUP_RECEIPT_SHA')==BASE_EVIDENCE['ROOT-DEV-ONE-DAY-CLEANUP-RESULT.json'],'CORRECTION_CLEANUP_ACK')
+            need(os.environ.get('TENNISNOTE_DEV_UI_RECEIPT_SHA') not in BASE_EVIDENCE.values(),'CORRECTION_FRESH_DELTA_ACK')
     roots=artifacts(environment)
     candidate=json.loads((roots[0]/'release.json').read_bytes())
     member_cache=existing._cache_counter((roots[0]/'service-worker.js').read_text(encoding='utf-8'),'tennis-note-member-pwa-')
     coach_cache=existing._cache_counter((roots[0]/'tennis-note-coach-app/service-worker.js').read_text(encoding='utf-8'),'tennis-note-coach-mode-')
     if environment=='development':
         states=existing.read_live_dev_states(sha)
-        existing.verify_monotonic_release(candidate,member_cache,coach_cache,states)
-        need(all(existing._numeric_version(candidate['version'],'candidate')>existing._numeric_version(state['release']['version'],'current')
-            and member_cache>state['member_cache'] and coach_cache>state['coach_cache'] for state in states),'DEV_ALREADY_DEPLOYED_OR_CACHE_NOT_FORWARD')
+        if correction:correction_dev_baseline(candidate,member_cache,coach_cache,states)
+        else:
+            existing.verify_monotonic_release(candidate,member_cache,coach_cache,states)
+            need(all(existing._numeric_version(candidate['version'],'candidate')>existing._numeric_version(state['release']['version'],'current')
+                and member_cache>state['member_cache'] and coach_cache>state['coach_cache'] for state in states),'DEV_ALREADY_DEPLOYED_OR_CACHE_NOT_FORWARD')
     else:
         import check_production_release_order as order
         dev_member=existing._http_read('member_release',sha);dev_admin=existing._http_read('admin_release',sha)
@@ -126,6 +156,8 @@ def preflight():
 def admit_upload(portal):
     sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT']
     roots=artifacts(environment);proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    need(not (correction_contract(contract) and environment=='development' and portal=='admin'),'CORRECTION_DEV_ADMIN_UPLOAD_FORBIDDEN')
     need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment,'UPLOAD_PREFLIGHT_BINDING')
     root=roots[0 if portal=='member' else 1]
     current={str(p.relative_to(root)):digest(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file()}
@@ -139,6 +171,15 @@ def readback():
     sha,tree,_=source();environment=os.environ['TENNISNOTE_ENVIRONMENT'];roots=artifacts(environment)
     proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes());need(proof['source']==sha and proof['tree']==tree,'PREFLIGHT_SOURCE')
     dev=environment=='development';checks=[]
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    if correction_contract(contract):
+        selected=[['tennis-note-coach-app/domain/lessons.js','tennis-note-coach-app/domain/schedule.js','tennis-note-coach-app/service-worker.js'],[]] if dev else [['release.json','shared/tennisnote-native-push.js','shared/tennisnote-one-day-feedback.js','data/push.js','tennis-note-coach-app/domain/lessons.js','tennis-note-coach-app/domain/schedule.js','tennis-note-coach-app/service-worker.js','tennis-note-coach-app/data/push.js'],['release.json','shared/tennisnote-one-day-feedback.js','schedule-v2-admin.js']]
+        for portal,root,paths in zip(['app','admin'],roots,selected):
+            for name in paths:checks.append({'portal':portal,'path':name,'sha256':proof['rawInventory'][str(root.relative_to(ROOT))][name]})
+        result={'source':sha,'tree':tree,'environment':environment,'checks':checks,'operatorReadbackRequired':True,'hostedVerified':False,'actualUi':False,'actualDevice':False,'oldFailedRun':49085390310,'oldRunConclusion':'failure','baseEvidence':BASE_EVIDENCE}
+        (ROOT/'dist/notification626-readback-plan.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
+        print('PUBLISH STAGE ONLY; exact operator raw readback pending; no HTTP retry')
+        return
     selected=[['release.json','shared/tennisnote-native-push.js','shared/tennisnote-one-day-feedback.js','shared/tennisnote-ui-foundation.css','data/push.js','tennis-note-coach-app/views/schedule.js','tennis-note-coach-app/data/push.js'],['release.json','shared/tennisnote-one-day-feedback.js','shared/tennisnote-ui-foundation.css','schedule-v2-admin.js']]
     for portal,root,paths in zip(['app','admin'],roots,selected):
         for name in paths:

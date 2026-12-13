@@ -408,6 +408,11 @@ function makeupRequestBelongsToCurrentCoach(request = {}) {
 }
 
 function coachLessonProcessingState(lesson = {}, now = new Date()) {
+  // 원데이는 회원권 참가자 스냅샷이 없는 별도 예약이다.
+  // 수업 상태만 표시하며 피드백 레코드의 존재를 추정하지 않는다.
+  if (lesson.oneDayBooking === true && String(lesson.serverStatus || lesson.status || "").toLowerCase() === "completed") {
+    return Object.freeze({ id: "completed", label: "수업 완료", actionLabel: "원데이 기록 보기", needsFeedback: false, resolved: true });
+  }
   const participants = Array.isArray(lesson.v2Participants) ? lesson.v2Participants : [];
   const resolver = globalThis.TennisNoteUiLanguage?.lessonProcessingState;
   if (!resolver) {

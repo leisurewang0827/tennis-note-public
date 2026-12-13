@@ -141,10 +141,12 @@ jobs:
       - name: Deploy exact member artifact once
         run: npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=dev
       - name: Admit unchanged raw administrator artifact and one upload intent
+        if: env.TENNISNOTE_CORRECTION_MEMBER_ONLY != 'true'
         run: python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
       - name: Deploy exact administrator artifact once
+        if: env.TENNISNOTE_CORRECTION_MEMBER_ONLY != 'true'
         run: npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=dev
-      - name: Read back exact feature asset bytes
+      - name: Prepare exact operator readback plan for correction; original readback unchanged
         run: python -B scripts/check_notification_oneday626_deployment.py --readback
       - name: Preserve sanitized execution receipts
         if: always()

@@ -175,7 +175,7 @@ jobs:
         run: python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
       - name: Deploy exact administrator artifact once
         run: npx --yes wrangler@3.90.0 pages deploy dist/admin --project-name=tennisnote-admin --branch=main
-      - name: Read back exact feature asset bytes
+      - name: Prepare exact operator readback plan for correction; original readback unchanged
         run: python -B scripts/check_notification_oneday626_deployment.py --readback
       - name: Preserve sanitized execution receipts
         if: always()
