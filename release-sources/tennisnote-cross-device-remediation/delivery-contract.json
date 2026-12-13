@@ -3,6 +3,17 @@
   "automaticRollback": false,
   "canonicalReadbackAppliedSha256": "53a367b9161c65eb5ca13736db4be34964d42b8fa671aceee7352b87209859a9",
   "carrierBranch": "codex/tennisnote-owned-lifecycle-dev625-20261212",
+  "carrierCorrection": {
+    "beforeInventorySha256": "92b732f41472b8d6cbd7f621023d7f0c83cc4ee96220075745195bd5e804e816",
+    "kind": "canonical-Git-literal-LF-transport-expectations",
+    "parent": "80da4b65c5a8e8a0382fec7e1b135bb09176cd4f",
+    "parentTree": "94bff060986d564f509790dd155641accb7ec3b6",
+    "paths": [
+      "release-sources/tennisnote-cross-device-remediation/asset-inventory.json",
+      "release-sources/tennisnote-cross-device-remediation/delivery-contract.json",
+      "release-sources/tennisnote-cross-device-remediation/deploy.py"
+    ]
+  },
   "carrierParent": "7aeb6670b2b629a2c2c847e34c73718d7868f4e3",
   "carrierParentTree": "2c6da86fa16c0fc30de06a5fbd3f5d626277b8c3",
   "carrierPaths": [
@@ -26,7 +37,7 @@
       "before": "97381ddd2d8da43bdb3d5650cbe381aadd1181e28c08059f0f90ed9304fc2267"
     },
     "workflow_context": {
-      "after": "8c3aad8c8b38262073b5b01e7ebb96d40b899276e0f642fde87c33acd728dc44",
+      "after": "6ba22e506b018cc0939826a1edebe6462e39466f27afe0ad278e79e23c3952d3",
       "before": "dc367fb4d78972cad4ff7422068c0fc3e2d46429a69246ef24c6075779eecb26"
     }
   },

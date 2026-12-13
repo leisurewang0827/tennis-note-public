@@ -308,8 +308,8 @@
   "candidateSha": "0dbeb4ef38d8e9c145e47ca1875a7d068b464926",
   "carrierHashes": {
     ".github/workflows/deploy-cloudflare-pages-dev.yml": "f9087b9afb93345d4376049b6b9863fcb2c1516ebfd0d0061ca0309071c3787c",
-    "release-sources/tennisnote-cross-device-remediation/delivery-contract.json": "f189a243820d3e4e3c6e298e9eb613da851061c880b94dbd3eb8790ca5ba0986",
-    "release-sources/tennisnote-cross-device-remediation/deploy.py": "75b36229e8600b5e27a4e5e6b9ce26c8c93628d4d47b4b5e73ea3325b4e07bc8",
+    "release-sources/tennisnote-cross-device-remediation/delivery-contract.json": "1298aaebb4a39e754b0be0dd153e96e3aa52bf1209c01469614be9fd9cb1ca50",
+    "release-sources/tennisnote-cross-device-remediation/deploy.py": "de3a0fc49ed0a51ee35021ec67575fe86c2e76225f3dbe4564a464a9024c892f",
     "release-sources/tennisnote-cross-device-remediation/source-admission.json": "66bd108590cf9e23281e74d678346c97d2445f5415fd1c51fccb5e894f76a7d6"
   },
   "carrierPaths": [
@@ -319,7 +319,7 @@
     "release-sources/tennisnote-cross-device-remediation/asset-inventory.json",
     ".github/workflows/deploy-cloudflare-pages-dev.yml"
   ],
-  "deliveryContractSha256": "f189a243820d3e4e3c6e298e9eb613da851061c880b94dbd3eb8790ca5ba0986",
+  "deliveryContractSha256": "1298aaebb4a39e754b0be0dd153e96e3aa52bf1209c01469614be9fd9cb1ca50",
   "privateSourceCommit": "d28d65b9436c82bba2f4015983785ec95e6eace8",
   "privateSourceTree": "1db1fc1302fc786de4c8f24d6143133f0dea0246",
   "publicationBase": "e09fff0bd37f483f475d697c20d75c0839660141",
@@ -590,8 +590,8 @@
       "baselineDeployment": "0bacd56e-1033-445a-ab1f-c4a0ba95334b",
       "checksums": {
         "_headers": "bba0ac44fc817714d1345b773c29845458af3e2a2ad3b1d8d3e12f3f366552da",
-        "_redirects": "057cdddc14463901f8fa509f6bfaac1999e708fd7c882564ec0907c1a10f5032",
-        "_worker.js": "504e6c552185a54dd95ea1b9db9891a59c670c7580e50155973b9d11ed77fba6",
+        "_redirects": "32a3e93228eae6534cd20bac739f4d2e649181c69b38c2bcd880c3c864dcf921",
+        "_worker.js": "439803bf67d87b52a51f6cded0212c0c2c34befb51b8d81789ce323276fc27ba",
         "actions/billing.js": "ce1f479a000c949b369d67742cf2fb87f181c798ffdde59129c8a89867b5c8a4",
         "actions/coach.js": "97742728727914f9aa774c334d03507d63856cdea0ba6448f769adb23ba0c201",
         "actions/common.js": "3e79a1bfdec22bf77c59f40aaac20d106d2825710a21b9bdc1e4cf33db4336c0",
@@ -1084,8 +1084,8 @@
       },
       "checksums": {
         "_headers": "3bf7cddbc626034dc95f52fbcc7553daf8709aa972dfc2075020962dde6285ab",
-        "_redirects": "2eab648eda91d912415848f7b22341c385dc1724eb88f69bf44183aa2682a2cb",
-        "_worker.js": "504e6c552185a54dd95ea1b9db9891a59c670c7580e50155973b9d11ed77fba6",
+        "_redirects": "12217da2aa2dc7669b45058a8609da45aa09b3ff6fb67ea47e3a28887552d51c",
+        "_worker.js": "439803bf67d87b52a51f6cded0212c0c2c34befb51b8d81789ce323276fc27ba",
         "actions/enrollment.js": "ae5532ba62956609f4299d92b40adf788140a3bf73eaf5363e2e8b48102a8981",
         "actions/journal.js": "484fd42dd38c667caea68e23fe6367cc1e578ada7a820625cb5f60a438b99abd",
         "actions/onboarding.js": "df4c0fe9896c73776e1b4cc68569050a7e1892f4a5ab4fb603e5016b0f8682d5",
