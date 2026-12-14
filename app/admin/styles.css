@@ -3819,6 +3819,29 @@ body[data-operations-role="coach"] #membersView .member-directory-table {
   min-width: 112px;
 }
 
+.schedule-change-approval-actions > button {
+  min-height: 44px;
+}
+
+html[data-theme="dark"] .schedule-change-approval-card {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .schedule-change-approval-card .schedule-change-path > span {
+  background: var(--admin-field);
+}
+
+html[data-theme="dark"] .schedule-change-approval-card > header > span {
+  background: var(--soft-amber);
+  color: var(--amber);
+}
+
+html[data-theme="dark"] .schedule-change-approval-actions > small {
+  color: var(--muted);
+}
+
 .schedule-change-approval-actions small {
   max-width: 132px;
   color: #8b6216;

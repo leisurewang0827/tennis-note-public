@@ -1223,25 +1223,28 @@ function renderScheduleChangeApprovalQueue() {
   const count = $("#scheduleChangeApprovalCount");
   if (!target || !count) return;
   const requests = pendingLessonChangeApprovals();
-  count.textContent = `${requests.length}건`;
-  target.innerHTML = requests.length
+  const unavailable = adminScheduleV2ApprovalUnavailable();
+  count.textContent = `${requests.length}건${unavailable ? " · 추가 요청 확인 필요" : ""}`;
+  const warning = unavailable ? '<p class="empty-text" role="status">수업 추가 요청을 확인하지 못했습니다. 새로고침 후 확인해 주세요.</p>' : "";
+  target.innerHTML = warning + (requests.length
     ? requests.map((request) => `
         <article class="schedule-change-approval-card">
           <header><strong>${escapeHtml(request.member)}</strong><span>${escapeHtml(request.policy || "담당 코치 승인")}</span></header>
           <div class="schedule-change-path">
-            <span><small>현재 수업</small><b>${escapeHtml(request.original)}</b></span>
+            <span><small>${request.requestType === "schedule_v2" ? "요청 구분" : "현재 수업"}</small><b>${escapeHtml(request.original)}</b></span>
             <i aria-hidden="true">→</i>
             <span><small>요청 시간</small><b>${escapeHtml(request.requested)}</b></span>
           </div>
           <p>${escapeHtml(request.reason || "변경 사유 미입력")}<br><small>${escapeHtml(request.requestedAtLabel || "신청 시각 확인 필요")} · ${escapeHtml(request.remainingTime || "남은 시간 확인 필요")}</small></p>
+          ${request.reviewMessage ? `<p role="status">${escapeHtml(request.reviewMessage)}</p>` : ""}
           <div class="schedule-change-approval-actions">
-            <button class="primary-button" type="button" data-review-change-request="${request.serverRequestId}" data-review-decision="approved">변경 승인</button>
-            <button class="ghost-button" type="button" data-review-change-request="${request.serverRequestId}" data-review-decision="rejected">거절</button>
-            <small>거절하면 원래 수업을 그대로 유지하며 회원권은 차감하지 않습니다.</small>
+            <button class="primary-button" type="button" data-review-change-request="${escapeHtml(request.serverRequestId)}" data-review-request-type="${escapeHtml(request.requestType || "legacy")}" data-review-decision="approved" ${request.reviewBlocked ? "disabled" : ""}>${request.requestType === "schedule_v2" ? "수업 승인" : "변경 승인"}</button>
+            <button class="ghost-button" type="button" data-review-change-request="${escapeHtml(request.serverRequestId)}" data-review-request-type="${escapeHtml(request.requestType || "legacy")}" data-review-decision="rejected" ${request.reviewBlocked ? "disabled" : ""}>거절</button>
+            <small>${request.requestType === "schedule_v2" ? "승인 전 시간표는 미확정이며 거절해도 회원권은 차감하지 않습니다." : "거절하면 원래 수업을 그대로 유지하며 회원권은 차감하지 않습니다."}</small>
           </div>
         </article>
       `).join("")
-    : `<p class="empty-text">현재 승인할 수업 변경 요청이 없습니다.</p>`;
+    : unavailable ? "" : '<p class="empty-text">현재 승인할 수업 변경·추가 요청이 없습니다.</p>');
 }
 
 function renderLessonRecordCurriculumSuggestions(choices, query) {

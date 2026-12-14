@@ -73,7 +73,9 @@ function scheduleNativeCoachPushPrimer(delay = 1400) {
 async function bindNativeCoachPushListeners(plugin) {
   if (coachPushListenersReady) return;
   await plugin.addListener("registration", async (token) => {
-    await registerCoachPushToken(token?.value || "", nativeCoachAppPlatform()).catch(() => false);
+    await registerCoachPushToken(token?.value || "", nativeCoachAppPlatform()).catch(() => {
+      setCoachPushNotificationState("unconfirmed", "서버 알림 연결 확인 필요", "휴대폰 권한과 별도로 로그인 계정의 기기 등록을 확인하지 못했습니다.");
+    });
   });
   await plugin.addListener("registrationError", () => {
     showToast("앱 알림 연결을 확인해 주세요.");
@@ -104,7 +106,7 @@ async function bindNativeCoachPushListeners(plugin) {
     ]);
     renderAll();
     setView(viewId);
-    openCoachNotificationTarget(data, route);
+    await openCoachNotificationTarget(data, route);
   });
   coachPushListenersReady = true;
 }

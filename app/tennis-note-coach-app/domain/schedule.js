@@ -204,6 +204,7 @@ function coachFutureRoundLabel(lesson = {}) {
 }
 
 function coachScheduleRoundLabel(lesson = {}) {
+  if (lesson.oneDayBooking === true) return "원데이 · 차감 없음";
   if (lesson.pastAbsenceGroup === true || lesson.pastReadOnlyHistory === true) return "불참 이력";
   const finalRecords = (Array.isArray(lesson.v2Participants) ? lesson.v2Participants : [])
     .filter((record) => String(record.recordStatus || record.record_status || "").toLowerCase() === "final");

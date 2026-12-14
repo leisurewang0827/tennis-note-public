@@ -1,0 +1,36 @@
+{
+  "schema": "admin-approval-touch44/exact-admin-only/1",
+  "parent": "baf34d69cb7017fcfda43985113c45ed9f47f685",
+  "parentTree": "6a91ad504d6b792c0d618f2c0f47c0653e6bfcc8",
+  "files": {
+    "app/admin/index.html": "d06ea79344478230b195c5ac068cfc5b6c567a3bd47ab97713c36f41d17eaf3e",
+    "app/admin/styles.css": "5ca7573e531d81683e4c8400489134f8953c671a8eb3cdac18ea2865d8571464",
+    "scripts/check_notification_oneday626_deployment.py": "fce51f14ac0a0a7addd0f186845024f3f1b9fc5a78df7d1ddd46cad71e96cd5a"
+  },
+  "baselineIndex": {
+    "development": "97f3ed60d5cf30c43526433512dceae45a9fd92ef1a612c12a0e916629b8e7b4",
+    "production": "d78c3a1bdc272647b037e0e471f43f3d1a820b0ac8a3a978561c0b7032dfb235"
+  },
+  "baseProduct": "74894730e3f755264b07128ae2c1de3f38e4b943",
+  "baseProductTree": "0605ee09b79c07ce73a6d473842978b6fa92f89c",
+  "baseContractSha": "f838c7764d1619f737b7b342b669da9e6f8d789c3867f9ee16b0e91294d3d5cc",
+  "cache": "approval-touch44-dark-01",
+  "canonicalPaths": {
+    "development": [
+      "index.html",
+      "styles.css"
+    ],
+    "production": [
+      "actions/common.js",
+      "actions/schedule.js",
+      "domain/schedule.js",
+      "events/delegated.js",
+      "index.html",
+      "schedule-v2-admin.js",
+      "styles.css",
+      "views/schedule.js"
+    ]
+  },
+  "candidateReceiptSha": "22a407a70cca1b71116cc2edfd94edb8518bb10583599fb162ef77108f69c51d",
+  "baseDevCanonicalReceiptSha": "67352c3c8742e8d15ff61305bc44179a4266754d998d16ae8e614e585ea67840"
+}

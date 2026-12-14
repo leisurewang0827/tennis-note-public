@@ -1299,6 +1299,7 @@ function bindDelegatedEvents() {
         reviewChangeRequestButton.dataset.reviewChangeRequest,
         reviewChangeRequestButton.dataset.reviewDecision,
         reviewChangeRequestButton,
+        reviewChangeRequestButton.dataset.reviewRequestType || "legacy",
       );
       return;
     }

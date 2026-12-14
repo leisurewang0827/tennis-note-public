@@ -23,6 +23,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 // 터지지도 않고 그 필드를 읽는 코드가 undefined 를 보게 된다.
 
 const SOURCES = [
+  "app/shared/tennisnote-one-day-feedback.js",
   "app/admin/data/billing.js",
   "app/admin/data/common.js",
   "app/admin/data/member.js",

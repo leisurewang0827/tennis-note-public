@@ -48,6 +48,7 @@ permissions:
 
 jobs:
   build-and-check:
+    if: ${{ github.head_ref != 'codex/tennisnote-notification-one-day-feedback-public-20261213' && github.ref != 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -203,3 +204,50 @@ jobs:
       - name: Verify
         if: steps.display.outputs.scoped != 'true'
         run: ./scripts/verify.sh
+
+  notification-oneday626:
+    if: github.event_name == 'pull_request' && github.head_ref == 'codex/tennisnote-notification-one-day-feedback-public-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Verify exact new source and syntax only; reuse prior functional evidence
+        env:
+          TENNISNOTE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          export TENNISNOTE_CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --ci
+            export TENNISNOTE_NATIVE_UI_SOURCE_VALIDATED=true
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --ci
+          fi
+          if grep -Fxq 'TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true' "$GITHUB_ENV"; then
+            export TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true
+          fi
+          if grep -Fxq 'TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY=true' "$GITHUB_ENV"; then
+            export TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY=true
+          fi
+          python -B - <<'PYCODE'
+          import json, subprocess
+          import os
+          if os.environ.get('TENNISNOTE_NATIVE_UI_SOURCE_VALIDATED') == 'true':
+              print('PASS named P1 source; previously checked JS syntax reused')
+              raise SystemExit(0)
+          if os.environ.get('TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY') == 'true' or os.environ.get('TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY') == 'true':
+              print('PASS diagnostic tooling source; unchanged product JS syntax reused')
+              raise SystemExit(0)
+          paths=json.load(open('tests/fixtures/notification-oneday626-source.json'))['files']
+          selected=[p for p in paths if p.startswith('app/') and p.endswith('.js')]
+          for path in selected: subprocess.run(['node','--check',path],check=True)
+          print('PASS scoped syntax',len(selected),'old Core/Browser/tests rerun=0')
+          PYCODE

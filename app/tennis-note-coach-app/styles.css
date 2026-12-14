@@ -6808,3 +6808,119 @@ html:has(#coachReleasedAbsenceActions[open], #coachPastAbsenceDetail[open]) {
   #lessonEditModal :is(input, select, textarea),
   #memberDetailModal :is(input, select, textarea) { font-size: max(1em, 16px); }
 }
+
+/* LESSON-01 / COACH-03: exact-target record controls retain a 44px touch area. */
+.record-write-panel #recordLessonSelect,
+.record-write-panel #recordNextCurriculum {
+  min-height: 44px;
+}
+
+/* NFR-03 / COACH-03: theme only the existing target writer/request/empty modal. */
+html[data-theme="dark"] #lessonEditModal .lesson-editor-modal-card:is(:has(.record-write-panel), :has(.makeup-detail-panel), :has(.schedule-edit-panel.is-empty)) {
+  color-scheme: dark;
+  --ink: #edf7f4;
+  --muted: #bbd0ca;
+  --paper: #1c3030;
+  --wash: #102221;
+  --line: #506d6a;
+  --soft-green: #214039;
+  --soft-blue: #203e48;
+  --soft-red: #482b2b;
+  background: var(--paper);
+  color: var(--ink);
+}
+html[data-theme="dark"] #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme="dark"] #lessonEditModal .record-write-panel :is(input, select, textarea),
+html[data-theme="dark"] #lessonEditModal .makeup-detail-panel .modal-info-card,
+html[data-theme="dark"] #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) .small-button {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html[data-theme="dark"] #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) :is(label > span, small, .permission-note) {
+  color: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #lessonEditModal .lesson-editor-modal-card:is(:has(.record-write-panel), :has(.makeup-detail-panel), :has(.schedule-edit-panel.is-empty)) {
+    color-scheme: dark;
+    --ink: #edf7f4;
+    --muted: #bbd0ca;
+    --paper: #1c3030;
+    --wash: #102221;
+    --line: #506d6a;
+    --soft-green: #214039;
+    --soft-blue: #203e48;
+    --soft-red: #482b2b;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  html:not([data-theme="light"]) #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) {
+    background: var(--paper);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  html:not([data-theme="light"]) #lessonEditModal .record-write-panel :is(input, select, textarea),
+  html:not([data-theme="light"]) #lessonEditModal .makeup-detail-panel .modal-info-card,
+  html:not([data-theme="light"]) #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) .small-button {
+    background: var(--wash);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  html:not([data-theme="light"]) #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) :is(label > span, small, .permission-note) {
+    color: var(--muted);
+  }
+}
+
+html[data-theme="dark"] #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) :is(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #lessonEditModal :is(.record-write-panel, .makeup-detail-panel, .schedule-edit-panel.is-empty) :is(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+html[data-theme="dark"] #lessonEditModal .makeup-detail-panel .permission-note,
+html[data-theme="dark"] #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state {
+  background: var(--wash);
+  border-color: var(--line);
+}
+html[data-theme="dark"] #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state strong {
+  color: var(--ink);
+}
+html[data-theme="dark"] #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state p {
+  color: var(--muted);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #lessonEditModal .makeup-detail-panel .permission-note,
+  html:not([data-theme="light"]) #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+  html:not([data-theme="light"]) #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state strong {
+    color: var(--ink);
+  }
+  html:not([data-theme="light"]) #lessonEditModal .schedule-edit-panel.is-empty .tn-empty-state p {
+    color: var(--muted);
+  }
+}
+
+#lessonEditModal .makeup-detail-panel .actions > button,
+#lessonEditModal .schedule-edit-panel.is-empty button {
+  min-height: 44px;
+}
+
+@media (max-height: 480px) {
+  #lessonEditModalContent > .tn-one-day-feedback-panel {
+    grid-template-rows: none;
+    max-height: none;
+    overflow: visible;
+  }
+}

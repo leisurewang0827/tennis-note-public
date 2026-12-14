@@ -15,7 +15,7 @@ function renderMakeupApprovalPanel() {
         </div>
       </section>`;
   }
-  const linkedLog = getMakeupLinkedLog(request.member);
+  const linkedLog = getMakeupLinkedLog(request);
   const canReview = !request.serverRequestV2 || request.canReview;
   const rejectionWarning = "거절하면 원래 수업을 그대로 유지하며 회원권은 차감하지 않습니다. 거절 사유는 처리 결과로 남습니다.";
   return `
@@ -36,8 +36,8 @@ function renderMakeupApprovalPanel() {
       </article>
       <article class="modal-info-card">
         <span>연결 기록</span>
-        <strong>${linkedLog ? linkedLog.lesson : "연결된 회원기록 없음"}</strong>
-        <small>${linkedLog ? linkedLog.status : "승인 후 기록/차감 확인이 가능합니다."}</small>
+        <strong>${linkedLog ? escapeHtml(linkedLog.lesson) : "회원기록 연결 확인 필요"}</strong>
+        <small>${linkedLog ? escapeHtml(linkedLog.status) : "수업·회원 ID가 일치하는 기록만 연결합니다."}</small>
       </article>
       <p class="permission-note wide">${rejectionWarning}</p>
       <div class="actions wide">
@@ -51,13 +51,14 @@ function renderMakeupApprovalPanel() {
 
 function renderLessonRecordWritePanel() {
   const lessons = recordableCoachLessons();
-  const lesson = ensureCoachLessonRecord(state.writingLessonId) || lessons[0];
+  const explicitId = String(state.writingLessonId || "");
+  const lesson = explicitId ? coachRecordWriterLesson(explicitId) : lessons[0];
   if (!lesson) {
     return `
       <section class="schedule-edit-panel is-empty">
         ${coachEmptyState({
-          title: "작성할 수업이 없습니다",
-          reason: "오늘 담당 수업이 등록된 뒤 기록과 차감을 처리할 수 있습니다.",
+          title: explicitId && explicitId !== "__none__" ? "선택한 수업을 확인할 수 없습니다" : "작성할 수업이 없습니다",
+          reason: explicitId && explicitId !== "__none__" ? "다른 수업을 대신 열지 않습니다. 레슨표에서 해당 수업을 다시 확인해 주세요." : "오늘 담당 수업이 등록된 뒤 기록과 차감을 처리할 수 있습니다.",
           action: { label: "오늘 일정 보기", view: "todayView", primary: false },
           compact: true,
         })}
@@ -77,8 +78,8 @@ function renderLessonRecordWritePanel() {
         <select id="recordLessonSelect">${lessonRecordOptions(lesson.id)}</select>
       </label>
       <label class="wide">
-        <span>오늘 레슨 내용</span>
-        <textarea id="recordLessonContent" rows="3">${lesson.member} ${lesson.type} 수업 진행</textarea>
+        <span>${escapeHtml(lesson.lessonDate || lesson.day || "")} 레슨 내용</span>
+        <textarea id="recordLessonContent" rows="3">${escapeHtml(lesson.lessonDate || lesson.day || "")} · ${escapeHtml(lesson.member)} ${escapeHtml(lesson.type)} 수업 진행</textarea>
       </label>
       <label class="wide">
         <span>회원 운동노트/메모</span>
@@ -86,7 +87,7 @@ function renderLessonRecordWritePanel() {
       </label>
       <label class="wide">
         <span>코치 코멘트</span>
-        <textarea id="recordCoachComment" rows="3">오늘 레슨 확인 완료. 다음 시간에는 이어서 보완합니다.</textarea>
+        <textarea id="recordCoachComment" rows="3">${escapeHtml(lesson.lessonDate || lesson.day || "")} 레슨 확인 완료. 다음 시간에는 이어서 보완합니다.</textarea>
       </label>
       <label class="wide">
         <span>다음 커리큘럼 <small>필수</small></span>

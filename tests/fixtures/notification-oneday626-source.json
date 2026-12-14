@@ -1,0 +1,55 @@
+{
+  "contract": "admin-approval626/exact-admin-only/1",
+  "base": "d9d859ed94e513b133123149fd64399bac1f015c",
+  "branch": "codex/tennisnote-notification-one-day-feedback-public-20261213",
+  "version": "1.0.626",
+  "releaseId": "2026.12.13.01",
+  "cache": {
+    "member": 645,
+    "coach": 619,
+    "adminDraft": 30,
+    "adminModules": "20261213-01"
+  },
+  "uploads": {
+    "development": {
+      "member": 0,
+      "admin": 1
+    },
+    "production": {
+      "member": 0,
+      "admin": 1
+    }
+  },
+  "baselineIndex": {
+    "development": "ae2626ea24399e5464e122e2ac87f21d6533db296b500d4741dc4b7a68897a0d",
+    "production": "d78c3a1bdc272647b037e0e471f43f3d1a820b0ac8a3a978561c0b7032dfb235"
+  },
+  "featureTree": "ee97e7e9a673b0214d430ba6f40857e864ee2095",
+  "featureFiles": {
+    "app/admin/actions/common.js": "ae8f2eb0027faeb9cd366102453d25607aaaef3f3ed214da7dffd8681996cafd",
+    "app/admin/domain/schedule.js": "43878c8522b0a2075b195d28c4511082616ab8ae413cbf400fbfc9f7a991def0",
+    "app/admin/views/schedule.js": "b20d21fb044abfa04863906d6b2e8db755bb20293c9854387f1175033b64d145",
+    "app/admin/actions/schedule.js": "74b9677ff8dc64d87d696624419e915cfb4d55f081dab1318abff0d8cb677a19",
+    "app/admin/events/delegated.js": "951e4d47306d864328ec51ad582c92fe6c52253cd4f20eb114bf870ff8bdd4cc",
+    "app/admin/schedule-v2-admin.js": "55c2731f6db12a7cdf4e0d553e99d4f618b2aa52ce8f8585cc5fa6ac15fa2a31",
+    "scripts/check_notification_oneday626_deployment.py": "2f1be1524ac12a3b50f805314b5dee4d8800405eb5a17076b7e3d0d6bd4a023c",
+    ".github/workflows/deploy-cloudflare-pages-dev.yml": "43d4a2571f4cba7496a8e1b380edba49c188d211615bf8345972fa105a7665fe",
+    ".github/workflows/deploy-cloudflare-pages.yml": "f81740e4ceca12a5615d981973f6aa14771d3d8f36a948d17e0321576d38e2f3"
+  },
+  "releasePaths": [
+    "app/admin/index.html",
+    "tests/fixtures/notification-oneday626-source.json"
+  ],
+  "files": {
+    ".github/workflows/deploy-cloudflare-pages-dev.yml": "43d4a2571f4cba7496a8e1b380edba49c188d211615bf8345972fa105a7665fe",
+    ".github/workflows/deploy-cloudflare-pages.yml": "f81740e4ceca12a5615d981973f6aa14771d3d8f36a948d17e0321576d38e2f3",
+    "app/admin/actions/common.js": "ae8f2eb0027faeb9cd366102453d25607aaaef3f3ed214da7dffd8681996cafd",
+    "app/admin/actions/schedule.js": "74b9677ff8dc64d87d696624419e915cfb4d55f081dab1318abff0d8cb677a19",
+    "app/admin/domain/schedule.js": "43878c8522b0a2075b195d28c4511082616ab8ae413cbf400fbfc9f7a991def0",
+    "app/admin/events/delegated.js": "951e4d47306d864328ec51ad582c92fe6c52253cd4f20eb114bf870ff8bdd4cc",
+    "app/admin/index.html": "9fd77a9d939f08e1ccbef151a1590d13f737058a059780129001f86565c7dc00",
+    "app/admin/schedule-v2-admin.js": "55c2731f6db12a7cdf4e0d553e99d4f618b2aa52ce8f8585cc5fa6ac15fa2a31",
+    "app/admin/views/schedule.js": "b20d21fb044abfa04863906d6b2e8db755bb20293c9854387f1175033b64d145",
+    "scripts/check_notification_oneday626_deployment.py": "2f1be1524ac12a3b50f805314b5dee4d8800405eb5a17076b7e3d0d6bd4a023c"
+  }
+}

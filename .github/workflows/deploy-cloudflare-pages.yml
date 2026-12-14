@@ -4,6 +4,49 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      native_ui_action:
+        description: Named P1 source mode; none preserves all legacy admissions
+        type: choice
+        required: false
+        default: none
+        options: [none, identity-only, normal]
+      native_ui_before_proof:
+        description: Exact operator two-portal canonical proof JSON for the named P1 mode
+        type: string
+        required: false
+      development_hosted_receipt_sha:
+        description: Exact new-source DEV canonical receipt for named P1 production promotion
+        type: string
+        required: false
+      candidate_sha:
+        description: Exact reviewed source commit
+        required: false
+        type: string
+      candidate_tree:
+        description: Exact reviewed Git tree
+        required: false
+        type: string
+      ci_run_id:
+        description: Exact successful scoped CI run
+        required: false
+        type: string
+      dev_run_id:
+        description: Exact successful DEV626 run
+        required: false
+        type: string
+      development_ui_receipt_sha:
+        description: Actual DEV UI receipt SHA256
+        required: false
+        type: string
+      cleanup_receipt_sha:
+        description: Actual owned cleanup receipt SHA256
+        required: false
+        type: string
+      admin_before_proof:
+        description: Named operator raw-index receipt and full immutable deployment ID acknowledgement
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -14,6 +57,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: ${{ github.head_ref != 'codex/tennisnote-notification-one-day-feedback-public-20261213' && github.ref != 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213' }}
     runs-on: ubuntu-latest
     env:
       TENNISNOTE_SUPABASE_URL: ${{ secrets.TENNISNOTE_SUPABASE_URL }}
@@ -92,3 +136,102 @@ jobs:
       - name: Explain skipped short URL deployment
         if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
         run: echo "Cloudflare credentials are not configured yet. Existing GitHub Pages deployment remains active."
+
+  notification-oneday626-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/tennisnote-notification-one-day-feedback-public-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TENNISNOTE_SUPABASE_URL: ${{ secrets.TENNISNOTE_SUPABASE_URL }}
+      TENNISNOTE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TENNISNOTE_SUPABASE_PUBLISHABLE_KEY }}
+      TENNISNOTE_PORTONE_STORE_ID: ${{ secrets.TENNISNOTE_PORTONE_STORE_ID }}
+      TENNISNOTE_PORTONE_CHANNEL_KEY: ${{ secrets.TENNISNOTE_PORTONE_CHANNEL_KEY }}
+      TENNISNOTE_PORTONE_TOSSPAY_CHANNEL_KEY: ${{ secrets.TENNISNOTE_PORTONE_TOSSPAY_CHANNEL_KEY }}
+      TENNISNOTE_PORTONE_NAVERPAY_CHANNEL_KEY: ${{ secrets.TENNISNOTE_PORTONE_NAVERPAY_CHANNEL_KEY }}
+      TENNISNOTE_PORTONE_NAVERPAY_CATEGORY_TYPE: ${{ secrets.TENNISNOTE_PORTONE_NAVERPAY_CATEGORY_TYPE }}
+      TENNISNOTE_PORTONE_NAVERPAY_CATEGORY_ID: ${{ secrets.TENNISNOTE_PORTONE_NAVERPAY_CATEGORY_ID }}
+      TENNISNOTE_PORTONE_KAKAOPAY_CHANNEL_KEY: ${{ secrets.TENNISNOTE_PORTONE_KAKAOPAY_CHANNEL_KEY }}
+      TENNISNOTE_PAYMENT_MODE: multi
+      TENNISNOTE_ALLOWED_PAYMENT_METHODS: tosspay,kakaopay
+      TENNISNOTE_BANK_TRANSFER_ENABLED: "true"
+      TENNISNOTE_SINGLE_SHEET_IMPORT_MODE: apply
+      TENNISNOTE_SINGLE_SHEET_IMPORT_REVERSE_ENABLED: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TENNISNOTE_ENVIRONMENT: production
+      EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT: ${{ vars.DEV_CLOUDFLARE_ACCOUNT_FINGERPRINT }}
+      TENNISNOTE_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      TENNISNOTE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+      TENNISNOTE_NATIVE_UI_WEB_ACTION: ${{ inputs.native_ui_action }}
+      TENNISNOTE_NATIVE_UI_BEFORE_PROOF: ${{ inputs.native_ui_before_proof }}
+      TENNISNOTE_DEV_HOSTED_RECEIPT_SHA: ${{ inputs.development_hosted_receipt_sha }}
+      TENNISNOTE_CI_RUN: ${{ inputs.ci_run_id }}
+      TENNISNOTE_ADMIN_BEFORE_PROOF: ${{ inputs.admin_before_proof }}
+      TENNISNOTE_DEV_RUN: ${{ inputs.dev_run_id }}
+      TENNISNOTE_DEV_UI_RECEIPT_SHA: ${{ inputs.development_ui_receipt_sha }}
+      TENNISNOTE_CLEANUP_RECEIPT_SHA: ${{ inputs.cleanup_receipt_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Admit exact notification and one-day 626 source before build
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --source-only
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --source-only
+          fi
+      - name: Build exact Linux artifacts using existing builder
+        run: |
+          python -B scripts/build_cloudflare_pages.py --target member --output dist/member
+          python -B scripts/build_cloudflare_pages.py --target admin --output dist/admin
+      - name: Verify built target, scoped CI and exact provider baseline
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --live-preflight
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --live-preflight
+          fi
+      - name: Admit unchanged raw member artifact and one upload intent
+        if: env.TENNISNOTE_ADMIN_ONLY != 'true'
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --admit-member-upload
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --admit-member-upload
+          fi
+      - name: Deploy exact member artifact once
+        if: env.TENNISNOTE_ADMIN_ONLY != 'true'
+        run: npx --yes wrangler@3.90.0 pages deploy dist/member --project-name=tennisnote-app --branch=main
+      - name: Admit unchanged raw administrator artifact and one upload intent
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --admit-admin-upload
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
+          fi
+      - name: Deploy exact administrator artifact once
+        run: npx --yes wrangler@3.90.0 pages deploy dist/admin --project-name=tennisnote-admin --branch=main
+      - name: Prepare exact operator readback plan for correction; original readback unchanged
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --readback
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --readback
+          fi
+      - name: Preserve sanitized execution receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification626-production-${{ github.run_id }}
+          path: |
+            dist/notification626-*.json
+            dist/native-ui-*.json
+          if-no-files-found: ignore

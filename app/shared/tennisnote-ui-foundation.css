@@ -811,3 +811,17 @@ html[data-tennisnote-surface="admin"] .action-toast {
     );
   }
 }
+
+/* ONE_DAY_STAFF_FEEDBACK_THEME_BEGIN: existing modal, scoped theme/touch contract. */
+.tn-one-day-feedback-host { background: var(--paper); color: var(--ink); }
+.tn-one-day-feedback-host :is(h3, summary, .schedule-v2-outcomes summary strong),
+.tn-one-day-feedback-panel :is(p, label, textarea) { color: var(--ink); }
+.tn-one-day-feedback-host .schedule-v2-outcomes { background: var(--panel, var(--paper)); border-color: var(--line); }
+.tn-one-day-feedback-panel textarea { background: var(--wash); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.tn-one-day-feedback-panel .approve-button { background: #08795a; color: #fff; border: 0; border-radius: 8px; padding: 12px; }
+.tn-one-day-feedback-host :is(button, header button) { min-width: 44px; min-height: 44px; }
+html[data-theme="dark"] .tn-one-day-feedback-host { --ink: #edf7f4; --muted: #bbd0ca; --paper: #1c3030; --panel: #1c3030; --wash: #102221; --line: #506d6a; }
+.tn-one-day-feedback-panel label > span { color: var(--muted); }
+.tn-one-day-feedback-host > footer { background: var(--paper); border-color: var(--line); }
+.tn-one-day-feedback-host > header button { background: var(--wash); color: var(--ink); border-color: var(--line); }
+/* ONE_DAY_STAFF_FEEDBACK_THEME_END */

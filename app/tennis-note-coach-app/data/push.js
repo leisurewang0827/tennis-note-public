@@ -5,12 +5,17 @@
 
 async function registerCoachPushToken(tokenValue, platform = nativeCoachAppPlatform()) {
   const client = window.TennisNoteDataClient;
-  if (!tokenValue || !coachPushProfileId || !client?.rpc || !client.getSession?.()?.access_token) return false;
-  await client.rpc("tn_register_push_device", {
-    target_platform: platform,
-    target_device_id: currentCoachPushDeviceId(),
-    target_push_token: tokenValue,
+  const profileId = String(coachPushProfileId || "");
+  const actor = client?.sessionSubject?.();
+  if (!tokenValue || !profileId || !actor || !client?.getSession?.()?.access_token) return false;
+  const deviceId = currentCoachPushDeviceId();
+  const binding = window.TennisNotePushRegistration;
+  if (!binding?.register) throw new Error("push_registration_runtime_unavailable");
+  await binding.register({ client, profileId, deviceId, platform, token: tokenValue,
+    isCurrent: () => String(coachPushProfileId || "") === profileId && client.sessionSubject?.() === actor,
   });
+  setCoachPushPreferenceEnabled(true);
+  setCoachPushNotificationState("granted", "앱 알림 연결됨", "기기와 로그인 계정의 알림 연결을 확인했습니다.");
   return true;
 }
 
@@ -65,7 +70,16 @@ async function syncNativeCoachPushRegistration(profile = null, requestPermission
     scheduleNativeCoachPushPrimer();
     return false;
   }
-  setCoachPushNotificationState("granted", "앱 알림 연결됨", "내 수업 변경과 처리할 기록을 이 기기로 알려드립니다.");
+  setCoachPushNotificationState("registering", "앱 알림 연결 중", "기기와 로그인 계정의 알림 연결을 확인하고 있습니다.");
+  const pendingGeneration = (syncNativeCoachPushRegistration.pendingGeneration || 0) + 1;
+  syncNativeCoachPushRegistration.pendingGeneration = pendingGeneration;
+  const pendingProfile = coachPushProfileId;
+  window.setTimeout(() => {
+    if (syncNativeCoachPushRegistration.pendingGeneration === pendingGeneration && coachPushProfileId === pendingProfile
+      && coachPushUiState.permission === "registering") {
+      setCoachPushNotificationState("unconfirmed", "알림 연결 확인 필요", "연결 응답이 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.");
+    }
+  }, 15000);
   await plugin.register();
   return true;
 }

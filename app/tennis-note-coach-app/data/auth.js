@@ -118,7 +118,7 @@ async function logoutCoach() {
   returnToMemberEntry(false, false);
 }
 
-async function authorizeCoachNotificationAction(data = {}) {
+async function authorizeCoachNotificationAction(data = {}, options = {}) {
   const client = window.TennisNoteDataClient;
   if (!client?.selectCurrentProfile || !client.getSession?.()?.access_token) {
     showToast("로그인 후 알림 내용을 확인해 주세요.");
@@ -138,7 +138,7 @@ async function authorizeCoachNotificationAction(data = {}) {
     const lessonId = String(data.lessonId || data.lesson_id || "").trim();
     const requestId = String(data.requestId || data.request_id || "").trim();
     if (lessonId || requestId) {
-      const lessonsSynced = await syncCoachLessonsFromServer().catch(() => false);
+      const lessonsSynced = options.syncLessons === false ? true : await syncCoachLessonsFromServer().catch(() => false);
       if (!lessonsSynced) {
         showToast("수업 정보를 새로 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         return false;

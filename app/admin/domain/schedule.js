@@ -1129,9 +1129,50 @@ function regularScheduleProtectionMessage(ticket, candidates = []) {
   return "기존 정규 시간표가 보호되어 새 등록은 진행하지 않았습니다. 기존 수업 카드를 눌러 해당 수업만 수정해 주세요.";
 }
 
+function adminScheduleV2ApprovalContext() {
+  if (adminLocalPreviewMode || !operationsAccessReady() || operationsRole() !== "admin") return null;
+  const branchId = String(activeOperationBranchId() || "");
+  const profileId = String(adminImportAuthState.profile?.id || "");
+  const authId = String(adminImportAuthState.user?.id || "");
+  return branchId && profileId && authId
+    ? { branchId, key: JSON.stringify([authId, profileId, branchId]) }
+    : null;
+}
+
+function pendingAdminScheduleV2Approvals() {
+  const context = adminScheduleV2ApprovalContext();
+  const read = adminLiveDataState.scheduleV2ApprovalRead;
+  if (!context || read?.contextKey !== context.key || read.unavailable) return [];
+  const users = new Map((adminLiveDataState.users || []).map((user) => [String(user.id), user]));
+  const kinds = { regular: "정규", makeup: "보강", coupon: "쿠폰", one_day: "원데이" };
+  return (read.rows || []).filter((row) => row.status === "pending" && row.branch_id === context.branchId).map((row) => {
+    const participantIds = Array.isArray(row.participants) ? row.participants.map((participant) => String(participant.userId || "")) : [];
+    const member = participantIds.map((id) => users.get(id)?.name || "회원 확인 필요").join(" · ") || "참가자 확인 필요";
+    const attempt = adminLiveDataState.scheduleV2ApprovalAttempts?.[`${context.key}:${row.id}`];
+    return {
+      id: `schedule-v2:${row.id}`, serverRequestId: row.id, requestType: "schedule_v2",
+      branchId: row.branch_id, contextKey: context.key, sourceRow: row,
+      member, original: row.lesson_id ? "기존 수업 변경" : "신규 수업 추가",
+      requested: `${row.lesson_date} ${String(row.start_time || "").slice(0, 5)} · ${Number(row.duration_minutes) || 20}분`,
+      policy: `${kinds[row.schedule_kind] || "수업"} ${row.lesson_id ? "변경" : "추가"} 승인`,
+      reason: row.note || "", requestedAtLabel: adminLessonChangeRequestedAt(row.created_at),
+      remainingTime: "승인 전 시간표 미확정", createdAt: row.created_at || "", status: row.status,
+      reviewBlocked: Boolean(attempt), reviewMessage: attempt === "submitting" ? "처리 중" : attempt ? "처리 결과 확인 필요 · 재제출하지 마세요." : "",
+    };
+  });
+}
+
+function adminScheduleV2ApprovalUnavailable() {
+  const context = adminScheduleV2ApprovalContext();
+  const read = adminLiveDataState.scheduleV2ApprovalRead;
+  return Boolean(context && (!read || read.contextKey !== context.key || read.unavailable));
+}
+
 function pendingLessonChangeApprovals() {
-  return operationBranchMakeupRequests()
+  const legacy = operationBranchMakeupRequests()
     .filter((request) => request.makeupType !== "entitlement" && request.serverRequestId && request.status === "pending")
+    ;
+  return legacy.concat(pendingAdminScheduleV2Approvals())
     .sort((left, right) => String(left.createdAt || "").localeCompare(String(right.createdAt || "")));
 }
 

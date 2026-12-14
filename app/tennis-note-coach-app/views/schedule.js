@@ -584,6 +584,22 @@ function renderLessonEditModal() {
     target.innerHTML = renderLessonRecordWritePanel();
     return;
   }
+  window.TennisNoteOneDayFeedback?.unmount(target);
+  const guest = ensureCoachLessonRecord(state.editingLessonId);
+  if (guest?.oneDayBooking) {
+    const roleId = currentCoachRoleId();
+    const branchId = state.coach?.branchId;
+    window.TennisNoteOneDayFeedback?.mount({
+      target, bookingId: guest.serverOneDayBookingId, client: window.TennisNoteDataClient,
+      isCurrent: () => state.editingLessonId === guest.id
+        && Boolean(roleId) && currentCoachRoleId() === roleId
+        && guest.coachRoleId === roleId && state.coach?.branchId === branchId,
+      onSaved: () => { guest.status = "completed"; },
+      onClose: () => closeLessonEditor(),
+    });
+    if (!window.TennisNoteOneDayFeedback) target.textContent = "원데이 피드백 화면을 불러오지 못했습니다.";
+    return;
+  }
   target.innerHTML = renderScheduleEditPanel();
   const tabLesson = ensureCoachLessonRecord(state.editingLessonId);
   if (tabLesson?.feedbackTabInputs && !state.groupFeedbackReviewLessonId) {
