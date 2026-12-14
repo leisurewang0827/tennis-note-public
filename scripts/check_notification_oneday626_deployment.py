@@ -77,15 +77,19 @@ def admin_preflight(sha,tree,contract,environment,ci):
     need('schedule-v2-admin.js?v=schedule-v2-30' in index and index.count('admin=20261213-01')==5,'ADMIN_BUILT_CACHE')
     need(existing._cache_counter((roots[0]/'service-worker.js').read_text(encoding='utf-8'),'tennis-note-member-pwa-')==645
          and existing._cache_counter((roots[0]/'tennis-note-coach-app/service-worker.js').read_text(encoding='utf-8'),'tennis-note-coach-mode-')==619,'ADMIN_MEMBER_CACHE_FROZEN')
-    url='https://tennisnote-admin'+('-dev' if environment=='development' else '')+'.pages.dev/index.html'
-    request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
-    with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:
-        need(response.status==200 and response.geturl()==url,'ADMIN_BASELINE_URL')
-        baseline=response.read()
-    need(digest(baseline)==contract['baselineIndex'][environment] and b'schedule-v2-admin.js?v=schedule-v2-29' in baseline,'ADMIN_CURRENT_INDEX_BASELINE')
-    before=provider_baseline(environment,portals=('admin',))
+    operatorProof=None
+    if repair_mode():before,operatorProof=operator_provider_cas(environment,sha)
+    else:
+        url='https://tennisnote-admin'+('-dev' if environment=='development' else '')+'.pages.dev/index.html'
+        request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
+        with existing._LIVE_READ_OPENER.open(request,timeout=20) as response:
+            need(response.status==200 and response.geturl()==url,'ADMIN_BASELINE_URL')
+            baseline=response.read()
+        need(digest(baseline)==contract['baselineIndex'][environment] and b'schedule-v2-admin.js?v=schedule-v2-29' in baseline,'ADMIN_CURRENT_INDEX_BASELINE')
+        before=provider_baseline(environment,portals=('admin',))
     inventory={str(admin.relative_to(ROOT)):{p.relative_to(admin).as_posix():digest(p.read_bytes()) for p in sorted(admin.rglob('*')) if p.is_file()}}
     proof={'source':sha,'tree':tree,'environment':environment,'ci':ci,'providerBefore':before,'rawInventory':inventory,'uploadsAuthorizedPerPortal':{'member':0,'admin':1},'operatorUiAckOnly':True,'automaticRollback':False,'memberNativeFrozenBase':ADMIN_BASE}
+    if operatorProof is not None:proof.update(operatorBefore=operatorProof,productSource=DIAGNOSTIC_PRODUCT,productCiReused=49122040998,hostedVerified=False)
     (ROOT/'dist/notification626-preflight.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
     print('PASS exact admin artifact/source/target; member upload budget0; operator UI still required')
 
@@ -98,6 +102,9 @@ def admin_admit_upload(portal,sha,tree,contract,environment):
          and proof['uploadsAuthorizedPerPortal']=={'member':0,'admin':1},'ADMIN_PREFLIGHT_BINDING')
     current={p.relative_to(root).as_posix():digest(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file()}
     need(current==proof['rawInventory'][str(root.relative_to(ROOT))],'ADMIN_RAW_ARTIFACT_DRIFT')
+    if repair_mode():
+        _,currentProof=operator_provider_cas(environment,sha)
+        need(currentProof==proof.get('operatorBefore'),'OPERATOR_PREFLIGHT_PROOF_DRIFT')
     marker=ROOT/'dist/notification626-admin-upload-intent.json'
     need(not marker.exists(),'ADMIN_UPLOAD_INTENT_ALREADY_EXISTS')
     with marker.open('x',encoding='utf-8') as out:json.dump({'source':sha,'tree':tree,'environment':environment,'portal':'admin','rawInventorySha256':digest(json.dumps(current,sort_keys=True,separators=(',',':')).encode()),'intentOnly':True},out)
@@ -110,6 +117,14 @@ def admin_readback_plan(sha,tree,environment):
     paths=sorted(name.removeprefix('app/admin/') for name in ADMIN_PRODUCT)
     checks=[{'portal':'admin','path':name,'sha256':proof['rawInventory'][str(root.relative_to(ROOT))][name]} for name in paths]
     result={'source':sha,'tree':tree,'environment':environment,'checks':checks,'memberUploads':0,'adminUploadsBudget':1,'hostedVerified':False,'operatorReadbackRequired':True,'actualUi':False,'actualDevice':False}
+    if repair_mode():
+        marker=ROOT/'dist/notification626-admin-upload-intent.json'
+        need(marker.is_file(),'OPERATOR_PLAN_INTENT_MISSING')
+        result.update(productSource=DIAGNOSTIC_PRODUCT,productTree=DIAGNOSTIC_PRODUCT_TREE,
+                      run=os.environ.get('GITHUB_RUN_ID'),uploadIntentSha256=digest(marker.read_bytes()),
+                      uploadStepSuccessRequired=True,providerAcceptanceVerifiedByPlan=False,
+                      operatorBefore=proof['operatorBefore'],requiredCanonicalChecks=7,
+                      productionAllowedByPlan=False)
     (ROOT/'dist/notification626-readback-plan.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     print('PUBLISH STAGE ONLY; exact administrator canonical7 and owned UI/cleanup ACK pending')
 
@@ -214,6 +229,125 @@ def diagnostic_only():
     raise SystemExit(78)
 
 
+# Only the named child of the immutable diagnostic checkpoint can use this mode.
+REPAIR_PARENT='fdab6b7fda936e293d60629dabc2cfc4e78aac6d'
+REPAIR_PARENT_TREE='3fca78972f6a84688bde9053263a4aca461cd684'
+REPAIR_PATHS={DIAGNOSTIC_HELPER,DIAGNOSTIC_CI_WORKFLOW,
+              '.github/workflows/deploy-cloudflare-pages-dev.yml',
+              '.github/workflows/deploy-cloudflare-pages.yml'}
+IDENTITY_INPUT='observe-admin-before-identity-49124759201'
+REPAIR_PARENT_PINS={'scripts/check_notification_oneday626_deployment.py': 'a7fa3e95fcd7b4020a831cea15151c548f896ce22140ba52a5bbbafe743a3883', '.github/workflows/tennisnote-public-ci.yml': 'c711d9a9f0745831ae5714ebd763ef93135d0bdd0c76c7b5003b3d92bd788966', '.github/workflows/deploy-cloudflare-pages-dev.yml': '43d4a2571f4cba7496a8e1b380edba49c188d211615bf8345972fa105a7665fe', '.github/workflows/deploy-cloudflare-pages.yml': 'f81740e4ceca12a5615d981973f6aa14771d3d8f36a948d17e0321576d38e2f3'}
+
+def repair_mode():
+    return git('show','-s','--format=%P','HEAD')==REPAIR_PARENT
+
+def repair_source(ci=False,fresh=True):
+    head=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
+    need(repair_mode() and git('rev-parse',REPAIR_PARENT+'^{tree}')==REPAIR_PARENT_TREE
+         and git('show','-s','--format=%P',REPAIR_PARENT)==DIAGNOSTIC_PRODUCT
+         and git('rev-parse',DIAGNOSTIC_PRODUCT+'^{tree}')==DIAGNOSTIC_PRODUCT_TREE,'REPAIR_CHAIN')
+    need(set(git('diff','--name-only',REPAIR_PARENT,head).splitlines())==REPAIR_PATHS
+         and set(git('diff','--name-only',DIAGNOSTIC_PRODUCT,head).splitlines())==REPAIR_PATHS,'REPAIR_SCOPE')
+    need(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','REPAIR_REPOSITORY_ATTEMPT')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==head
+         and os.environ.get('TENNISNOTE_CANDIDATE_TREE')==tree,'REPAIR_SOURCE_TREE')
+    for path,pin in REPAIR_PARENT_PINS.items():
+        need(digest(subprocess.check_output(['git','show',REPAIR_PARENT+':'+path],cwd=ROOT))==pin,'REPAIR_PARENT_PIN')
+        need((ROOT/path).read_bytes()==subprocess.check_output(['git','show',head+':'+path],cwd=ROOT),'REPAIR_RAW_PIN')
+    need(not git('status','--porcelain','--untracked-files=all'),'REPAIR_DIRTY')
+    if ci:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='pull_request' and os.environ.get('GITHUB_HEAD_REF')==BRANCH
+             and os.environ.get('GITHUB_WORKFLOW')=='Tennis Note Public PWA CI','REPAIR_CI_CONTEXT')
+    else:
+        environment=os.environ.get('TENNISNOTE_ENVIRONMENT')
+        need(environment in ['development','production'],'REPAIR_ENVIRONMENT')
+        workflow='deploy-cloudflare-pages-dev.yml' if environment=='development' else 'deploy-cloudflare-pages.yml'
+        job='notification-oneday626-development' if environment=='development' else 'notification-oneday626-production'
+        need(os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH
+             and os.environ.get('GITHUB_SHA')==head and os.environ.get('GITHUB_JOB')==job
+             and os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/{workflow}@refs/heads/{BRANCH}','REPAIR_WORKFLOW')
+    contract=json.loads((ROOT/CONTRACT).read_bytes())
+    need(admin_contract(contract),'REPAIR_PRODUCT_CONTRACT')
+    # Exact product tree plus cumulative four-tooling-path diff freezes every client byte.
+    need(digest((ROOT/CONTRACT).read_bytes())=='f838c7764d1619f737b7b342b669da9e6f8d789c3867f9ee16b0e91294d3d5cc','REPAIR_CONTRACT_PIN')
+    if ci:
+        need(bool(os.environ.get('GITHUB_ENV')),'REPAIR_CI_ENV')
+        with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true\n')
+    elif os.environ.get('TENNISNOTE_CI_RUN')!=IDENTITY_INPUT:
+        operator_before(environment,head,fresh=fresh) # Readback preserves an expired before-proof without authorizing a new upload.
+        need(bool(os.environ.get('GITHUB_ENV')),'REPAIR_DEPLOY_ENV')
+        with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_ONLY=true\n')
+    return head,tree,contract
+
+def provider_admin_identity(environment):
+    account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','');token=os.environ.get('CLOUDFLARE_API_TOKEN','')
+    fp=os.environ.get('EXPECTED_CLOUDFLARE_ACCOUNT_FINGERPRINT','')
+    need(re.fullmatch('[a-f0-9]{32}',account) and token and digest(account.encode())==fp
+         and fp=='fd57258a013e5a429b7b44b17393b83b4e0a8abe4427ed32fdabdd244f80f244','REPAIR_PROVIDER_ACCOUNT')
+    need(environment in ['development','production'],'REPAIR_IDENTITY_ENV')
+    name='tennisnote-admin'+('-dev' if environment=='development' else '')
+    rows=existing.cloudflare_get(account,token,'pages/projects/'+name+'/deployments?env=production&per_page=1').get('result',[])
+    need(len(rows)==1 and rows[0].get('latest_stage',{}).get('status')=='success'
+         and rows[0].get('environment')=='production','REPAIR_IDENTITY_STATUS')
+    value=rows[0].get('id','')
+    need(re.fullmatch('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}',value),'REPAIR_FULL_DEPLOYMENT_ID')
+    return {'project':name,'id':value}
+
+def identity_only():
+    from datetime import datetime,timezone
+    head,tree,_=repair_source()
+    need(os.environ.get('TENNISNOTE_CI_RUN')==IDENTITY_INPUT
+         and not os.environ.get('TENNISNOTE_ADMIN_BEFORE_PROOF',''),'REPAIR_IDENTITY_SELECTOR')
+    environment=os.environ['TENNISNOTE_ENVIRONMENT']
+    result={'schema':'admin626-before-identity/1','toolingSha':head,'toolingTree':tree,
+            'productSha':DIAGNOSTIC_PRODUCT,'environment':environment,'run':os.environ.get('GITHUB_RUN_ID'),
+            'httpBudget':1,'builds':0,'uploadIntents':0,'memberUploads':0,'adminUploads':0,'hostedVerified':False}
+    try:
+        result['identity']=provider_admin_identity(environment);result['status']='observed'
+    except Exception as error:
+        result.update(status='unknown',**diagnostic_error(error))
+    result['observedAt']=datetime.now(timezone.utc).isoformat()
+    target=ROOT/'dist/notification626-before-identity.json';target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open('x',encoding='utf-8') as out:json.dump(result,out,indent=2)
+    print('ADMIN626_IDENTITY_ONLY_COMPLETE_EXPECTED_STOP_NO_UPLOAD')
+    raise SystemExit(78)
+
+def operator_before(environment,head,fresh=True):
+    from datetime import datetime,timezone
+    try:proof=json.loads(os.environ.get('TENNISNOTE_ADMIN_BEFORE_PROOF',''))
+    except (ValueError,TypeError):raise RuntimeError('NOTIFICATION626_OPERATOR_PROOF_JSON') from None
+    keys={'schema','environment','toolingSha','productSha','indexSha256','deploymentId','identityRun',
+          'identityReceiptSha','operatorReceiptSha','observedAt','notAfter','devHostedReceiptSha'}
+    need(isinstance(proof,dict) and set(proof)==keys,'OPERATOR_PROOF_KEYS')
+    need(proof['schema']=='admin626-operator-before/1' and proof['environment']==environment
+         and proof['toolingSha']==head and proof['productSha']==DIAGNOSTIC_PRODUCT,'OPERATOR_PROOF_CONTEXT')
+    baseline=json.loads((ROOT/CONTRACT).read_bytes())['baselineIndex'][environment]
+    need(proof['indexSha256']==baseline,'OPERATOR_INDEX_EXACT_BASELINE')
+    need(re.fullmatch('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}',proof['deploymentId'] or '')
+         and re.fullmatch('[1-9][0-9]{6,}',proof['identityRun'] or ''),'OPERATOR_IDENTITY_BINDING')
+    receipts=[proof['identityReceiptSha'],proof['operatorReceiptSha']]
+    if environment=='production':receipts.append(proof['devHostedReceiptSha'])
+    else:need(proof['devHostedReceiptSha'] is None,'OPERATOR_DEV_PROOF_SCOPE')
+    need(all(isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v) and v!='0'*64 for v in receipts)
+         and len(set(receipts))==len(receipts),'OPERATOR_RECEIPT_ACK')
+    try:
+        observed=datetime.fromisoformat(proof['observedAt'].replace('Z','+00:00'))
+        deadline=datetime.fromisoformat(proof['notAfter'].replace('Z','+00:00'))
+        need(observed.utcoffset() is not None and deadline.utcoffset() is not None,'OPERATOR_TIMEZONE')
+        now=datetime.now(timezone.utc)
+        need(0<(deadline-observed).total_seconds()<=600,'OPERATOR_TIME_WINDOW')
+        if fresh:need(0<=(now-observed).total_seconds()<=600 and now<deadline,'OPERATOR_PROOF_EXPIRED')
+    except (ValueError,TypeError,AttributeError):raise RuntimeError('NOTIFICATION626_OPERATOR_PROOF_TIME') from None
+    # Hash strings are operator ACKs, not local-file content verification by the runner.
+    return proof
+
+def operator_provider_cas(environment,head):
+    proof=operator_before(environment,head)
+    identity=provider_admin_identity(environment)
+    need(identity['id']==proof['deploymentId'],'OPERATOR_DEPLOYMENT_DRIFT')
+    return {identity['project']:{'id':identity['id']}},proof
+
+
 def correction_contract(contract):
     if contract.get('contract')!=CORRECTION_KIND:return False
     need(contract.get('base')==CORRECTION_BASE and contract.get('priorDevRun')==49085390310
@@ -233,6 +367,7 @@ def correction_dev_baseline(candidate,member_cache,coach_cache,states):
     need(all(state['release']==candidate and state['member_cache']==645 and state['coach_cache']==618 for state in states),'CORRECTION_CURRENT_BASELINE')
 
 def source(ci=False):
+    if repair_mode():return repair_source(ci,fresh=sys.argv[1:2]!=['--readback'])
     sha=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     feature=git('show','-s','--format=%P',sha)
     contract=json.loads((ROOT/CONTRACT).read_bytes())
@@ -398,10 +533,14 @@ def readback():
 if __name__=='__main__':
     try:
         need(len(sys.argv)==2,'ARGUMENT')
+        if os.environ.get('TENNISNOTE_CI_RUN')==IDENTITY_INPUT:
+            need(sys.argv[1]=='--source-only','REPAIR_IDENTITY_COMMAND')
+            identity_only()
         if os.environ.get('TENNISNOTE_CI_RUN')==DIAGNOSTIC_INPUT:
             need(sys.argv[1]=='--source-only','DIAGNOSTIC_COMMAND')
             diagnostic_only()
-        if sys.argv[1]=='--ci' and git('show','-s','--format=%P','HEAD')==DIAGNOSTIC_PRODUCT:diagnostic_ci_admission()
+        if sys.argv[1]=='--ci' and repair_mode():repair_source(ci=True);print('PASS exact operator-proof tooling; unchanged product checks reused')
+        elif sys.argv[1]=='--ci' and git('show','-s','--format=%P','HEAD')==DIAGNOSTIC_PRODUCT:diagnostic_ci_admission()
         elif sys.argv[1]=='--ci':source(ci=True);print('PASS exact 626 source; old Core/Browser not rerun')
         elif sys.argv[1]=='--source-only':source();print('PASS exact 626 dispatch/source/tree')
         elif sys.argv[1]=='--live-preflight':preflight()

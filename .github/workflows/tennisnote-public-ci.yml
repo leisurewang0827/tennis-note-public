@@ -226,13 +226,16 @@ jobs:
         run: |
           export TENNISNOTE_CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')
           python -B scripts/check_notification_oneday626_deployment.py --ci
+          if grep -Fxq 'TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true' "$GITHUB_ENV"; then
+            export TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true
+          fi
           if grep -Fxq 'TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY=true' "$GITHUB_ENV"; then
             export TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY=true
           fi
           python -B - <<'PYCODE'
           import json, subprocess
           import os
-          if os.environ.get('TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY') == 'true':
+          if os.environ.get('TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY') == 'true' or os.environ.get('TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY') == 'true':
               print('PASS diagnostic tooling source; unchanged product JS syntax reused')
               raise SystemExit(0)
           paths=json.load(open('tests/fixtures/notification-oneday626-source.json'))['files']

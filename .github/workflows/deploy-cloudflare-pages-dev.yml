@@ -17,6 +17,10 @@ on:
         description: Exact successful scoped CI run
         required: false
         type: string
+      admin_before_proof:
+        description: Named operator raw-index receipt and full immutable deployment ID acknowledgement
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -114,6 +118,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TENNISNOTE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
       TENNISNOTE_CI_RUN: ${{ inputs.ci_run_id }}
+      TENNISNOTE_ADMIN_BEFORE_PROOF: ${{ inputs.admin_before_proof }}
       TENNISNOTE_DEV_RUN: ${{ inputs.dev_run_id }}
       TENNISNOTE_DEV_UI_RECEIPT_SHA: ${{ inputs.development_ui_receipt_sha }}
       TENNISNOTE_CLEANUP_RECEIPT_SHA: ${{ inputs.cleanup_receipt_sha }}
