@@ -99,15 +99,31 @@
           });
           content.append(reload);
         }
-        const capture = () => { draft.comment = comment.value; draft.goal = goal.value; };
+        // A finalized feedback revision is already saved; status is not inferred from the UI label.
+        const alreadySaved = record.revision > 0 && Boolean(record.finalizedAt);
+        let saveLocked = false;
+        const updateSaveState = () => {
+          const unchanged = String(draft.comment || "") === String(record.coachComment || "")
+            && String(draft.goal || "") === String(record.nextGoal || "");
+          button.disabled = blocked || saveLocked || (alreadySaved && unchanged);
+          if (saveLocked) return;
+          button.textContent = alreadySaved ? (unchanged ? "저장 완료" : "수정사항 저장") : "저장하고 완료";
+          if (!blocked) note.textContent = alreadySaved && unchanged
+            ? "이미 저장된 원데이 기록입니다 · 회원권 차감 없음"
+            : "직원용 원데이 기록 · 회원 공개와 회원권 차감 없음";
+        };
+        const capture = () => { draft.comment = comment.value; draft.goal = goal.value; updateSaveState(); };
+        updateSaveState();
         comment.addEventListener("input", capture); goal.addEventListener("input", capture);
         button.addEventListener("click", async () => {
           if (button.disabled || !current()) return;
           capture();
+          if (button.disabled) return;
           if (draft.comment.replace(/\s/g, "").length < 20 || !draft.goal.trim()) {
             note.textContent = "피드백 20자 이상과 다음 연습을 입력해 주세요.";
             return;
           }
+          saveLocked = true;
           button.disabled = comment.disabled = goal.disabled = true;
           try {
             const saved = await client.rpc("tn_save_one_day_feedback", {

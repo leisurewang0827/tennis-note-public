@@ -106,7 +106,7 @@ async function bindNativeCoachPushListeners(plugin) {
     ]);
     renderAll();
     setView(viewId);
-    openCoachNotificationTarget(data, route);
+    await openCoachNotificationTarget(data, route);
   });
   coachPushListenersReady = true;
 }

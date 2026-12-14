@@ -71,24 +71,29 @@ function openUserMode(event) {
   })) window.location.replace(url);
 }
 
-function openCoachNotificationTarget(data = {}, route = "today") {
+async function openCoachNotificationTarget(data = {}, route = "today") {
+  const sequence = (Number(state.notificationTargetSequence) || 0) + 1;
+  state.notificationTargetSequence = sequence;
   const requestId = String(data.requestId || data.request_id || "").trim();
   if (requestId) {
-    const request = (state.makeupRequests || []).find((item) => (
+    const matches = (state.makeupRequests || []).filter((item) => (
       String(item.serverRequestId || item.id || "") === requestId
     ));
-    if (request) {
-      openMakeupApprovalModal(request.id);
-      return true;
+    const request = matches.length === 1 ? matches[0] : null;
+    const localId = typeof request?.id === "string" ? request.id.trim() : "";
+    if (!localId || request.id !== localId || state.makeupRequests.filter((item) => item.id === localId).length !== 1) {
+      showToast("알림의 요청을 확인하지 못했습니다. 다른 요청을 대신 열지 않습니다.");
+      return false;
     }
+    openMakeupApprovalModal(localId);
+    return true;
   }
 
   const lesson = coachNotificationLesson(data);
   if (lesson) {
     const templateKey = String(data.templateKey || data.template_key || "").trim();
     if (route === "feedback" || templateKey === "coach_feedback_missing") {
-      openLessonRecordWriter(lesson.id);
-      return true;
+      return openCoachNotificationRecordTarget(data, lesson, sequence);
     }
     if (route === "schedule") state.selectedFullScheduleDay = lesson.day || state.selectedFullScheduleDay;
     openLessonEditor(lesson.id);
@@ -167,10 +172,15 @@ function openMakeupDetail(id) {
 }
 
 function openLinkedLog(id) {
-  const request = state.makeupRequests.find((item) => item.id === id);
-  if (!request) return;
-  const log = getMakeupLinkedLog(request.member);
-  if (log) state.focusedLogId = log.id;
+  const requests = state.makeupRequests.filter((item) => item.id === id);
+  if (!id || requests.length !== 1) return false;
+  const request = requests[0];
+  const log = getMakeupLinkedLog(request);
+  if (!log) {
+    showToast("수업·회원 ID가 일치하는 연결 기록을 확인하지 못했습니다.");
+    return false;
+  }
+  state.focusedLogId = log.id;
   state.todayTaskTab = "records";
   if (!$("#lessonEditModal")?.hidden) closeLessonEditor();
   renderAll();
@@ -179,6 +189,7 @@ function openLinkedLog(id) {
     const selector = log ? `#todayRecordPanel [data-log-card="${log.id}"]` : "#todayRecordPanel";
     document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
+  return true;
 }
 
 function openLessonEditor(id) {
@@ -386,12 +397,20 @@ function openMakeupApprovalModal(id) {
 
 function openLessonRecordWriter(id) {
   const firstLesson = recordableCoachLessons()[0];
+  const targetId = id || firstLesson?.id || "__none__";
+  const actor = { profileId: String(state.liveProfileId || ""), roleId: currentCoachRoleId(), branchId: String(state.coach?.branchId || "") };
+  if (targetId !== "__none__" && !coachRecordWriterLesson(targetId, actor)) {
+    showToast("해당 수업을 확인하지 못했습니다. 다른 수업을 대신 열지 않습니다.");
+    return false;
+  }
   state.editingLessonId = null;
   state.editingMakeupId = null;
   state.viewingCurriculumId = null;
-  state.writingLessonId = id || firstLesson?.id || "__none__";
+  state.writingLessonId = targetId;
+  state.writingLessonActor = actor;
   renderLessonEditModal();
   openCoachModal("lessonEditModal");
+  return true;
 }
 
 async function completeLessonFromModal(id) {
@@ -511,4 +530,53 @@ function toggleCurriculumFavorite(id) {
   state.favoriteCurriculums = [...favorites];
   renderCurriculums();
   saveSnapshot();
+}
+
+
+async function openCoachNotificationRecordTarget(data, lesson, sequence) {
+  const actor = {
+    profileId: String(state.liveProfileId || ""),
+    roleId: currentCoachRoleId(),
+    branchId: String(state.coach?.branchId || ""),
+  };
+  const serverId = String(lesson.serverLessonId || lesson.id || "");
+  const targetDate = String(lesson.lessonDate || "");
+  const unavailable = () => {
+    showToast("알림의 수업을 안전하게 열지 못했습니다. 레슨표에서 해당 수업을 다시 확인해 주세요.");
+    return false;
+  };
+  const sameActor = () => coachRecordWriterActorMatches(actor)
+    && state.notificationTargetSequence === sequence;
+  if (!sameActor() || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return unavailable();
+  const parsedDate = new Date(`${targetDate}T12:00:00`);
+  if (!Number.isFinite(parsedDate.getTime()) || localDateKey(parsedDate) !== targetDate) return unavailable();
+  const offset = coachWeekOffsetForDate(parsedDate);
+  if (!Number.isInteger(offset) || offset < coachScheduleMinWeekOffset || offset > coachScheduleMaxWeekOffset) return unavailable();
+  const currentWeek = activeScheduleWeek();
+  const moveWeek = targetDate < currentWeek.startDate || targetDate > currentWeek.endDate;
+  if (moveWeek) {
+    // Same product navigation as the normal week controls; date comes only from the authorized server lesson.
+    state.selectedWeekIndex = offset;
+    coachSchedulePreferenceTouched = true;
+    coachScheduleV2WorkspaceCache = null;
+    const synced = await syncCoachScheduleV2({ force: true }).catch(() => false);
+    if (!synced || !sameActor() || activeWeekIndex() !== offset) return unavailable();
+  }
+  const workspace = scheduleV2CoachWorkspace();
+  const fresh = workspace?.lessons?.find((item) => String(item.id || "") === serverId);
+  if (!sameActor() || workspace?.branchId !== actor.branchId
+    || workspace?.actor?.userId !== actor.profileId || workspace?.actor?.coachRoleId !== actor.roleId
+    || !fresh || fresh.lessonDate !== targetDate || fresh.status === "cancelled") return unavailable();
+  if (!(await authorizeCoachNotificationAction(data, { syncLessons: false })) || !sameActor()) return unavailable();
+  const confirmed = coachNotificationLesson(data);
+  if (!confirmed || String(confirmed.serverLessonId || confirmed.id || "") !== serverId
+    || confirmed.lessonDate !== targetDate || !lessonAssignedToCurrentCoachForTasks(confirmed)
+    || !coachRecordWriterLesson(confirmed.id, actor)) return unavailable();
+  if (moveWeek) {
+    state.selectedFullScheduleDay = confirmed.day || state.selectedFullScheduleDay;
+    renderAll();
+    setView("fullScheduleView");
+  }
+  if (!sameActor()) return unavailable();
+  return openLessonRecordWriter(confirmed.id);
 }

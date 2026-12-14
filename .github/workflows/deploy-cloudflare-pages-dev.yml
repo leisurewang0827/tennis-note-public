@@ -5,6 +5,20 @@ on:
     branches: [dev]
   workflow_dispatch:
     inputs:
+      native_ui_action:
+        description: Named P1 source mode; none preserves all legacy admissions
+        type: choice
+        required: false
+        default: none
+        options: [none, identity-only, normal]
+      native_ui_before_proof:
+        description: Exact operator two-portal canonical proof JSON for the named P1 mode
+        type: string
+        required: false
+      development_hosted_receipt_sha:
+        description: Exact new-source DEV canonical receipt for named P1 production promotion
+        type: string
+        required: false
       candidate_sha:
         description: Exact reviewed R3 candidate commit SHA
         required: true
@@ -117,6 +131,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TENNISNOTE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+      TENNISNOTE_NATIVE_UI_WEB_ACTION: ${{ inputs.native_ui_action }}
+      TENNISNOTE_NATIVE_UI_BEFORE_PROOF: ${{ inputs.native_ui_before_proof }}
+      TENNISNOTE_DEV_HOSTED_RECEIPT_SHA: ${{ inputs.development_hosted_receipt_sha }}
       TENNISNOTE_CI_RUN: ${{ inputs.ci_run_id }}
       TENNISNOTE_ADMIN_BEFORE_PROOF: ${{ inputs.admin_before_proof }}
       TENNISNOTE_DEV_RUN: ${{ inputs.dev_run_id }}
@@ -134,31 +151,58 @@ jobs:
         with:
           node-version: "22"
       - name: Admit exact notification and one-day 626 source before build
-        run: python -B scripts/check_notification_oneday626_deployment.py --source-only
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --source-only
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --source-only
+          fi
       - name: Build exact Linux artifacts using existing builder
         run: |
           python -B scripts/build_cloudflare_pages.py --target member --output dist/member-dev
           python -B scripts/build_cloudflare_pages.py --target admin --output dist/admin-dev
       - name: Verify built target, scoped CI and exact provider baseline
-        run: python -B scripts/check_notification_oneday626_deployment.py --live-preflight
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --live-preflight
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --live-preflight
+          fi
       - name: Admit unchanged raw member artifact and one upload intent
         if: env.TENNISNOTE_ADMIN_ONLY != 'true'
-        run: python -B scripts/check_notification_oneday626_deployment.py --admit-member-upload
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --admit-member-upload
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --admit-member-upload
+          fi
       - name: Deploy exact member artifact once
         if: env.TENNISNOTE_ADMIN_ONLY != 'true'
         run: npx --yes wrangler@3.90.0 pages deploy dist/member-dev --project-name=tennisnote-app-dev --branch=dev
       - name: Admit unchanged raw administrator artifact and one upload intent
         if: env.TENNISNOTE_CORRECTION_MEMBER_ONLY != 'true'
-        run: python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --admit-admin-upload
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --admit-admin-upload
+          fi
       - name: Deploy exact administrator artifact once
         if: env.TENNISNOTE_CORRECTION_MEMBER_ONLY != 'true'
         run: npx --yes wrangler@3.90.0 pages deploy dist/admin-dev --project-name=tennisnote-admin-dev --branch=dev
       - name: Prepare exact operator readback plan for correction; original readback unchanged
-        run: python -B scripts/check_notification_oneday626_deployment.py --readback
+        run: |
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --readback
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --readback
+          fi
       - name: Preserve sanitized execution receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: notification626-development-${{ github.run_id }}
-          path: dist/notification626-*.json
+          path: |
+            dist/notification626-*.json
+            dist/native-ui-*.json
           if-no-files-found: ignore

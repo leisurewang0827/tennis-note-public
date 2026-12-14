@@ -45,8 +45,12 @@ function updateLessonCompletionUi(id) {
 }
 
 function saveLessonRecord() {
-  const lesson = ensureCoachLessonRecord($("#recordLessonSelect")?.value) || recordableCoachLessons()[0];
-  if (!lesson) return;
+  const selectedId = String($("#recordLessonSelect")?.value || "");
+  const lesson = selectedId && selectedId === String(state.writingLessonId || "") ? coachRecordWriterLesson(selectedId) : null;
+  if (!lesson) {
+    showToast("선택한 수업을 다시 확인해 주세요. 다른 수업에는 저장하지 않습니다.");
+    return;
+  }
   const nextCurriculumId = $("#recordNextCurriculum")?.value || "";
   const log = {
     id: `coach-record-${Date.now()}`,

@@ -383,9 +383,11 @@ function recordableCoachLessons() {
 }
 
 function lessonRecordOptions(selectedId) {
-  const lessons = recordableCoachLessons();
+  const lessons = [...recordableCoachLessons()];
+  const selected = coachRecordWriterLesson(selectedId);
+  if (selected && !lessons.some((lesson) => lesson.id === selected.id)) lessons.unshift(selected);
   return lessons
-    .map((lesson) => `<option value="${lesson.id}" ${lesson.id === selectedId ? "selected" : ""}>${lesson.day} ${lesson.time} · ${lesson.member} · ${lesson.type}</option>`)
+    .map((lesson) => `<option value="${escapeHtml(lesson.id)}" ${lesson.id === selectedId ? "selected" : ""}>${escapeHtml(lesson.lessonDate || lesson.day)} ${escapeHtml(lesson.time)} · ${escapeHtml(lesson.member)} · ${escapeHtml(lesson.type)}</option>`)
     .join("");
 }
 
@@ -506,4 +508,42 @@ function coachLessonOccupiesSlot(lesson = {}, time = "", slotMinutes = scheduleB
   const lessonEnd = lessonStart + Math.max(1, lessonDuration(lesson));
   const slotEnd = slotStart + Math.max(1, Number(slotMinutes) || scheduleBlockMinutes);
   return lessonStart < slotEnd && lessonEnd > slotStart;
+}
+
+
+function coachRecordWriterActorMatches(actor = state.writingLessonActor) {
+  if (state.dataMode !== "live" && !state.liveProfileId) return true;
+  return Boolean(actor?.profileId && actor?.roleId && actor?.branchId
+    && actor.profileId === String(state.liveProfileId || "")
+    && actor.roleId === currentCoachRoleId()
+    && actor.branchId === String(state.coach?.branchId || ""));
+}
+
+
+function coachRecordWriterLesson(id, actor = state.writingLessonActor) {
+  const targetId = String(id || "").trim();
+  if (!targetId || !coachRecordWriterActorMatches(actor)) return null;
+  if (state.dataMode === "live" || state.liveProfileId) {
+    const workspace = scheduleV2CoachWorkspace();
+    const current = (state.liveLessons || []).find((item) => item.id === targetId);
+    const serverId = String(current?.serverLessonId || current?.id || "");
+    const authoritative = workspace?.lessons?.find((item) => String(item.id || "") === serverId);
+    const from = String(workspace?.from || "");
+    const to = String(workspace?.to || "");
+    const date = String(authoritative?.lessonDate || "");
+    const assignedRole = String(authoritative?.substitute?.coachRoleId || authoritative?.coachRoleId || "");
+    if (state.scheduleV2SyncError || !current || !authoritative || workspace?.branchId !== actor.branchId
+      || workspace?.actor?.userId !== actor.profileId || workspace?.actor?.coachRoleId !== actor.roleId
+      || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)
+      || date < from || date > to || date !== current.lessonDate || assignedRole !== actor.roleId
+      || authoritative.status === "cancelled" || !lessonAssignedToCurrentCoachForTasks(current)
+      || current.releasedMakeupSlot || ["available", "cancelled"].includes(current.status)) return null;
+    // todayLessons is a draft cache, never the authority after a server refresh.
+    return current;
+  }
+  const source = state.todayLessons.find((item) => item.id === targetId)
+    || weekLessons().find((item) => item.id === targetId);
+  if (!source || !lessonAssignedToCurrentCoachForTasks(source)
+    || source.releasedMakeupSlot || ["available", "cancelled"].includes(source.status)) return null;
+  return ensureCoachLessonRecord(targetId);
 }

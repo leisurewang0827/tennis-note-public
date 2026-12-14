@@ -225,7 +225,12 @@ jobs:
           TENNISNOTE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           export TENNISNOTE_CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')
-          python -B scripts/check_notification_oneday626_deployment.py --ci
+          if [ -f tests/fixtures/native-ui-p1-source.json ]; then
+            python -B scripts/check_native_ui_deployment.py --ci
+            export TENNISNOTE_NATIVE_UI_SOURCE_VALIDATED=true
+          else
+            python -B scripts/check_notification_oneday626_deployment.py --ci
+          fi
           if grep -Fxq 'TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true' "$GITHUB_ENV"; then
             export TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true
           fi
@@ -235,6 +240,9 @@ jobs:
           python -B - <<'PYCODE'
           import json, subprocess
           import os
+          if os.environ.get('TENNISNOTE_NATIVE_UI_SOURCE_VALIDATED') == 'true':
+              print('PASS named P1 source; previously checked JS syntax reused')
+              raise SystemExit(0)
           if os.environ.get('TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY') == 'true' or os.environ.get('TENNISNOTE_ADMIN_DIAGNOSTIC_ONLY') == 'true':
               print('PASS diagnostic tooling source; unchanged product JS syntax reused')
               raise SystemExit(0)

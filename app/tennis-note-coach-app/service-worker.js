@@ -9,7 +9,7 @@ const APP_SHELL = [
   "./r4-scoped-workspace.css?v=01f658a88968b11c",
   "./",
   "./index.html",
-  "./styles.css?v=1.0.626",
+  "./styles.css?v=record-target-ui-07",
   "../shared/tennisnote-app-common.js?v=1.0.626",
   "./settings.js?v=1.0.626",
   "./catalog.js?v=1.0.626",
@@ -73,7 +73,7 @@ const APP_SHELL = [
   "../shared/tennisnote-settlement-adjustment.js?v=1.0.626",
   "../shared/tennisnote-mode-transition.js?v=1.0.626",
   "../shared/tennisnote-comment-draft.js?v=1.0.626",
-  "../shared/tennisnote-one-day-feedback.js?v=one-day-feedback-1",
+  "../shared/tennisnote-one-day-feedback.js?v=one-day-feedback-2",
   "../shared/tennisnote-input-guard.js?v=1.0.626",
   "../shared/tennisnote-ui-foundation.css?v=1.0.626",
 ];
