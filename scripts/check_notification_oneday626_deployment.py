@@ -75,6 +75,11 @@ def admin_preflight(sha,tree,contract,environment,ci):
     admin=roots[1]
     index=(admin/'index.html').read_text(encoding='utf-8')
     need('schedule-v2-admin.js?v=schedule-v2-30' in index and index.count('admin=20261213-01')==5,'ADMIN_BUILT_CACHE')
+    if touch_mode():
+        need('./styles.css?v=approval-touch44-dark-01' in index,'TOUCH_BUILT_CACHE')
+        source_css=(ROOT/'app/admin/styles.css').read_bytes()
+        need(source_css.count(b'../tennis-note-member-app/assets/')==1,'TOUCH_CSS_ASSET_ADAPTER')
+        need((admin/'styles.css').read_bytes()==source_css.replace(b'../tennis-note-member-app/assets/',b'./assets/'),'TOUCH_BUILT_CSS_EXACT')
     need(existing._cache_counter((roots[0]/'service-worker.js').read_text(encoding='utf-8'),'tennis-note-member-pwa-')==645
          and existing._cache_counter((roots[0]/'tennis-note-coach-app/service-worker.js').read_text(encoding='utf-8'),'tennis-note-coach-mode-')==619,'ADMIN_MEMBER_CACHE_FROZEN')
     operatorProof=None
@@ -89,7 +94,8 @@ def admin_preflight(sha,tree,contract,environment,ci):
         before=provider_baseline(environment,portals=('admin',))
     inventory={str(admin.relative_to(ROOT)):{p.relative_to(admin).as_posix():digest(p.read_bytes()) for p in sorted(admin.rglob('*')) if p.is_file()}}
     proof={'source':sha,'tree':tree,'environment':environment,'ci':ci,'providerBefore':before,'rawInventory':inventory,'uploadsAuthorizedPerPortal':{'member':0,'admin':1},'operatorUiAckOnly':True,'automaticRollback':False,'memberNativeFrozenBase':ADMIN_BASE}
-    if operatorProof is not None:proof.update(operatorBefore=operatorProof,productSource=DIAGNOSTIC_PRODUCT,productCiReused=49122040998,hostedVerified=False)
+    if operatorProof is not None:proof.update(operatorBefore=operatorProof,productSource=active_admin_product(),productCiReused=49122040998,hostedVerified=False)
+    if touch_mode():proof['baseProductCiReused']=proof.pop('productCiReused')
     (ROOT/'dist/notification626-preflight.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
     print('PASS exact admin artifact/source/target; member upload budget0; operator UI still required')
 
@@ -114,19 +120,19 @@ def admin_readback_plan(sha,tree,environment):
     roots=artifacts(environment);root=roots[1]
     proof=json.loads((ROOT/'dist/notification626-preflight.json').read_bytes())
     need(proof['source']==sha and proof['tree']==tree and proof['environment']==environment,'ADMIN_PLAN_PREFLIGHT')
-    paths=sorted(name.removeprefix('app/admin/') for name in ADMIN_PRODUCT)
+    paths=json.loads((ROOT/TOUCH_CONTRACT).read_bytes())['canonicalPaths'][environment] if touch_mode() else sorted(name.removeprefix('app/admin/') for name in ADMIN_PRODUCT)
     checks=[{'portal':'admin','path':name,'sha256':proof['rawInventory'][str(root.relative_to(ROOT))][name]} for name in paths]
     result={'source':sha,'tree':tree,'environment':environment,'checks':checks,'memberUploads':0,'adminUploadsBudget':1,'hostedVerified':False,'operatorReadbackRequired':True,'actualUi':False,'actualDevice':False}
     if repair_mode():
         marker=ROOT/'dist/notification626-admin-upload-intent.json'
         need(marker.is_file(),'OPERATOR_PLAN_INTENT_MISSING')
-        result.update(productSource=DIAGNOSTIC_PRODUCT,productTree=DIAGNOSTIC_PRODUCT_TREE,
+        result.update(productSource=active_admin_product(),productTree=active_admin_product_tree(),
                       run=os.environ.get('GITHUB_RUN_ID'),uploadIntentSha256=digest(marker.read_bytes()),
                       uploadStepSuccessRequired=True,providerAcceptanceVerifiedByPlan=False,
-                      operatorBefore=proof['operatorBefore'],requiredCanonicalChecks=7,
+                      operatorBefore=proof['operatorBefore'],requiredCanonicalChecks=len(paths),
                       productionAllowedByPlan=False)
     (ROOT/'dist/notification626-readback-plan.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
-    print('PUBLISH STAGE ONLY; exact administrator canonical7 and owned UI/cleanup ACK pending')
+    print('PUBLISH STAGE ONLY; exact administrator canonical'+str(len(paths))+' and owned UI/cleanup ACK pending')
 
 
 DIAGNOSTIC_INPUT='diagnose-admin-preflight-49122286991'
@@ -238,10 +244,73 @@ REPAIR_PATHS={DIAGNOSTIC_HELPER,DIAGNOSTIC_CI_WORKFLOW,
 IDENTITY_INPUT='observe-admin-before-identity-49124759201'
 REPAIR_PARENT_PINS={'scripts/check_notification_oneday626_deployment.py': 'a7fa3e95fcd7b4020a831cea15151c548f896ce22140ba52a5bbbafe743a3883', '.github/workflows/tennisnote-public-ci.yml': 'c711d9a9f0745831ae5714ebd763ef93135d0bdd0c76c7b5003b3d92bd788966', '.github/workflows/deploy-cloudflare-pages-dev.yml': '43d4a2571f4cba7496a8e1b380edba49c188d211615bf8345972fa105a7665fe', '.github/workflows/deploy-cloudflare-pages.yml': 'f81740e4ceca12a5615d981973f6aa14771d3d8f36a948d17e0321576d38e2f3'}
 
+
+# A single reviewed administrator CSS/index child; original product admissions stay intact.
+TOUCH_PARENT='baf34d69cb7017fcfda43985113c45ed9f47f685'
+TOUCH_PARENT_TREE='6a91ad504d6b792c0d618f2c0f47c0653e6bfcc8'
+TOUCH_CONTRACT='tests/fixtures/admin-approval-touch44-source.json'
+TOUCH_PATHS={'app/admin/index.html','app/admin/styles.css',DIAGNOSTIC_HELPER,TOUCH_CONTRACT}
+
+def touch_mode():
+    return git('show','-s','--format=%P','HEAD')==TOUCH_PARENT
+
+def active_admin_product():
+    return git('rev-parse','HEAD') if touch_mode() else DIAGNOSTIC_PRODUCT
+
+def active_admin_product_tree():
+    return git('rev-parse','HEAD^{tree}') if touch_mode() else DIAGNOSTIC_PRODUCT_TREE
+
+def active_admin_baseline(environment):
+    name=TOUCH_CONTRACT if touch_mode() else CONTRACT
+    return json.loads((ROOT/name).read_bytes())['baselineIndex'][environment]
+
+def touch_source(ci=False,fresh=True):
+    head=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
+    need(touch_mode() and git('rev-parse',TOUCH_PARENT+'^{tree}')==TOUCH_PARENT_TREE,'TOUCH_PARENT')
+    need(set(git('diff','--name-only',TOUCH_PARENT,head).splitlines())==TOUCH_PATHS,'TOUCH_SCOPE')
+    need(os.environ.get('GITHUB_REPOSITORY')==REPO and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','TOUCH_REPOSITORY_ATTEMPT')
+    need(os.environ.get('TENNISNOTE_CANDIDATE_SHA')==head and os.environ.get('TENNISNOTE_CANDIDATE_TREE')==tree,'TOUCH_SOURCE_TREE')
+    contract=json.loads((ROOT/TOUCH_CONTRACT).read_bytes())
+    need(set(contract)=={'schema','parent','parentTree','files','baselineIndex','baseProduct','baseProductTree','baseContractSha','cache','canonicalPaths','candidateReceiptSha','baseDevCanonicalReceiptSha'},'TOUCH_CONTRACT_KEYS')
+    need(contract['schema']=='admin-approval-touch44/exact-admin-only/1' and contract['parent']==TOUCH_PARENT
+         and contract['parentTree']==TOUCH_PARENT_TREE and set(contract['files'])==TOUCH_PATHS-{TOUCH_CONTRACT},'TOUCH_CONTRACT_SCOPE')
+    need(contract['baseProduct']==DIAGNOSTIC_PRODUCT and contract['baseProductTree']==DIAGNOSTIC_PRODUCT_TREE
+         and contract['baseContractSha']=='f838c7764d1619f737b7b342b669da9e6f8d789c3867f9ee16b0e91294d3d5cc'
+         and digest((ROOT/CONTRACT).read_bytes())==contract['baseContractSha'],'TOUCH_IMMUTABLE_PRODUCT')
+    need(contract['cache']=='approval-touch44-dark-01' and set(contract['baselineIndex'])=={'development','production'}
+         and all(re.fullmatch('[a-f0-9]{64}',v or '') for v in contract['baselineIndex'].values()),'TOUCH_BASELINE_CACHE')
+    need(contract['canonicalPaths']=={'development':['index.html','styles.css'],
+         'production':sorted(name.removeprefix('app/admin/') for name in ADMIN_PRODUCT|{'app/admin/styles.css'})},'TOUCH_CANONICAL_SCOPE')
+    for path,pin in contract['files'].items():
+        blob=subprocess.check_output(['git','show',head+':'+path],cwd=ROOT)
+        need(digest(blob)==pin and (ROOT/path).read_bytes()==blob,'TOUCH_FILE_PIN')
+    need((ROOT/TOUCH_CONTRACT).read_bytes()==subprocess.check_output(['git','show',head+':'+TOUCH_CONTRACT],cwd=ROOT)
+         and not git('status','--porcelain','--untracked-files=all'),'TOUCH_RAW_CLEAN')
+    # Exact parent tree + four-path diff preserves every other client and workflow byte.
+    legacy=json.loads((ROOT/CONTRACT).read_bytes());need(admin_contract(legacy),'TOUCH_LEGACY_CONTRACT')
+    if ci:
+        need(os.environ.get('GITHUB_EVENT_NAME')=='pull_request' and os.environ.get('GITHUB_HEAD_REF')==BRANCH
+             and os.environ.get('GITHUB_WORKFLOW')=='Tennis Note Public PWA CI','TOUCH_CI_CONTEXT')
+        need(bool(os.environ.get('GITHUB_ENV')),'TOUCH_CI_ENV')
+        with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_OPERATOR_PROOF_ONLY=true\n')
+    else:
+        environment=os.environ.get('TENNISNOTE_ENVIRONMENT');need(environment in ['development','production'],'TOUCH_ENVIRONMENT')
+        workflow='deploy-cloudflare-pages-dev.yml' if environment=='development' else 'deploy-cloudflare-pages.yml'
+        job='notification-oneday626-development' if environment=='development' else 'notification-oneday626-production'
+        need(os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_REF')=='refs/heads/'+BRANCH
+             and os.environ.get('GITHUB_SHA')==head and os.environ.get('GITHUB_JOB')==job
+             and os.environ.get('GITHUB_WORKFLOW_REF')==f'{REPO}/.github/workflows/{workflow}@refs/heads/{BRANCH}','TOUCH_WORKFLOW')
+        if os.environ.get('TENNISNOTE_CI_RUN')!=IDENTITY_INPUT:
+            operator_before(environment,head,fresh=fresh)
+            need(bool(os.environ.get('GITHUB_ENV')),'TOUCH_DEPLOY_ENV')
+            with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('TENNISNOTE_ADMIN_ONLY=true\n')
+    return head,tree,legacy
+
 def repair_mode():
-    return git('show','-s','--format=%P','HEAD')==REPAIR_PARENT
+    return touch_mode() or git('show','-s','--format=%P','HEAD')==REPAIR_PARENT
 
 def repair_source(ci=False,fresh=True):
+    if touch_mode():return touch_source(ci,fresh=fresh)
     head=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     need(repair_mode() and git('rev-parse',REPAIR_PARENT+'^{tree}')==REPAIR_PARENT_TREE
          and git('show','-s','--format=%P',REPAIR_PARENT)==DIAGNOSTIC_PRODUCT
@@ -300,7 +369,7 @@ def identity_only():
          and not os.environ.get('TENNISNOTE_ADMIN_BEFORE_PROOF',''),'REPAIR_IDENTITY_SELECTOR')
     environment=os.environ['TENNISNOTE_ENVIRONMENT']
     result={'schema':'admin626-before-identity/1','toolingSha':head,'toolingTree':tree,
-            'productSha':DIAGNOSTIC_PRODUCT,'environment':environment,'run':os.environ.get('GITHUB_RUN_ID'),
+            'productSha':active_admin_product(),'environment':environment,'run':os.environ.get('GITHUB_RUN_ID'),
             'httpBudget':1,'builds':0,'uploadIntents':0,'memberUploads':0,'adminUploads':0,'hostedVerified':False}
     try:
         result['identity']=provider_admin_identity(environment);result['status']='observed'
@@ -320,8 +389,8 @@ def operator_before(environment,head,fresh=True):
           'identityReceiptSha','operatorReceiptSha','observedAt','notAfter','devHostedReceiptSha'}
     need(isinstance(proof,dict) and set(proof)==keys,'OPERATOR_PROOF_KEYS')
     need(proof['schema']=='admin626-operator-before/1' and proof['environment']==environment
-         and proof['toolingSha']==head and proof['productSha']==DIAGNOSTIC_PRODUCT,'OPERATOR_PROOF_CONTEXT')
-    baseline=json.loads((ROOT/CONTRACT).read_bytes())['baselineIndex'][environment]
+         and proof['toolingSha']==head and proof['productSha']==active_admin_product(),'OPERATOR_PROOF_CONTEXT')
+    baseline=active_admin_baseline(environment)
     need(proof['indexSha256']==baseline,'OPERATOR_INDEX_EXACT_BASELINE')
     need(re.fullmatch('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}',proof['deploymentId'] or '')
          and re.fullmatch('[1-9][0-9]{6,}',proof['identityRun'] or ''),'OPERATOR_IDENTITY_BINDING')
