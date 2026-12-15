@@ -58,8 +58,8 @@ function paymentEnvironment(item = {}) {
 }
 
 function paymentEnvironmentBadge(item = {}) {
-  const label = paymentEnvironment(item);
-  return badge(label === "테스트" ? "neutral" : "ready", label);
+  const label = paymentEnvironment(item) === "테스트" ? "테스트 표기" : "PG 환경 미확인";
+  return badge("neutral", label);
 }
 
 function paymentSourceText(item = {}) {
@@ -104,6 +104,9 @@ function billingRowFromServerPayment(row = {}) {
     revenueMonthSource: row.revenue_month_source || row.revenueMonthSource || "",
     revenueAttributionStatus: row.revenue_attribution_status || row.revenueAttributionStatus || "included",
     revenueExclusionReason: row.revenue_exclusion_reason || row.revenueExclusionReason || "",
+    settlementSnapshot: row.settlement_snapshot || null,
+    staffNoticeState: row.staff_notice_state || null,
+    discountKnown: typeof row.discount_amount === "number",
     serverStatus: row.status || "",
     requestedAt: row.created_at || row.createdAt || "",
     paidAt: row.paid_at || row.paidAt || "",
@@ -202,6 +205,13 @@ function vatExclusiveSettlementAmount(amount) {
 }
 
 function settlementBaseAmountForBilling(billing = {}) {
+  const policy = billing.settlementSnapshot;
+  if (policy) {
+    if ((billing.refundStatus && billing.refundStatus !== "none") || Number(billing.refundedAmount) > 0) return null;
+    if (policy.policy !== "payment_actual_paid_ex_vat_v1" || policy.state !== "confirmed"
+      || typeof policy.grossBasis !== "number" || !Number.isFinite(policy.grossBasis)) return null;
+    return policy.grossBasis * 10 / 11;
+  }
   const explicitBase = Number(billing.settlementBaseAmount) || 0;
   if (explicitBase > 0) return explicitBase;
   const paidAmount = Number(billing.finalAmount || billing.amount) || 0;

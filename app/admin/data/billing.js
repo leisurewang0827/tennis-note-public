@@ -156,15 +156,7 @@ function memberRefundRequestForBilling(item = {}) {
 async function loadServerPaymentsIntoBilling(options = {}) {
   const silent = Boolean(options.silent);
   const force = Boolean(options.force);
-  const preferCached = Boolean(options.preferCached);
-  if (
-    !force
-    && preferCached
-    && serverPaymentSyncState.loaded
-    && Date.now() - serverPaymentSyncState.lastLoadedAt < SERVER_PAYMENT_REFRESH_STALE_MS
-  ) {
-    return true;
-  }
+  // 시작용 부분 목록은 전체 결제 조회를 대신하지 않는다.
   if (
     !force
     && serverPaymentSyncState.loaded
@@ -198,7 +190,7 @@ async function loadServerPaymentsIntoBilling(options = {}) {
     });
     let rows = [];
     try {
-      rows = await readPayments("id,user_id,branch_id,provider,provider_payment_id,purchase_intent_key,purchase_group_key,product_id,ticket_id,one_day_booking_id,revenue_month,revenue_month_source,revenue_attribution_status,revenue_exclusion_reason,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,bank_transfer_state,bank_transfer_error_code,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)");
+      rows = await readPayments("settlement_snapshot,staff_notice_state,id,user_id,branch_id,provider,provider_payment_id,purchase_intent_key,purchase_group_key,product_id,ticket_id,one_day_booking_id,revenue_month,revenue_month_source,revenue_attribution_status,revenue_exclusion_reason,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,bank_transfer_state,bank_transfer_error_code,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)");
     } catch (error) {
       try {
         rows = await readPayments("id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)");
@@ -562,11 +554,9 @@ async function refreshEffectiveSettlementPreview(signature) {
     const scope = { branchId, coachRoleId: coach.serverRoleId, settlementMonth };
     try {
       if (!requestIsCurrent()) return null;
-      const result = await client.rpc("tn_coach_settlement_scope_v2", {
-        target_branch_id: branchId, target_coach_role_id: coach.serverRoleId, target_month: settlementMonth,
-      });
+      const result = await window.TennisNoteSettlementPolicy.readProjection(client, scope);
       if (!requestIsCurrent()) return null;
-      return { coach, value: window.TennisNoteSettlementAdjustment.effectiveProjection(result, scope) };
+      return { coach, value: result };
     } catch (error) {
       if (!requestIsCurrent()) return null;
       const code = String(error?.payload?.message || error?.message || "");
@@ -716,3 +706,47 @@ function invalidateEffectiveSettlementPreview(message = "로그인 또는 조회
   effectiveSettlementPreview.context = null;
   effectiveSettlementPreview.error = message;
 }
+
+const adminSettlementPolicyWatchers = new Map();
+function stopAdminSettlementPolicyWatchers() {
+  for (const w of adminSettlementPolicyWatchers.values()) w.dispose();
+  adminSettlementPolicyWatchers.clear();
+}
+function ensureAdminSettlementPolicyWatchers() {
+  if (state.view !== "billing" || !adminApprovalReady() || operationsRole() !== "admin") { stopAdminSettlementPolicyWatchers(); return; }
+  const roles = operationBranchCoaches().filter((c) => c.serverRoleId && c.branchId === activeOperationBranchId());
+  for (const [role, w] of adminSettlementPolicyWatchers) {
+    if (!roles.some((c) => c.serverRoleId === role)) { w.dispose(); adminSettlementPolicyWatchers.delete(role); }
+  }
+  for (const coach of roles) {
+    if (adminSettlementPolicyWatchers.has(coach.serverRoleId)) continue;
+    const scope = () => ({ branchId: activeOperationBranchId(), coachRoleId: coach.serverRoleId,
+      settlementMonth: `${state.billingMonth}-01`, contextKey: JSON.stringify([adminImportAuthState.profile?.id,
+        adminImportAuthState.user?.id, window.TennisNoteDataClient?.getSession?.()?.access_token]) });
+    const w = window.TennisNoteSettlementPolicy.watch({ scope, client: () => window.TennisNoteDataClient,
+      visible: () => !document.hidden && state.view === "billing" && operationsRole() === "admin" && adminApprovalReady()
+        && operationBranchCoaches().some((c) => c.serverRoleId === coach.serverRoleId && c.branchId === activeOperationBranchId()),
+      stale(message) {
+        // Invalidate earlier ordinary reads before accepting a newer watcher response.
+        effectiveSettlementPreview.requestId += 1;
+        effectiveSettlementPreview.loading = false;
+        effectiveSettlementPreview.context = effectiveSettlementPreviewContext(effectiveSettlementPreviewSignature());
+        // Clear the whole current revision set, so a new label cannot accompany a cached amount.
+        const old = effectiveSettlementPreview.results.find((r) => r.coach.serverRoleId === coach.serverRoleId);
+        if (old) { delete old.value; old.error = message; old.errorCode = ""; renderEffectiveSettlementPreview(); }
+      },
+      accept(view, s) {
+        if (s.branchId !== activeOperationBranchId() || s.settlementMonth !== `${state.billingMonth}-01`) return;
+        const row = { coach, policy: view.policy };
+        if (["UNCONFIRMED", "LOCKED"].includes(view.state)) row.value = window.TennisNoteSettlementPolicy.project(view, s);
+        else row.error = view.state === "LOCKED" ? "이미 확정된 월 · 원래 금액은 확정 이력에서 확인해 주세요."
+          : "정산 기준 확인 필요 · 결제·기간 근거를 확인해 주세요.";
+        const index = effectiveSettlementPreview.results.findIndex((r) => r.coach.serverRoleId === coach.serverRoleId);
+        if (index < 0) effectiveSettlementPreview.results.push(row); else effectiveSettlementPreview.results[index] = row;
+        renderEffectiveSettlementPreview();
+      },
+    });
+    adminSettlementPolicyWatchers.set(coach.serverRoleId, w);
+  }
+}
+window.addEventListener("pagehide", stopAdminSettlementPolicyWatchers);

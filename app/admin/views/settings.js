@@ -436,6 +436,13 @@ function renderCoachStaffModal() {
       : renderCoachStaffBasicTab(draft);
   if (coachStaffEditorState.tab === "settlement") {
     syncCoachStaffSettlementFieldVisibility(draft.settlement.method);
+    if (!coachStaffEditorState.policyControl || coachStaffEditorState.policyControl.draft !== draft) void loadCoachSettlementPolicy(draft);
+    ensureCoachStaffPolicyWatcher();
+    const save = $("#saveCoachStaffButton");
+    if (save) { save.textContent = "정산 기준 저장"; save.disabled = coachStaffEditorState.policyControl?.status !== "ready" || coachStaffEditorState.policyControl?.busy === true || coachStaffEditorState.policyControl?.checking === true; }
+  } else {
+    const save = $("#saveCoachStaffButton");
+    if (save) { save.textContent = "저장"; save.disabled = coachStaffEditorState.saving; }
   }
   const actions = $("#coachStaffMoreActions");
   if (actions) {
@@ -772,6 +779,7 @@ function renderNoticePopupSettings() {
 }
 
 function renderNotificationPolicySettings() {
+  queueMicrotask(renderAdminPaymentNoticeControl);
   if (state.view !== "settings") return;
   const target = $("#notificationPolicySettings");
   if (!target) return;
@@ -795,7 +803,7 @@ function renderNotificationPolicySettings() {
     ? ""
     : ` · Android ${notificationDeliveryState.activeAndroidDevices} · iPhone ${notificationDeliveryState.activeIosDevices}`;
 
-  target.innerHTML = `
+  target.innerHTML = `<div id="paymentCoachNoticeSetting"></div>
     <div class="notification-rule-list">
       <div class="notification-rule-row">
         <input id="notifyLessonDayBefore" type="checkbox" role="switch" aria-label="수업 하루 전 알림" ${policy.lessonDayBeforeEnabled ? "checked" : ""} />

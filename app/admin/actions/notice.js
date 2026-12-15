@@ -279,3 +279,38 @@ async function deletePopupNotice(noticeId = "") {
   resetNoticeDismissals();
   showToast("공지를 삭제했습니다");
 }
+
+async function loadAdminPaymentNoticeSetting() {
+  const branch = activeOperationBranchId();
+  const client = window.TennisNoteDataClient;
+  if (!branch || operationsRole() !== "admin" || !client?.rpc) return false;
+  try {
+    const result = await client.rpc("tn_admin_payment_notice_setting", { target_branch_id: branch, target_enabled: null, target_actor_id: adminImportAuthState.profile?.id || null });
+    if (activeOperationBranchId() !== branch || operationsRole() !== "admin") return false;
+    state.paymentNoticeSetting = Array.isArray(result) ? result[0] : result;
+    renderAdminPaymentNoticeControl();
+    return true;
+  } catch { return false; }
+}
+
+function renderAdminPaymentNoticeControl() {
+  const host = $("#paymentCoachNoticeSetting");
+  if (!host) return;
+  const setting = state.paymentNoticeSetting;
+  const current = setting?.branchId === activeOperationBranchId() && setting.configured === true && operationsRole() === "admin";
+  host.innerHTML = `<div class="tn-payment-activity"><h3>새 결제 알림</h3><label class="tn-payment-notice-control"><input id="paymentCoachNoticeEnabled" type="checkbox" ${current && setting.enabled ? "checked" : ""} ${current ? "" : "disabled"} /><span>이 지점 담당 코치에게 결제 완료 알림</span></label><p>현재 담당 코치 한 명만 수신합니다. 과거 결제는 다시 발송하지 않습니다.</p><button class="small-button" type="button" data-payment-notice-save ${current ? "" : "disabled"}>알림 설정 저장</button><small role="status">${current ? "신규 결제부터 적용됩니다." : "지점 알림 설정 확인 필요"}</small></div>`;
+}
+
+async function saveAdminPaymentNoticeSetting() {
+  const branch = activeOperationBranchId();
+  const setting = state.paymentNoticeSetting;
+  if (!branch || operationsRole() !== "admin" || setting?.branchId !== branch) return;
+  const enabled = $("#paymentCoachNoticeEnabled")?.checked === true;
+  try {
+    const result = await window.TennisNoteDataClient.rpc("tn_admin_payment_notice_setting", { target_branch_id: branch, target_enabled: enabled, target_actor_id: adminImportAuthState.profile?.id || null });
+    if (activeOperationBranchId() !== branch || operationsRole() !== "admin") return;
+    state.paymentNoticeSetting = Array.isArray(result) ? result[0] : result;
+    renderAdminPaymentNoticeControl();
+    showToast("이 지점의 새 결제 알림 설정을 저장했습니다.");
+  } catch { showToast("알림 설정을 저장하지 못했습니다. 지점 설정과 권한을 확인해 주세요."); }
+}

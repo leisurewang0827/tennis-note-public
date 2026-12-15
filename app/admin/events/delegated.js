@@ -107,6 +107,9 @@ function bindDelegatedEvents() {
       openCoachStaffModal(editButton.dataset.editCoachStaff);
       return;
     }
+    if (event.target.closest("[data-preview-settlement-policy]")) {
+      readCoachStaffPanel(); void loadCoachSettlementPolicy(coachStaffEditorState.draft, true); return;
+    }
     const tabButton = event.target.closest("[data-coach-staff-tab]");
     if (tabButton) {
       const inputGuardWasDirty = Boolean(
@@ -1624,6 +1627,10 @@ function bindDelegatedEvents() {
       return;
     }
 
+    if (event.target.closest("[data-payment-notice-save]")) {
+      await saveAdminPaymentNoticeSetting();
+      return;
+    }
     const saveNotificationPolicyButton = event.target.closest("#saveNotificationPolicyButton");
     if (saveNotificationPolicyButton) {
       await saveNotificationPolicySettings();

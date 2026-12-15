@@ -186,6 +186,7 @@ function clearAdminBillingRepairContext() {
 }
 
 function setView(view, options = {}) {
+  if (view !== "billing") stopAdminSettlementPolicyWatchers();
   reconcileAdminBillingLockUi();
   if (!operationsAccessReady()) {
     renderOperationsLoginGate();

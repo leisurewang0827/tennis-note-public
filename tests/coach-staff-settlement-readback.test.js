@@ -22,7 +22,7 @@ function readPublicSource(relativePath) {
   const absolutePath = resolve(repoRoot, relativePath);
   assert.ok(absolutePath.startsWith(`${repoRoot}/`) || absolutePath.startsWith(`${repoRoot}\\`),
     `source path stays under the public repository: ${relativePath}`);
-  return readFileSync(absolutePath, "utf8");
+  return readFileSync(absolutePath, "utf8").replace(/\r\n/g, "\n");
 }
 
 function readGitSource(sourceSha, relativePath) {
@@ -62,6 +62,7 @@ function applyUnifiedPatchInMemory(source, patchText, targetPath) {
 }
 
 function extractFunction(source, name) {
+  source = source.replace(/\r\n/g, "\n");
   const match = source.match(new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`));
   assert.ok(match, `actual source includes ${name}`);
   const start = match.index;
@@ -199,7 +200,7 @@ function publicSaveHarness(domainSource, actionSource, commonSource, scenario) {
       }],
     coachSettlementRules: [displayedRule],
     coachStaffEditorState: {
-      mode: "edit", saving: false, message: "", settlementDetailsOpen: false,
+      mode: "edit", tab: scenario.tab || "basic", saving: false, message: "", settlementDetailsOpen: false,
       draft: {
         coachId: "synthetic-local-coach",
         coachRoleId: roleId,
@@ -465,6 +466,9 @@ test("settlement modal initial render disables inactive required controls before
     $$: () => [],
     operationsRole: () => "admin",
     renderCoachStaffSettlementTab: () => "<form>settlement</form>",
+    // This legacy visibility harness has no policy RPC or timers. Keep normal initializer seams explicit.
+    loadCoachSettlementPolicy: async () => false,
+    ensureCoachStaffPolicyWatcher: () => {},
   };
   const program = [
     extractFunction(formSource, "syncCoachStaffSettlementFieldVisibility"),
@@ -542,6 +546,7 @@ test("actual coach save syncs only a changed schedule policy and preserves optim
 
   const changed = publicSaveHarness(domainSource, actionSource, commonSource, {
     scheduleSource,
+    tab: "work",
     draftWorkBlocks: [{ days: ["화"], start: "10:00", end: "11:00", label: "근무" }],
     savedWorkBlocks: [{ days: ["화"], start: "10:00", end: "11:00", label: "근무" }],
     scheduleUpdatedAt: "expected-prior-revision",
@@ -555,6 +560,7 @@ test("actual coach save syncs only a changed schedule policy and preserves optim
 
   const missingBaseline = publicSaveHarness(domainSource, actionSource, commonSource, {
     scheduleSource,
+    tab: "work",
     draftWorkBlocks: [{ days: ["목"], start: "12:00", end: "13:00", label: "근무" }],
     savedWorkBlocks: [{ days: ["목"], start: "12:00", end: "13:00", label: "근무" }],
     scheduleUpdatedAt: "",
@@ -568,6 +574,7 @@ test("actual coach save syncs only a changed schedule policy and preserves optim
 
   const staleRevision = publicSaveHarness(domainSource, actionSource, commonSource, {
     scheduleSource,
+    tab: "work",
     draftWorkBlocks: [{ days: ["수"], start: "11:00", end: "12:00", label: "근무" }],
     savedWorkBlocks: [{ days: ["수"], start: "11:00", end: "12:00", label: "근무" }],
     scheduleUpdatedAt: "stale-prior-revision",

@@ -76,6 +76,7 @@
   }
 
   function effectiveProjection(value, scope) {
+    const policyLabel = value.sourceManifest?.basisPolicy ? `${global.TennisNoteSettlementPolicy.basisLabel(value.sourceManifest.basisPolicy.normalBasis)} · VAT 제외 · 기준 v${value.sourceManifest.basisPolicy.revision}` : "";
     if (!value?.ok || value.calculationVersion !== "r3_effective_settlement_v2"
       || value.scope?.branchId !== scope.branchId || value.scope?.coachRoleId !== scope.coachRoleId
       || value.scope?.settlementMonth !== scope.settlementMonth
@@ -208,7 +209,7 @@
     }
     const legacyHold = sourceHold(value);
     return {
-      ...value, coachRoleId: scope.coachRoleId, branchId: scope.branchId,
+      ...value, policyLabel, coachRoleId: scope.coachRoleId, branchId: scope.branchId,
       confirmationReady: value.confirmationReady === true && !legacyHold.hold,
       sourceHoldLabel: legacyHold.label,
       sourceEvidenceLabel: legacyHold.evidenceLabel,
@@ -435,6 +436,8 @@
   function effectiveError(error) {
     const code = String(error?.payload?.message || error?.message || "");
     if (/lock timeout|lock_not_available|55P03/.test(code)) return "정산 근거가 변경 중입니다. 잠시 후 다시 확인해 주세요. 이번 계산은 확정하지 않았습니다.";
+    if (code.includes("settlement_hold_confirmed_scope_use_history")) return "이미 확정된 월입니다. 새 기준으로 다시 계산하지 않으며 아래 확정 이력의 원래 금액을 확인해 주세요.";
+    if (code.includes("settlement_hold_provider_amount_confirmation")) return "정산 기준 확인 필요: 결제사 실결제·할인 근거를 확인해 주세요. 결제와 회원권은 유지되며 정산액을 0원으로 추정하지 않았습니다.";
     if (code.includes("settlement_hold_substitute_")) return "대타 확인 필요: 배정·적용기간·지급 기준 또는 승인 근거를 확인해 주세요. 임의 금액은 계산하지 않았습니다.";
     if (code.includes("settlement_hold_refund_adjustment_required")) return "환불 내역 확인이 필요해 정산 계산이 보류됐어요. 지점 관리자에게 확인해 주세요.";
     if (code.includes("settlement_hold_")) return "확인 필요: 구매·수업·적용기간 또는 환불 조정 근거를 확인해 주세요. 임의 금액은 계산하지 않았습니다.";

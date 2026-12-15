@@ -2048,7 +2048,7 @@ function settlementAmountFor(item) {
   const rule = settlementRuleFor(settlementCoach);
   const completedLessons = Math.max(0, Number(item.lessonCount) || 0);
   if (!rule) return 0;
-  const baseAmount = Number(rule.cardBase === "paid" ? item.paidAmount : item.settlementBase) || 0;
+  const baseAmount = Number(item.settlementPolicyApplied ? item.settlementBase : rule.cardBase === "paid" ? item.paidAmount : item.settlementBase) || 0;
   if (rule.method === "ratio" && rule.calculationMode === "monthly_payment") {
     return Math.round(baseAmount * (Number(rule.ratio) || 0));
   }
@@ -2065,6 +2065,7 @@ function settlementAmountFor(item) {
 }
 
 function settlementRowsForBilling(billing, indexes = {}) {
+  if (billing.settlementSnapshot && settlementBaseAmountForBilling(billing) === null) return [];
   const ticket = indexes.ticketById?.get(String(billing.ticketId || ""))
     || [...tickets, ...expiredTickets].find((item) => item.serverTicketId === billing.ticketId || item.id === billing.ticketId)
     || {};
@@ -2079,6 +2080,7 @@ function settlementRowsForBilling(billing, indexes = {}) {
     oneDayLinked,
     paidAmount: Number(billing.finalAmount || billing.amount) || 0,
     settlementBase: settlementBaseAmountForBilling(billing),
+    settlementPolicyApplied: Boolean(billing.settlementSnapshot),
     paymentMethod: String(billing.method || "").toLowerCase().includes("card") ? "카드" : "현금",
     discount: Number(billing.discountAmount) > 0 ? `할인 ${money.format(billing.discountAmount)}원` : "할인 없음",
     totalLessons: oneDayLinked ? 1 : Number(ticket.total) || 0,

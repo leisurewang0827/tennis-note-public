@@ -32,8 +32,11 @@ test("최근 운영 스냅샷 결제는 결제 메뉴 첫 진입에서 다시 �
   const billing = source("app/admin/data/billing.js");
 
   assert.match(actions, /loadServerPaymentsIntoBilling\(\{ preferCached: true \}\)/);
-  assert.match(billing, /const preferCached = Boolean\(options\.preferCached\)/);
-  assert.match(billing, /preferCached[\s\S]*serverPaymentSyncState\.loaded[\s\S]*SERVER_PAYMENT_REFRESH_STALE_MS/);
+  // Startup subset is loaded, but only a completed direct read may use the full-list cache.
+  const fullCacheGuard = /if \(\s*!force[\s\S]*?\) \{\s*return true;/.exec(billing)?.[0] || "";
+  assert.match(fullCacheGuard, /serverPaymentSyncState\.loaded/);
+  assert.match(fullCacheGuard, /serverPaymentSyncState\.directLoaded/);
+  assert.match(fullCacheGuard, /SERVER_PAYMENT_REFRESH_STALE_MS/);
 });
 
 test("revision watcher는 비활성 화면에서 주기 조회하지 않는다", () => {

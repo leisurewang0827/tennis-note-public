@@ -16,6 +16,7 @@ function openCoachApp(showFromLogin = false) {
   const requestedView = new URLSearchParams(window.location.search).get("view");
   setView(showFromLogin ? "todayView" : requestedView || document.body.dataset.activeView || "todayView", { replaceHistory: true });
   window.setTimeout(showNoticeAfterLiveSync, 0);
+  void syncCoachPaymentActivity();
 }
 
 function showNoticeIfNeeded() {
@@ -142,13 +143,18 @@ function toggleTodayTaskList(tab) {
 
 function openCoachSettlement() {
   if (document.body.dataset.activeView !== "membersView") setView("membersView", { pushHistory: true });
+  state.coachSettlement = null;
+  state.coachSettlementLoading = true;
   renderCoachSettlement();
   openCoachModal("coachSettlementModal");
-  void syncCoachSettlementFromServer();
+  ensureCoachSettlementPolicyWatcher();
+  void coachSettlementPolicyWatcher.refresh();
   void syncCoachSettlementHistoryFromServer();
 }
 
 function closeCoachSettlementModal() {
+  stopCoachSettlementPolicyWatcher();
+  coachSettlementRequestSequence += 1;
   resetCoachSettlementHistory();
   renderCoachSettlementHistory();
   closeCoachModal("coachSettlementModal");

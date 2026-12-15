@@ -25,7 +25,10 @@ function verifyShellDefaults() {
 function workflowEnv() {
   const source = readFileSync(join(repoRoot, ".github/workflows/tennisnote-public-ci.yml"), "utf8").replace(/\r\n?/g, "\n");
   const values = new Map();
-  for (const match of source.matchAll(/^\s+(TENNISNOTE_[A-Z0-9_]+):\s*(.+)$/gm)) {
+  // Compare build-and-check job defaults only; source-admission step env is a different authority.
+  const job = source.slice(source.indexOf("  build-and-check:"));
+  const buildDefaults = /^    env:\n([\s\S]*?)^    steps:/m.exec(job)?.[1] || "";
+  for (const match of buildDefaults.matchAll(/^      (TENNISNOTE_[A-Z0-9_]+):\s*(.+)$/gm)) {
     values.set(match[1], match[2].trim().replace(/^"(.*)"$/, "$1"));
   }
   return values;

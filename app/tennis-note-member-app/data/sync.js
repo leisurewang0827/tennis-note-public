@@ -104,6 +104,7 @@ async function syncMemberNotificationsFromServer(profile = null) {
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const previousKey = state.lastLiveNotificationKey;
     state.liveNotifications = notifications;
+    void syncMemberPaymentActivity(Boolean(notifications[0] && `${notifications[0].id}:${notifications[0].status}` !== state.lastLiveNotificationKey));
     const latest = notifications[0];
     const latestKey = latest ? `${latest.id}:${latest.status}` : "";
     if (latest && latestKey !== state.lastLiveNotificationKey) {
@@ -1029,4 +1030,22 @@ async function selectAllMemberTicketRows(client, table, options) {
     if (page.length < pageSize) return rows;
   }
   throw new Error("member_ticket_pagination_limit_exceeded");
+}
+
+async function syncMemberPaymentActivity(force = false) {
+  const owner = String(state.member?.profileId || "");
+  const feature = window.TennisNotePaymentActivity;
+  const client = window.TennisNoteDataClient;
+  if (!owner || !feature || !client?.getSession?.()?.access_token || state.paymentActivityLoading === owner) return false;
+  const current = () => String(state.member?.profileId || "") === owner && Boolean(client.getSession?.()?.access_token);
+  state.paymentActivityLoading = owner;
+  try {
+    const payload = await feature.read(client, { role: "member", actorKey: owner, ownerKey: owner, branchId: null, force, isCurrent: current });
+    if (!payload || !current()) return false;
+    state.paymentActivity = payload;
+    state.paymentActivityOwner = owner;
+    renderMemberPaymentAlerts();
+    return true;
+  } catch { return false; }
+  finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
 }

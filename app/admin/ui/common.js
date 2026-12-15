@@ -236,6 +236,7 @@ function openCoachStaffModal(coachId = "") {
     return;
   }
   const coach = operationBranchCoaches().find((item) => item.id === coachId) || null;
+  stopCoachStaffPolicyWatcher();
   coachStaffEditorState.coachId = coach?.id || "";
   coachStaffEditorState.mode = coach ? "edit" : "create";
   coachStaffEditorState.tab = "basic";
@@ -243,6 +244,7 @@ function openCoachStaffModal(coachId = "") {
   coachStaffEditorState.settlementBaseline = { ...coachStaffEditorState.draft.settlement };
   coachStaffEditorState.settlementDetailsOpen = false;
   coachStaffEditorState.saving = false;
+  coachStaffEditorState.policyControl = null;
   coachStaffEditorState.editingBlockType = "";
   coachStaffEditorState.editingBlockId = "";
   coachStaffEditorState.message = "";
@@ -251,6 +253,7 @@ function openCoachStaffModal(coachId = "") {
 }
 
 function closeCoachStaffModal() {
+  stopCoachStaffPolicyWatcher();
   const modal = $("#coachStaffModal");
   if (modal) modal.hidden = true;
   coachStaffEditorState.draft = null;

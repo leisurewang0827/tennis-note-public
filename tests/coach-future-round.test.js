@@ -95,7 +95,13 @@ test("코치 회차: 현재 앱의 권위 회차 함수와 실제 entry 보존",
     assert.equal(row.hunks.length, 1);
     for (const hunk of row.hunks) {
       const absenceHistoryGuard = '  if (lesson.pastAbsenceGroup === true || lesson.pastReadOnlyHistory === true) return "불참 이력";\n';
-      const comparable = row.path.endsWith("/schedule.js") ? current.replace(absenceHistoryGuard, "") : current;
+      const oneDayGuard = '  if (lesson.oneDayBooking === true) return "원데이 · 차감 없음";\n';
+      let comparable = current;
+      if (row.path.endsWith("/schedule.js")) {
+        assert.equal(current.split(oneDayGuard).length, 2, "exact named one-day extension appears once");
+        assert.ok(current.indexOf(oneDayGuard) > current.indexOf("function coachScheduleRoundLabel("));
+        comparable = current.replace(absenceHistoryGuard, "").replace(oneDayGuard, "");
+      }
       if (row.path.endsWith("/schedule.js")) assert.equal(current.split(absenceHistoryGuard).length, 2);
       assert.equal(comparable.split(hunk.after).length, 2);
       assert.equal(sha(hunk.after), row.authorityBlockSha256);

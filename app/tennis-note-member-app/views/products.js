@@ -71,6 +71,11 @@ function renderMembershipProductFilters(products, visibleProducts) {
 function renderMemberPaymentAlerts() {
   const target = $("#memberPaymentAlerts");
   if (!target) return;
+  target.hidden = Boolean(purchaseFlowState().open);
+  if (state.paymentActivityOwner === String(state.member?.profileId || "") && state.paymentActivity) {
+    target.innerHTML = window.TennisNotePaymentActivity?.markup(state.paymentActivity, "member") || "";
+    return;
+  }
   const alerts = (state.liveNotifications || [])
     .filter((item) => item.status === "sent" && ["payment_verified", "bank_transfer_confirmed", "payment_cancelled", "payment_request_cancelled", "payment_refunded", "payment_refund_pending", "payment_refund_request_cancelled"].includes(item.templateKey))
     .slice(0, 3);
@@ -143,6 +148,8 @@ function renderMembershipPurchaseFlow() {
   container.hidden = !flow.open;
   if (browser) browser.hidden = flow.open;
   if (currentMembershipDetails) currentMembershipDetails.hidden = flow.open;
+  const paymentActivityPanel = $("#memberPaymentAlerts");
+  if (paymentActivityPanel) paymentActivityPanel.hidden = flow.open;
   if (supportDetails) supportDetails.hidden = flow.open || supportDetails.dataset.hasContent !== "true";
   if (!flow.open) return;
   const sourceTicket = purchaseFlowSourceTicket();
@@ -219,7 +226,6 @@ function renderProducts() {
   if (supportDetails) {
     const hasSupportContent = Boolean(
       $("#groupAccountPanel")?.textContent.trim()
-      || $("#memberPaymentAlerts")?.textContent.trim()
       || $("#registrationFlow")?.textContent.trim()
       || passItems.length
     );

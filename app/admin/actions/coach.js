@@ -205,6 +205,7 @@ function removeCoachStaffBlock(type, blockId, allCoachStaffEditorState = coachSt
 
 async function saveCoachStaff() {
   if (coachStaffEditorState.saving) return;
+  if (coachStaffEditorState.tab === "settlement") return saveCoachSettlementPolicy();
   readCoachStaffPanel();
   const draft = coachStaffEditorState.draft;
   const client = window.TennisNoteDataClient;
@@ -430,4 +431,186 @@ async function reconcileCoachLogin(coachId) {
   } catch (error) {
     showToast(`코치 계정 연결 실패: ${error?.payload?.code || error?.message || "server_error"}`);
   }
+}
+
+
+function coachSettlementPolicyMarkup(draft) {
+  const control = coachStaffEditorState.policyControl;
+  const ready = control?.draft === draft && control.status === "ready" && !control.busy && !control.checking;
+  const head = control?.currentHead || control?.head;
+  const current = head ? `${window.TennisNoteSettlementPolicy.basisLabel(head.normalBasis)} · VAT 제외 · 기준 v${head.revision}` : "서버 기준 확인 중";
+  const history = control?.history || [];
+  return `<section class="coach-staff-settlement-policy" aria-label="미확정 정산 기준">
+    <p><strong>현재 서버 기준</strong> <span id="coachStaffPolicyCurrentBasis">${escapeHtml(current)}</span></p>
+    <label class="form-field"><span>일반결제 정산 기준</span>
+      <select id="coachStaffSettlementNormalBasis" ${!ready ? "disabled" : ""}>
+        <option value="historical_cash" ${draft.settlement.normalBasis !== "pg_actual_paid" ? "selected" : ""}>일반결제 현금가 · 할인결제 실결제</option>
+        <option value="pg_actual_paid" ${draft.settlement.normalBasis === "pg_actual_paid" ? "selected" : ""}>일반·할인결제 모두 실결제</option>
+      </select>
+    </label>
+    <p class="coach-staff-inline-note">선택한 금액에서 부가세를 한 번 제외합니다. 할인결제는 PG가 확인한 최종 실결제액을 사용합니다.</p>
+    <p class="coach-staff-inline-note">이 기준은 기존·신규 미확정 정산 모두에 즉시 적용됩니다. 아래 비율·시급·계산방법·대타의 적용일과 구분됩니다. 확정·지급 내역은 보존합니다.</p>
+    <button type="button" class="small-button" data-preview-settlement-policy ${!ready ? "disabled" : ""}>변경 영향 확인</button>
+    <p id="coachStaffPolicyLiveStatus" role="status" aria-live="polite">${escapeHtml(control?.message || (!draft.coachRoleId ? "코치·직원을 먼저 등록한 뒤 정산 기준을 설정해 주세요." : "서버 기준을 확인 중입니다."))}</p>
+    ${control?.preview?.state === "UNCONFIRMED" ? `<p><strong>선택 월 미확정 예상</strong> ${Number(control.preview.beforeAmount).toLocaleString("ko-KR")}원 → ${Number(control.preview.afterAmount).toLocaleString("ko-KR")}원</p>`
+      : control?.preview?.state === "LOCKED" ? `<p>선택 월은 이미 확정됨 · 원래 ${Number(control.preview.lockedAmount).toLocaleString("ko-KR")}원 보존</p>`
+      : control?.preview ? "<p>선택 월 정산 기준 확인 필요 · 임의 금액을 계산하지 않았습니다.</p>" : ""}
+    ${control?.impact ? `<p>자료가 있는 월 ${Number(control.impact.knownMonths)}개 · 확정 잠금 ${Number(control.impact.lockedMonths)}개. 미확정 월도 결제 근거가 부족하면 확인 필요로 남습니다.</p>` : ""}
+    ${history.length ? `<details><summary>기준 변경 이력</summary><ul>${history.map((h) => `<li>v${h.revision} · ${escapeHtml(window.TennisNoteSettlementPolicy.basisLabel(h.normalBasis))} · ${escapeHtml(h.savedAt)}</li>`).join("")}</ul></details>` : ""}
+  </section>`;
+}
+
+function coachSettlementPolicyContext(draft) {
+  const client = window.TennisNoteDataClient;
+  return { client, actor: String(adminImportAuthState.profile?.id || ""), branch: activeOperationBranchId(),
+    session: client?.getSession?.()?.access_token || "", month: state.billingMonth, draft };
+}
+function coachSettlementPolicyCurrent(ctx) {
+  return ctx.month === state.billingMonth && coachStaffEditorState.draft === ctx.draft && operationsRole() === "admin" && adminApprovalReady()
+    && ctx.client === window.TennisNoteDataClient && ctx.actor === String(adminImportAuthState.profile?.id || "")
+    && ctx.branch === activeOperationBranchId() && ctx.branch === ctx.draft.branchId
+    && ctx.session === (ctx.client?.getSession?.()?.access_token || "");
+}
+
+async function loadCoachSettlementPolicy(draft, previewOnly = false) {
+  if (!draft?.coachRoleId) return;
+  let control = coachStaffEditorState.policyControl;
+  if (!control || control.draft !== draft) {
+    control = { draft, status: "loading", message: "서버 정산 기준 확인 중", head: null, busy: false, uncertain: false };
+    coachStaffEditorState.policyControl = control;
+  }
+  if (control.busy) return;
+  const ctx = coachSettlementPolicyContext(draft);
+  if (!coachSettlementPolicyCurrent(ctx)) return;
+  control.actorContext = control.actorContext || ctx;
+  if (!coachSettlementPolicyCurrent(control.actorContext)) return;
+  const previewDraft = JSON.parse(JSON.stringify(draft.settlement));
+  control.busy = true;
+  try {
+    const value = await ctx.client.rpc("tn_admin_settlement_policy_preview", {
+      target_branch_id: ctx.branch, target_coach_role_id: draft.coachRoleId, target_actor_id: ctx.actor,
+      target_normal_basis: draft.settlement.normalBasis || "historical_cash",
+      target_terms: coachStaffPayload(draft).settlement, target_month: `${state.billingMonth}-01`,
+    }, { requireCurrentSession: true, retryAuth: false });
+    if (!coachSettlementPolicyCurrent(ctx)) return;
+    const head = window.TennisNoteSettlementPolicy.policy(value.policy, { branchId: ctx.branch, coachRoleId: draft.coachRoleId });
+    if (control.head && window.TennisNoteSettlementPolicy.token(control.head) !== window.TennisNoteSettlementPolicy.token(head)) {
+      control.status = "conflict";
+      control.message = "다른 화면에서 기준이 변경되었습니다. 입력은 보존했습니다. 창을 다시 열어 최신 기준과 비교해 주세요.";
+      return;
+    }
+    if (!control.head) {
+      const terms = Array.isArray(value.terms) ? value.terms : [];
+      const exact = terms.filter((t) => t.effective_from === draft.settlement.effectiveFrom);
+      if (exact.length !== 1) throw Error("settlement_policy_current_term_unavailable");
+      draft.settlement = { ...coachSettlementTermDraft(exact[0]), normalBasis: head.normalBasis || "historical_cash" };
+      draft.availabilityRevision = head.roleRevision;
+      coachStaffEditorState.settlementBaseline = { ...draft.settlement };
+    }
+    control.head = head; control.currentHead = head;
+    control.history = value.history;
+    control.impact = value.impact; control.preview = value.preview;
+    control.previewInput = JSON.stringify([previewDraft, ctx.month, head.revision, head.termsFingerprint]);
+    control.status = "ready";
+    control.message = previewOnly ? "대상 월을 확인했습니다. 확정 내역은 보존하며 금액은 저장 후 서버 재계산으로 확인합니다." : "서버 기준을 확인했습니다.";
+  } catch (_error) {
+    if (coachSettlementPolicyCurrent(ctx)) { control.status = "error"; control.message = "정산 기준을 확인하지 못했습니다. 입력은 보존했고 저장은 차단됐습니다."; }
+  } finally {
+    control.busy = false;
+    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.tab === "settlement") renderCoachStaffModal();
+  }
+}
+
+async function saveCoachSettlementPolicy() {
+  readCoachStaffPanel();
+  const draft = coachStaffEditorState.draft;
+  const control = coachStaffEditorState.policyControl;
+  if (!draft || control?.draft !== draft || control.status !== "ready" || control.busy || control.uncertain) return;
+  const ctx = control.actorContext;
+  if (!ctx || !coachSettlementPolicyCurrent(ctx)) {
+    control.status = "conflict"; control.message = "로그인·지점·조회 월이 변경됐습니다. 입력을 보존했습니다. 현재 권한으로 다시 확인해 주세요.";
+    renderCoachStaffModal(); return;
+  }
+  if (control.previewInput !== JSON.stringify([draft.settlement, state.billingMonth, control.head.revision, control.head.termsFingerprint])) {
+    await loadCoachSettlementPolicy(draft, true);
+    control.message = "변경 영향과 예상 금액을 확인한 뒤 정산 기준 저장을 다시 눌러주세요.";
+    renderCoachStaffModal(); return;
+  }
+  const savedSettlement = JSON.parse(JSON.stringify(draft.settlement));
+  const terms = coachStaffPayload(draft).settlement;
+  const request = { target_branch_id: ctx.branch, target_coach_role_id: draft.coachRoleId, target_actor_id: ctx.actor,
+    expected_policy_revision: control.head.revision, expected_terms_fingerprint: control.head.termsFingerprint,
+    target_normal_basis: draft.settlement.normalBasis, target_terms: terms,
+    target_month: `${state.billingMonth}-01`, target_operation_key: `settlement-policy:${crypto.randomUUID()}` };
+  control.watchGeneration = (control.watchGeneration || 0) + 1;
+  control.busy = true; coachStaffEditorState.saving = true;
+  control.message = "정산 기준 저장·재계산 확인 중";
+  renderCoachStaffModal();
+  try {
+    const result = await ctx.client.rpc("tn_admin_save_settlement_policy", request, { requireCurrentSession: true, retryAuth: false });
+    if (!coachSettlementPolicyCurrent(ctx)) return;
+    const view = window.TennisNoteSettlementPolicy.validateView(result?.view, { branchId: ctx.branch, coachRoleId: draft.coachRoleId, settlementMonth: request.target_month });
+    const p = window.TennisNoteSettlementPolicy.policy(view?.policy, { branchId: ctx.branch, coachRoleId: draft.coachRoleId });
+    if (result.ok !== true || !Number.isSafeInteger(result.savedRevision) || result.savedRevision !== request.expected_policy_revision + 1
+      || p.revision !== result.savedRevision || p.normalBasis !== request.target_normal_basis || !["UNCONFIRMED", "LOCKED", "REVIEW_REQUIRED"].includes(view.state)) throw Error("settlement_policy_readback_mismatch");
+    if (view.state === "UNCONFIRMED") {
+      const bound = view.projection?.sourceManifest?.basisPolicy;
+      if (!bound || window.TennisNoteSettlementPolicy.token(bound) !== window.TennisNoteSettlementPolicy.token(p)) throw Error("settlement_policy_readback_mismatch");
+      window.TennisNoteSettlementAdjustment.effectiveProjection(view.projection, { branchId: ctx.branch, coachRoleId: draft.coachRoleId, settlementMonth: request.target_month });
+    }
+    control.head = p; control.currentHead = p; control.cleanSettlement = JSON.stringify(savedSettlement);
+    control.history = [{revision:p.revision,normalBasis:p.normalBasis,savedAt:p.savedAt}, ...(control.history || [])].slice(0,20);
+    draft.availabilityRevision = p.roleRevision;
+    coachStaffEditorState.settlementBaseline = { ...savedSettlement };
+    control.message = view.state === "UNCONFIRMED" ? "저장된 기준과 같은 버전의 미확정 정산을 확인했습니다."
+      : view.state === "LOCKED" ? "기준은 저장했습니다. 선택 월은 이미 확정돼 원래 정산을 보존했습니다."
+        : "기준은 저장했습니다. 결제·기간 근거가 부족한 정산은 확인 필요로 남습니다.";
+    invalidateEffectiveSettlementPreview("정산 기준이 바뀌어 최신 금액을 다시 확인 중입니다.");
+    if (state.view === "billing") await refreshEffectiveSettlementPreview(effectiveSettlementPreviewSignature());
+    // Basic/work drafts and their dirty guard are deliberately preserved. No whole-modal markSaved/close.
+  } catch (_error) {
+    if (coachSettlementPolicyCurrent(ctx)) {
+      control.uncertain = true; control.status = "uncertain";
+      control.message = "저장 결과를 확인하지 못했습니다. 자동 재저장하지 않습니다. 입력을 보존한 채 최신 서버 기준을 다시 확인해 주세요.";
+    }
+  } finally {
+    control.busy = false; coachStaffEditorState.saving = false;
+    if (coachSettlementPolicyCurrent(ctx)) renderCoachStaffModal();
+  }
+}
+
+function stopCoachStaffPolicyWatcher() {
+  coachStaffEditorState.policyWatcher?.dispose(); coachStaffEditorState.policyWatcher = null;
+}
+function ensureCoachStaffPolicyWatcher() {
+  const draft = coachStaffEditorState.draft;
+  const control = coachStaffEditorState.policyControl;
+  if (coachStaffEditorState.policyWatcher || !draft || !control?.head) return;
+  const actorContext = control.actorContext;
+  coachStaffEditorState.policyWatcher = window.TennisNoteSettlementPolicy.watch({
+    client: () => window.TennisNoteDataClient,
+    visible: () => !document.hidden && $("#coachStaffModal")?.hidden === false
+      && coachStaffEditorState.tab === "settlement" && !control.busy && actorContext && coachSettlementPolicyCurrent(actorContext),
+    scope: () => ({ branchId: draft.branchId, coachRoleId: draft.coachRoleId, settlementMonth: `${state.billingMonth}-01`,
+      contextKey: JSON.stringify([adminImportAuthState.profile?.id, window.TennisNoteDataClient?.getSession?.()?.access_token, control.watchGeneration || 0]) }),
+    stale(message) { if (!control.busy) {
+      control.message = message; control.checking = true;
+      const status = $("#coachStaffPolicyLiveStatus"); if (status) status.textContent = message;
+      const save = $("#saveCoachStaffButton"); if (save) save.disabled = true;
+    } },
+    accept(view) {
+      if (control.busy || view.policy.revision < control.head.revision) return;
+      control.currentHead = view.policy; control.checking = false;
+      if (window.TennisNoteSettlementPolicy.token(view.policy) !== window.TennisNoteSettlementPolicy.token(control.head)) {
+        control.status = "conflict";
+        control.message = "서버 기준이 변경됐습니다. 입력 중인 값과 원래 버전은 보존했습니다. 창을 다시 열어 비교해 주세요.";
+      } else if (!control.uncertain && control.status === "ready") {
+        control.message = control.cleanSettlement === JSON.stringify(draft.settlement) ? "저장된 기준과 현재 서버 버전이 같습니다." : "현재 서버 기준을 확인했습니다. 입력 중인 값은 아직 저장되지 않았습니다.";
+      }
+      const summary = $("#coachStaffPolicyCurrentBasis");
+      if (summary) summary.textContent = `${window.TennisNoteSettlementPolicy.basisLabel(view.policy.normalBasis)} · VAT 제외 · 기준 v${view.policy.revision}`;
+      const status = $("#coachStaffPolicyLiveStatus"); if (status) status.textContent = control.message;
+      const save = $("#saveCoachStaffButton"); if (save) save.disabled = control.status !== "ready" || control.busy || control.uncertain;
+    },
+  });
 }

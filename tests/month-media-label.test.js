@@ -61,8 +61,13 @@ test("실제 modular entry는 월 선택·logout·error capture를 연결하고 
   const settlementScope = extract(read(coach + "domain/settlement.js"), "coachSettlementReconciliationScope");
   assert.match(settlementScope, /settlementMonth: `\$\{coachSettlementMonth\(\)\}-01`/);
   const settlementRead = extract(read(coach + "data/sync.js"), "syncCoachSettlementFromServer");
-  assert.match(settlementRead, /rpc\("tn_coach_settlement_scope_v2"/);
-  assert.match(settlementRead, /target_month: scope\.settlementMonth/);
+  assert.match(settlementRead, /TennisNoteSettlementPolicy\.readProjection\(client, scope\)/);
+  assert.match(settlementRead, /getSession\?\.\(\)\?\.access_token/);
+  assert.match(settlementRead, /if \(!stillCurrent\(\)\) return false/);
+  const policyModule = read("app/shared/tennisnote-settlement-policy.js");
+  assert.match(policyModule, /async function readProjection\(client, scope\)[\s\S]*?await readView\(client, scope\)/);
+  assert.match(policyModule, /async function readView\(client, scope\)[\s\S]*?rpc\("tn_settlement_policy_view"/);
+  assert.match(policyModule, /target_month: scope\.settlementMonth/);
   assert.match(read(member + "events/delegated.js"), /document.addEventListener\("error", handleJournalMediaPreviewError, true\)/);
   for (const [surface, modules] of [[coach, ["domain/settlement.js", "data/auth.js", "events/delegated.js"]], [member, ["domain/journal.js", "views/journal.js", "ui/common.js", "events/delegated.js"]]]) {
     for (const module of modules) {

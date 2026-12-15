@@ -123,6 +123,7 @@ async function persistPolicyVersions(message) {
 }
 
 async function loadNotificationPolicyFromServer() {
+  void loadAdminPaymentNoticeSetting();
   const client = liveNoticeClient();
   if (!client?.selectRows) return false;
   try {
@@ -877,6 +878,8 @@ function readCoachStaffPanel() {
     if (ratio) draft.settlement.ratio = numericValue(ratio.value, draft.settlement.ratio);
     if (hourly) draft.settlement.hourly = numericValue(hourly.value, draft.settlement.hourly);
     if (basis) draft.settlement.basis = basis.value;
+    const normalBasis = $("#coachStaffSettlementNormalBasis");
+    if (normalBasis) draft.settlement.normalBasis = normalBasis.value;
     if (calculationMode) draft.settlement.calculationMode = calculationMode.value;
     if (substitute) draft.settlement.substitute = substitute.value;
     if (effectiveFrom) draft.settlement.effectiveFrom = effectiveFrom.value;

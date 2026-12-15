@@ -6924,3 +6924,44 @@ html[data-theme="dark"] #lessonEditModal .schedule-edit-panel.is-empty .tn-empty
     overflow: visible;
   }
 }
+
+/* 기존 정산 모달에만 기존 다크 팔레트를 적용한다. */
+html[data-theme="dark"] #coachSettlementModal {
+  color-scheme: dark;
+  --ink: #edf7f4; --muted: #bbd0ca; --paper: #1c3030;
+  --wash: #102221; --line: #506d6a; --soft-green: #214039;
+  --soft-blue: #203e48; --soft-red: #482b2b;
+  color: var(--ink);
+}
+html[data-theme="dark"] #coachSettlementModal :is(.coach-settlement-modal-card, .coach-settlement-card) {
+  background: var(--paper); color: var(--ink); border-color: var(--line);
+}
+html[data-theme="dark"] #coachSettlementModal :is(.coach-settlement-summary article, .coach-settlement-rows article, .coach-settlement-toolbar input, .small-button) {
+  background: var(--wash); color: var(--ink); border-color: var(--line);
+}
+html[data-theme="dark"] #coachSettlementModal :is(.coach-settlement-summary strong, .coach-settlement-rows b, .coach-settlement-details summary) { color: var(--ink); }
+html[data-theme="dark"] #coachSettlementModal :is(.coach-settlement-note, .coach-settlement-toolbar small, .coach-settlement-toolbar span, .coach-settlement-summary span, .coach-settlement-summary small, .coach-settlement-rows span, .coach-settlement-rows small, .coach-settlement-modal-head span) { color: var(--muted); }
+html[data-theme="dark"] #coachSettlementModal .coach-settlement-details { border-color: var(--line); }
+html[data-theme="dark"] #coachSettlementModal .coach-settlement-status { background: var(--soft-green); color: var(--ink); }
+html[data-theme="dark"] #coachSettlementModal .coach-settlement-status[data-tone="danger"] { background: var(--soft-red); color: #ffe5df; }
+
+@media (prefers-color-scheme: dark) {
+html:not([data-theme="light"]) #coachSettlementModal {
+  color-scheme: dark;
+  --ink: #edf7f4; --muted: #bbd0ca; --paper: #1c3030;
+  --wash: #102221; --line: #506d6a; --soft-green: #214039;
+  --soft-blue: #203e48; --soft-red: #482b2b;
+  color: var(--ink);
+}
+html:not([data-theme="light"]) #coachSettlementModal :is(.coach-settlement-modal-card, .coach-settlement-card) {
+  background: var(--paper); color: var(--ink); border-color: var(--line);
+}
+html:not([data-theme="light"]) #coachSettlementModal :is(.coach-settlement-summary article, .coach-settlement-rows article, .coach-settlement-toolbar input, .small-button) {
+  background: var(--wash); color: var(--ink); border-color: var(--line);
+}
+html:not([data-theme="light"]) #coachSettlementModal :is(.coach-settlement-summary strong, .coach-settlement-rows b, .coach-settlement-details summary) { color: var(--ink); }
+html:not([data-theme="light"]) #coachSettlementModal :is(.coach-settlement-note, .coach-settlement-toolbar small, .coach-settlement-toolbar span, .coach-settlement-summary span, .coach-settlement-summary small, .coach-settlement-rows span, .coach-settlement-rows small, .coach-settlement-modal-head span) { color: var(--muted); }
+html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-details { border-color: var(--line); }
+html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status { background: var(--soft-green); color: var(--ink); }
+html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status[data-tone="danger"] { background: var(--soft-red); color: #ffe5df; }
+}

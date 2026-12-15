@@ -348,7 +348,9 @@ function renderCoachStaffSettlementTab(draft) {
   const settlement = draft.settlement;
   const ratio = settlement.method === "ratio";
   return `
+    ${coachSettlementPolicyMarkup(draft)}
     ${coachSettlementEffectiveMarkup(draft)}
+    <fieldset class="coach-staff-policy-terms" ${coachStaffEditorState.policyControl?.status !== "ready" || coachStaffEditorState.policyControl?.busy ? "disabled" : ""}><legend>비율·시급·기간 조건</legend>
     <section class="coach-staff-settlement-primary" aria-label="기본 정산 설정">
       <label class="form-field"><span>정산 방식</span>
         <select id="coachStaffSettlementMethod">
@@ -369,12 +371,6 @@ function renderCoachStaffSettlementTab(draft) {
           </select>
           <small>월 결제액은 해당 월에 확인 완료된 결제금액 전체를 기준으로 계산합니다.</small>
         </label>
-        <label class="form-field"><span>정산 기준</span>
-          <select id="coachStaffSettlementBasis">
-            <option value="cash_ex_vat" ${settlement.basis === "cash_ex_vat" ? "selected" : ""}>현금가·부가세 제외</option>
-            <option value="actual_paid_inc_vat" ${settlement.basis === "actual_paid_inc_vat" ? "selected" : ""}>실제 결제금액</option>
-          </select>
-        </label>
         <label class="form-field"><span>대타 기준</span>
           <select id="coachStaffSettlementSubstitute">
             <option value="actualCoach" ${settlement.substitute === "actualCoach" ? "selected" : ""}>실제 진행 코치</option>
@@ -384,12 +380,12 @@ function renderCoachStaffSettlementTab(draft) {
         </label>
         <label class="form-field"><span>적용 시작일</span><input id="coachStaffSettlementEffectiveFrom" type="date" value="${escapeHtml(settlement.effectiveFrom)}" required /></label>
       </div>
-      <p class="coach-staff-inline-note">이전 적용값과 이미 확정된 과거 정산은 다시 계산하지 않습니다.</p>
+      <p class="coach-staff-inline-note">비율·시급·계산방법·대타는 적용기간을 따릅니다. 위의 일반결제 기준은 모든 미확정 정산에 적용하며, 이미 확정된 정산은 보존합니다.</p>
     </details>
     <div class="coach-staff-settlement-change-summary" role="status" aria-live="polite">
       <span>저장 전 변경 요약</span>
       <strong id="coachStaffSettlementChangeSummary">${escapeHtml(coachSettlementChangeSummary(settlement, coachStaffEditorState.settlementBaseline || settlement))}</strong>
-    </div>`;
+    </div></fieldset>`;
 }
 
 function coachStaffPayload(draft) {
@@ -868,6 +864,7 @@ function coachSettlementChangeSummary(current = {}, baseline = {}) {
   const calculationLabels = { monthly_payment: "월 결제액 기준", session_progress: "진행 횟수 기준" };
   const substituteLabels = { actualCoach: "실제 진행 코치", originalCoach: "담당 코치", manual: "관리자 확인" };
   const changes = [];
+  if (current.normalBasis !== baseline.normalBasis) changes.push(`일반결제 기준 ${window.TennisNoteSettlementPolicy.basisLabel(baseline.normalBasis)} → ${window.TennisNoteSettlementPolicy.basisLabel(current.normalBasis)}`);
   if (current.method !== baseline.method) {
     changes.push(`방식 ${methodLabels[baseline.method] || baseline.method} → ${methodLabels[current.method] || current.method}`);
   }
