@@ -82,6 +82,19 @@ async function completePreparedPayment() {
     }
     const effectivePaymentId = String(preparedPayment?.paymentId || requestedPaymentId);
     context.paymentId = effectivePaymentId;
+    if (["verified", "already_verified"].includes(String(preparedPayment.status))) {
+      const receiptState = String(preparedPayment.fulfillmentState || "group_payment_review_required");
+      closePaymentConfirmationModal();
+      createPaymentRecord(product, { paymentId: effectivePaymentId, serverPaymentId: preparedPayment.localPaymentId,
+        paidAmount: Number(preparedPayment.amount), method: paymentMethodDefinition(preparedPayment.method || methodId).label,
+        fulfillmentState: receiptState, status: groupPaymentStatusText(receiptState) });
+      const flow = purchaseFlowState(); flow.open = true; flow.step = 4;
+      flow.completionStatus = groupPaymentStatusText(receiptState);
+      await syncMemberPendingPaymentsFromServer();
+      saveSnapshot(); renderAll(); setView("shopView");
+      return;
+    }
+    if (!Number.isSafeInteger(preparedPayment.amount) || preparedPayment.amount !== paymentAmount) throw new Error("product_price_mismatch");
     if (message) message.textContent = "결제창을 여는 중입니다.";
     const response = await sdk.requestPayment(portOnePaymentRequest({
       paymentId: effectivePaymentId,
@@ -125,6 +138,7 @@ async function completePreparedPayment() {
       try {
         const verification = await verifyServerPayment(paidPaymentId);
         if (verification?.ok) {
+          context.fulfillmentState = String(verification.fulfillmentState || "");
           verifiedStatus = verification.status === "verified"
             ? oneDayPurchase ? "서버 검증 완료 · 원데이 예약 확인" : "서버 검증 완료 · 이용권 충전 확인 필요"
             : "서버 검증 확인 · 관리자 확인 필요";
@@ -132,7 +146,9 @@ async function completePreparedPayment() {
       } catch (error) {
         verifiedStatus = `결제 완료 · 서버 검증 대기 · ${paymentServerErrorMessage(error)}`;
       }
+      verifiedStatus = groupPaymentStatusText(context.fulfillmentState) || verifiedStatus;
       createPaymentRecord(product, {
+        fulfillmentState: context.fulfillmentState || "",
         paymentId: paidPaymentId,
         serverPaymentId: preparedPayment?.localPaymentId || "",
         method: method.label,
@@ -142,10 +158,18 @@ async function completePreparedPayment() {
       const flow = purchaseFlowState();
       flow.open = true;
       flow.step = 4;
-      flow.completionStatus = oneDayPurchase ? "원데이 예약이 완료되었습니다" : "결제가 접수되었습니다";
+      flow.completionStatus = groupPaymentStatusText(context.fulfillmentState) || (oneDayPurchase ? "원데이 예약이 완료되었습니다" : "결제가 접수되었습니다");
     }
   } catch (error) {
-    await applyPaymentPreparationFailure(error);
+    if (paymentServerErrorCode(error) === "existing_ticket_requires_explicit_renewal") {
+      closePaymentConfirmationModal();
+      const flow = purchaseFlowState();
+      flow.open = true;
+      flow.paymentErrorCode = "existing_ticket_requires_explicit_renewal";
+      flow.paymentErrorMessage = paymentServerErrorMessage(error);
+      renderMembershipPurchaseFlow();
+      return;
+    }
     if (preparedPayment?.localPaymentId) {
       await reconcileRejectedServerPayment(context.paymentId || requestedPaymentId).catch(() => undefined);
       await syncMemberDiscountCouponsFromServer().catch(() => false);
@@ -166,6 +190,7 @@ async function completePreparedPayment() {
       setView("shopView");
       return;
     }
+    await applyPaymentPreparationFailure(error);
     const detail = paymentServerErrorMessage(error);
     const diagnosticCode = reportPaymentProviderError(error, "payment_window_open");
     createPaymentRecord(product, {

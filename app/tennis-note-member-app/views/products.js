@@ -166,7 +166,9 @@ function renderMembershipPurchaseFlow() {
   const selectedProduct = purchaseFlowProduct();
   const payButtonLabel = membershipPurchasePaymentInFlight
     ? "처리 중"
-    : selectedProduct ? `${formatWon(purchasePaymentAmount(selectedProduct, normalizeSelectedPaymentMethod()))} 결제` : "결제";
+    : selectedProduct && Number(selectedProduct.groupSize) === 2 && !isOneDayMembershipProduct(selectedProduct) && !state.groupAccount?.id
+      ? "파트너·결제 범위 확인"
+      : selectedProduct ? `${formatWon(purchasePaymentAmount(selectedProduct, normalizeSelectedPaymentMethod()))} 결제` : "결제";
   const controls = flow.step === 4 ? "" : `
     <div class="purchase-step-actions">
       <button class="small-button" type="button" data-close-purchase-flow>취소</button>

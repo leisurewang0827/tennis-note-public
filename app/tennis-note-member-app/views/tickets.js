@@ -302,7 +302,7 @@ function renderGroupAccountPanel() {
       <div class="member-group-payment-status">
         <span>현재 결제 방식</span>
         <strong>${memberGroupPaymentModeLabel(account.paymentMode)}</strong>
-        <small>${account.paymentMode === "separate" ? "두 회원권의 결제 상태를 각각 확인합니다." : `다음 결제 담당 ${escapeHtml(account.nextPayer)}`}</small>
+        <small>${account.paymentMode === "separate" ? "각자 1인분 결제 후 공동 회원권·시간표를 확정합니다." : `다음 결제 담당 ${escapeHtml(account.nextPayer)}`}</small>
       </div>
       <div class="member-group-actions">
         <button class="small-button" type="button" data-member-group-mode="representative">함께 결제</button>

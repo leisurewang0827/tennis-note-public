@@ -695,8 +695,25 @@ async function resumePendingTicketPayment(ticketId = "") {
 async function startProductPayment(productId, options = {}) {
   const product = membershipProducts().find((item) => item.id === productId);
   if (!product) return;
+  if (Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product) && hasLiveMemberSession()) {
+    const read = await syncMemberPendingPaymentsFromServer();
+    const receipts = (state.paymentRequests || []).filter(item => item.serverSynced === true
+      && item.productId === product.id && item.serverStatus === "verified");
+    if (!read || receipts.length > 1) {
+      const flow = purchaseFlowState();
+      flow.paymentErrorMessage = read ? "결제된 공동 회원권 연결을 먼저 확인해야 합니다. 다시 결제하지 마세요." : "기존 결제 상태를 확인하지 못했습니다. 결제 내역을 확인한 뒤 다시 열어 주세요.";
+      renderMembershipPurchaseFlow(); return;
+    }
+    if (receipts.length === 1) {
+      const receipt = receipts[0], flow = purchaseFlowState();
+      flow.open = true; flow.step = 4;
+      flow.completionStatus = groupPaymentStatusText(receipt.fulfillmentState || "group_payment_review_required");
+      saveSnapshot(); renderAll(); setView("shopView");
+      return;
+    }
+  }
   const methodId = normalizeSelectedPaymentMethod();
-  const paymentAmount = purchasePaymentAmount(product, methodId);
+  let paymentAmount = purchasePaymentAmount(product, methodId);
   if (!paymentAmount || product.status === "consult") {
     requestProduct(productId);
     const flow = purchaseFlowState();
@@ -721,6 +738,28 @@ async function startProductPayment(productId, options = {}) {
     renderAll();
     setView("shopView");
     return;
+  }
+  if (Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product)) {
+    try {
+      const hadGroupAccount = Boolean(state.groupAccount?.id);
+      await refreshMemberGroupCheckoutQuote(product, { setup: true });
+      paymentAmount = purchasePaymentAmount(product, methodId);
+      if (!hadGroupAccount && state.groupAccount?.id) {
+        renderMembershipPurchaseFlow();
+        showToast("파트너 연결을 확인했습니다. 본인 몫 또는 두 사람 전액을 선택한 뒤 결제해 주세요.");
+        return;
+      }
+    } catch (error) {
+      const code = paymentServerErrorCode(error);
+      if (["group_enrollment_required", "group_partner_required"].includes(code)) {
+        openMemberEnrollmentModal(productId, "2대1 수강 가입서와 파트너를 먼저 확인해 주세요.");
+      } else {
+        purchaseFlowState().paymentErrorCode = code;
+        purchaseFlowState().paymentErrorMessage = paymentServerErrorMessage(error);
+        renderMembershipPurchaseFlow();
+      }
+      return;
+    }
   }
   const pricingQuote = membershipPricingQuote(product);
   const paymentId = pricingQuote?.eligible && pricingQuote?.reservedPaymentId
@@ -749,6 +788,19 @@ async function startProductPayment(productId, options = {}) {
     try {
       const prepared = await prepareServerPayment(product, paymentId, methodId);
       const effectivePaymentId = String(prepared?.paymentId || paymentId);
+      if (["verified", "already_verified"].includes(String(prepared?.status))) {
+        const receiptState = String(prepared.fulfillmentState || "group_payment_review_required");
+        createPaymentRecord(product, { paymentId: effectivePaymentId, serverPaymentId: prepared.localPaymentId,
+          paidAmount: Number(prepared.amount), methodId: prepared.method || methodId,
+          method: paymentMethodDefinition(prepared.method || methodId).label,
+          fulfillmentState: receiptState, status: groupPaymentStatusText(receiptState), cancellable: false });
+        const flow = purchaseFlowState(); flow.open = true; flow.step = 4;
+        flow.completionStatus = groupPaymentStatusText(receiptState);
+        await syncMemberPendingPaymentsFromServer();
+        saveSnapshot(); renderAll(); setView("shopView");
+        return;
+      }
+      if (!Number.isSafeInteger(prepared?.amount) || prepared.amount !== paymentAmount) throw new Error("product_price_mismatch");
       createPaymentRecord(product, {
         paymentId: effectivePaymentId,
         serverPaymentId: prepared?.localPaymentId || "",

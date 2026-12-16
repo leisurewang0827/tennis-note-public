@@ -5,12 +5,12 @@
 
 async function setMemberGroupPaymentMode(mode) {
   const account = state.groupAccount;
-  if (!account) return;
+  if (!account || preparedPaymentContext || membershipPurchasePaymentInFlight) return;
   const linkedMembers = account.members.filter((member) => member.appStatus === "linked");
   if (mode !== "representative" && linkedMembers.length < 2) return;
-  let nextPayer = linkedMembers.find((member) => member.name === account.nextPayer) || linkedMembers[0];
+  let nextPayer = linkedMembers.find((member) => member.userId === (mode === "representative" ? state.member?.profileId : account.nextPayerUserId)) || linkedMembers[0];
   if (mode === "alternate") {
-    const currentIndex = linkedMembers.findIndex((member) => member.name === account.nextPayer);
+    const currentIndex = linkedMembers.findIndex((member) => member.userId === account.nextPayerUserId);
     nextPayer = linkedMembers[(currentIndex + 1) % linkedMembers.length] || nextPayer;
   }
   const client = window.TennisNoteDataClient;
@@ -21,8 +21,11 @@ async function setMemberGroupPaymentMode(mode) {
         target_payment_mode: mode,
         target_next_payer_user_id: mode === "separate" ? null : nextPayer?.userId || null,
       });
-    } catch {
-      state.ticketHistory.unshift({ text: "2대1 결제방식 변경 실패 · 관리자 확인 필요", tone: "alert" });
+    } catch (error) {
+      const flow = purchaseFlowState();
+      flow.paymentErrorMessage = paymentServerErrorMessage(error);
+      state.ticketHistory.unshift({ text: "2대1 결제방식 변경 실패 · 진행 중인 결제 확인 필요", tone: "alert" });
+      renderMembershipPurchaseFlow();
       renderGroupAccountPanel();
       return;
     }
@@ -33,6 +36,12 @@ async function setMemberGroupPaymentMode(mode) {
   state.ticketHistory.unshift({ text: `2대1 결제방식 변경 · ${memberGroupPaymentModeLabel(mode)}`, tone: "done" });
   saveSnapshot();
   renderGroupAccountPanel();
+  const product = purchaseFlowProduct();
+  if (Number(product?.groupSize) === 2) {
+    try { await refreshMemberGroupCheckoutQuote(product); }
+    catch (error) { purchaseFlowState().paymentErrorMessage = paymentServerErrorMessage(error); }
+    renderMembershipPurchaseFlow();
+  }
 }
 
 async function syncMemberPaymentOptionsFromServer(targetBranchId = "") {
@@ -240,7 +249,7 @@ async function syncMemberPendingPaymentsFromServer() {
           amountLabel: Number(row.amount || 0) > 0 ? `${Number(row.amount).toLocaleString("ko-KR")}원` : "금액 확인",
           coach: "담당 코치 확인",
           method: methodLabel,
-          status: bankState === "confirmation_failed"
+          status: groupPaymentStatusText(row.fulfillmentState) || (bankState === "confirmation_failed"
             ? "입금 확인 · 회원권 처리 확인 필요"
             : bankState === "confirming"
               ? "입금·회원권 처리 중"
@@ -249,7 +258,9 @@ async function syncMemberPendingPaymentsFromServer() {
             : expired
               ? "입금기한 지남 · 입금했다면 관리자 문의"
               : status === "failed" ? "결제 실패 · 취소 후 다시 시도"
-                : methodId === "bank_transfer" ? "입금 확인 대기 · 취소 가능" : "결제 대기 · 취소 가능",
+                : methodId === "bank_transfer" ? "입금 확인 대기 · 취소 가능" : "결제 대기 · 취소 가능"),
+          serverStatus: status,
+          fulfillmentState: String(row.fulfillmentState || ""),
           serverSynced: true,
           cancellable: ["ready", "failed"].includes(status) && !["confirming", "confirmed", "confirmation_failed"].includes(bankState),
           createdAt: String(row.createdAt || ""),
@@ -352,4 +363,27 @@ async function cancelPendingPurchasePayment(paymentId = "", productTitle = "회�
   } finally {
     pendingPaymentCancelInFlight.delete(paymentId);
   }
+}
+
+
+async function refreshMemberGroupCheckoutQuote(product, options = {}) {
+  if (Number(product.groupSize) !== 2 || isOneDayMembershipProduct(product)) return null;
+  const client = window.TennisNoteDataClient;
+  if (!hasLiveMemberSession() || !client?.invokeFunction) throw new Error("login_required");
+  if (!state.groupAccount?.id) {
+    if (!options.setup) throw new Error("group_enrollment_required");
+    const setup = await client.invokeFunction("portone-payment/group-setup", { body: {
+      branchId: product.branchId || null, productId: product.id, productKey: product.productCode || product.id,
+    } });
+    await syncMemberGroupAccountFromServer();
+    if (!setup?.groupAccountId || state.groupAccount?.id !== setup.groupAccountId) throw new Error("group_account_not_available");
+  }
+  if (!state.groupAccount?.id) throw new Error("group_account_not_available");
+  const quote = await client.invokeFunction("portone-payment/quote", { body: {
+    branchId: product.branchId || null, productId: product.id, productKey: product.productCode || product.id,
+    groupAccountId: state.groupAccount.id,
+  } });
+  if (!quote?.ok || quote.groupCollectionContractVersion !== 1 || quote.groupAccountId !== state.groupAccount.id) throw new Error("group_collection_quote_failed");
+  state.membershipPricingQuotes = { ...state.membershipPricingQuotes, [String(product.id)]: quote };
+  return quote;
 }

@@ -7,6 +7,8 @@
 
 function paymentRequestDisplay(request = {}) {
   const safeStatus = safePaymentHistoryStatus(request.status);
+  const groupStatus = groupPaymentStatusText(request.fulfillmentState);
+  if (groupStatus) return { period: "결제 완료", status: groupStatus, note: "결제 금액은 확인되었습니다. 다시 결제하지 마세요.", tone: request.fulfillmentState === "fulfilled" ? "done" : "wait" };
   const text = `${request.method || ""} ${safeStatus}`;
   const oneDayPurchase = request.purchasePurpose === "one_day";
   if (text.includes("설정")) {
@@ -127,17 +129,39 @@ function paymentServerErrorMessage(error) {
   const labels = {
     group_next_payer_required: "이번 결제 담당 회원의 로그인이 필요합니다.",
     group_partner_required: "2대1 동반 회원 정보를 확인해주세요.",
-    group_enrollment_required: "2대1 수강 가입서를 먼저 작성해주세요.",
+    group_enrollment_required: "2대1 수강 가입서와 동반 회원 연결을 먼저 확인해 주세요.",
+    group_partner_must_be_different: "본인과 다른 동반 회원을 연결해 주세요.",
+    existing_ticket_requires_explicit_renewal: "같은 코치·상품의 기존 회원권이 있습니다. 현재 회원권·연장에서 해당 회원권을 선택해 재등록해 주세요. 이번 요청은 결제되지 않았습니다.",
     group_partner_duplicate_phone_review: "동반 회원 연락처를 관리자가 확인해야 합니다.",
+    group_partner_identity_review: "동반 회원의 이름과 연락처 연결을 관리자가 확인해야 합니다.",
+    group_account_duplicate_review: "같은 동반 회원의 공동 계정이 여러 개입니다. 관리자 확인이 필요합니다.",
+    group_payment_review_required: "결제된 금액의 공동 회원권 연결을 먼저 확인해야 합니다. 다시 결제하지 마세요.",
+    group_collection_checkout_conflict: "진행 중인 공동 결제가 있습니다. 파트너와 같은 코치·상품·일정을 확인해 주세요. 이미 결제한 금액은 다시 결제하지 마세요.",
+    group_share_already_reserved: "이 회원의 결제가 이미 진행 중입니다. 새로 결제하지 말고 기존 결제 상태를 확인해 주세요.",
+    group_collection_mode_change_requires_close: "진행 중인 공동 결제를 먼저 확인해야 결제 방식을 변경할 수 있습니다.",
+    group_collection_quote_failed: "공동 결제 금액을 확인하지 못했습니다. 결제 내역을 확인한 뒤 다시 열어 주세요.",
+    group_renewal_source_changed: "기존 회원권이 변경되었습니다. 현재 회원권·연장에서 다시 확인해 주세요.",
+    group_payment_product_not_supported: "이 공동 상품은 온라인 결제 전 관리자 확인이 필요합니다.",
+    group_collection_refund_requires_review: "공동 회원권의 상대방 결제와 사용 이력을 확인한 뒤 환불해야 합니다.",
     group_payment_not_allowed: "이 계정은 공동 회원권 결제 권한이 없습니다.",
     group_account_not_available: "선택한 2대1 공동 회원권을 확인할 수 없습니다. 회원권을 다시 선택해 주세요.",
     membership_enrollment_required: "수강 가입서를 먼저 확인해 주세요.",
     first_lesson_offer_not_available: "신규 첫 수업 혜택 대상이 아닙니다. 현재 정상가를 다시 확인해 주세요.",
     first_lesson_offer_reserved: "이전에 준비한 첫 수업 결제를 다시 열어 주세요.",
     product_price_mismatch: "상품 가격이 변경되었습니다. 회원권 화면을 새로고침한 뒤 다시 확인해 주세요.",
+    active_product_not_found: "선택한 상품의 판매가 종료되었습니다. 상품만 다시 선택해 주세요.",
+    product_sale_feature_disabled: "현재 판매하지 않는 상품입니다. 상품만 다시 선택해 주세요.",
+    product_price_not_ready: "상품 가격을 확인 중입니다. 잠시 후 다시 시도해 주세요.",
+    payment_method_not_available: "선택한 결제 방법을 현재 사용할 수 없습니다. 결제 방법만 다시 확인해 주세요.",
+    approved_branch_coach_required: "선택한 코치의 예약이 중지되었습니다. 다른 코치의 시간을 선택해 주세요.",
+    product_coach_sale_disabled: "선택한 코치에게는 이 상품을 예약할 수 없습니다. 다른 코치의 시간을 선택해 주세요.",
+    purchase_coach_required: "담당 코치와 시간을 다시 선택해 주세요.",
     payment_not_found: "결제 기록을 찾지 못했습니다. 화면을 새로고침한 뒤 다시 확인해 주세요.",
     payment_not_owned: "본인의 결제 대기건만 취소할 수 있습니다.",
     payment_already_processed: "이미 결제 처리된 건은 회원이 직접 취소할 수 없습니다. 관리자에게 문의해 주세요.",
+    bank_transfer_confirmation_in_progress: "입금과 회원권을 서버에서 처리 중입니다. 잠시 후 결제 내역을 다시 확인해 주세요.",
+    bank_transfer_amount_mismatch: "신청 금액과 입금 확인 금액이 다릅니다. 관리자에게 확인해 주세요.",
+    bank_transfer_deposit_late_confirmation_required: "입금기한이 지나 관리자 확인이 필요합니다.",
     provider_status_check_failed: "결제 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     pending_payment_cancel_failed: "결제 대기건을 취소하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     bank_transfer_account_not_ready: "센터의 입금 계좌가 아직 준비되지 않았습니다. 관리자에게 문의해 주세요.",
@@ -381,4 +405,13 @@ function reportPaymentProviderError(error, stage = "payment_provider") {
     },
   }));
   return code;
+}
+
+
+function groupPaymentStatusText(value = "") {
+  return ({ group_setup_required: "결제 완료 · 파트너 연결 필요",
+    group_payment_review_required: "결제 완료 · 공동 회원권 확인 필요",
+    partner_payment_required: "본인 결제 완료 · 파트너 결제 대기",
+    schedule_review_required: "결제 완료 · 시간표 확인 필요",
+    fulfilled: "결제와 공동 회원권 처리가 완료되었습니다" })[String(value)] || "";
 }

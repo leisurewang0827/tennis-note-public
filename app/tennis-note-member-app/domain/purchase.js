@@ -263,8 +263,9 @@ function purchaseStepThreeHtml() {
   const discountQuote = ensureBestPurchaseDiscountCoupon(product, method.id);
   const amount = purchasePaymentAmount(product, method.id);
   const automaticOffer = membershipPricingQuote(product)?.eligible === true;
+  const groupCoupon = Number(product.groupSize) === 2 && ["coupon", "pass"].includes(String(product.productKind || product.mode));
   const paymentError = flow.paymentErrorMessage
-    ? `<div class="purchase-payment-error" role="alert"><span>${escapeHtml(flow.paymentErrorMessage)}</span>${flow.paymentErrorCode === "bank_transfer_account_lookup_failed" ? '<button class="small-button" type="button" data-retry-bank-transfer>다시 확인</button>' : ""}</div>`
+    ? `<div class="purchase-payment-error" role="alert"><span>${escapeHtml(flow.paymentErrorMessage)}</span>${flow.paymentErrorCode === "existing_ticket_requires_explicit_renewal" ? '<button class="small-button" type="button" data-open-current-membership>현재 회원권·연장</button>' : flow.paymentErrorCode === "bank_transfer_account_lookup_failed" ? '<button class="small-button" type="button" data-retry-bank-transfer>다시 확인</button>' : ""}</div>`
     : "";
   const couponControl = automaticOffer
     ? '<p class="purchase-coupon-note">신규 첫 수업 15,000원 혜택이 자동 적용되어 다른 쿠폰과 중복되지 않습니다.</p>'
@@ -277,10 +278,19 @@ function purchaseStepThreeHtml() {
       <b>${escapeHtml(formatWon(amount))}</b>
       <em>변경</em>
     </button>
+    ${Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product) ? `
+      <section class="purchase-choice-section" aria-label="2대1 결제 범위">
+        <strong>1인 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id)))} · 두 사람 기본 합계 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id) * 2))}</strong>
+        <p>${groupPurchasePayerCount(product) === 2 ? "이번 결제는 두 사람 몫입니다. 쿠폰은 결제자 본인 몫에만 적용됩니다." : groupCoupon ? "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 쿠폰을 사용할 수 있습니다." : "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 회원권과 시간표가 확정됩니다."}</p>
+        ${state.groupAccount?.id ? `<div class="member-group-actions">
+          <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 1 ? "is-selected" : ""}" type="button" data-member-group-mode="separate" aria-pressed="${groupPurchasePayerCount(product) === 1}" ${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 || membershipPurchasePaymentInFlight ? "disabled" : ""}>각자 결제</button>
+          <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 2 ? "is-selected" : ""}" type="button" data-member-group-mode="representative" aria-pressed="${groupPurchasePayerCount(product) === 2}" ${membershipPurchasePaymentInFlight ? "disabled" : ""}>대표가 두 사람 전액 결제</button>
+        </div>${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 ? "<p>파트너 앱 연결 전에는 각자 결제를 완료할 수 없습니다. 대표가 두 사람 몫을 전액 결제할 수도 있습니다.</p>" : ""}` : "<p>결제 전에 수강 가입서와 파트너 연결을 확인합니다.</p>"}
+      </section>` : ""}
     ${couponControl}
     ${discountQuote ? `<p class="purchase-discount-result"><span>쿠폰 할인</span><strong>-${escapeHtml(formatWon(discountQuote.discountAmount))}</strong></p>` : ""}
     ${paymentError}
-    <p class="purchase-policy-note">결제가 확인된 뒤 회원권이 생성됩니다.</p>`;
+    <p class="purchase-policy-note">${groupCoupon ? "두 사람 몫이 확인되면 공동 쿠폰을 사용할 수 있습니다. 고정 시간은 배정되지 않으며 담당 코치의 빈 시간을 예약합니다." : Number(product.groupSize) === 2 ? "두 사람 몫이 모두 확인된 뒤 공동 회원권과 시간표를 한 번만 처리합니다. 먼저 결제한 금액은 유지됩니다." : "결제가 확인된 뒤 회원권이 생성됩니다."}</p>`;
 }
 
 function purchaseStepFourHtml() {
