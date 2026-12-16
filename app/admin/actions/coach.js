@@ -596,7 +596,6 @@ async function saveCoachSettlementPolicy() {
   }
 }
 
-const adminSettlementPolicyWatchers = new Map();
 function stopCoachStaffPolicyWatcher() {
   coachStaffEditorState.policyWatcher?.dispose(); coachStaffEditorState.policyWatcher = null;
 }
