@@ -371,15 +371,17 @@ function renderCoachStaffBasicTab(draft, allCoachStaffEditorState = coachStaffEd
 function renderCoachStaffWorkTab(draft) {
   const editingWork = coachStaffEditingBlock("work");
   const editingBreak = coachStaffEditingBlock("break");
+  const workForm = coachStaffEditorState.workForms?.work || editingWork;
+  const breakForm = coachStaffEditorState.workForms?.break || editingBreak;
   return `
     <section class="coach-staff-block-section">
       <h3>근무시간</h3>
       <div class="coach-staff-block-list">${coachBlockListMarkup(draft.workBlocks, "work")}</div>
       <div class="coach-staff-block-add">
-        <div class="coach-day-grid compact">${coachStaffDayInputs("work", editingWork?.days || [])}</div>
-        <label><span>시작</span><input id="coachStaffWorkStart" type="time" step="600" value="${escapeHtml(editingWork?.start || "06:40")}" /></label>
-        <label><span>종료</span><input id="coachStaffWorkEnd" type="time" step="600" value="${escapeHtml(editingWork?.end || "07:00")}" /></label>
-        <label><span>표시명</span><input id="coachStaffWorkLabel" value="${escapeHtml(editingWork?.label || "근무")}" maxlength="30" /></label>
+        <div class="coach-day-grid compact">${coachStaffDayInputs("work", workForm?.days || [])}</div>
+        <label><span>시작</span><input id="coachStaffWorkStart" type="time" step="600" value="${escapeHtml(workForm?.start ?? "06:40")}" /></label>
+        <label><span>종료</span><input id="coachStaffWorkEnd" type="time" step="600" value="${escapeHtml(workForm?.end ?? "07:00")}" /></label>
+        <label><span>표시명</span><input id="coachStaffWorkLabel" value="${escapeHtml(workForm?.label ?? "근무")}" maxlength="30" /></label>
         <button class="small-button" type="button" data-add-coach-staff-block="work">${editingWork ? "수정 적용" : "근무 추가"}</button>
         ${editingWork ? '<button class="small-button is-muted" type="button" data-cancel-coach-staff-block="work">취소</button>' : ""}
       </div>
@@ -388,10 +390,10 @@ function renderCoachStaffWorkTab(draft) {
       <h3>브레이크</h3>
       <div class="coach-staff-block-list">${coachBlockListMarkup(draft.breakBlocks, "break")}</div>
       <div class="coach-staff-block-add">
-        <div class="coach-day-grid compact">${coachStaffDayInputs("break", editingBreak?.days || [])}</div>
-        <label><span>시작</span><input id="coachStaffBreakStart" type="time" step="600" value="${escapeHtml(editingBreak?.start || "13:00")}" /></label>
-        <label><span>종료</span><input id="coachStaffBreakEnd" type="time" step="600" value="${escapeHtml(editingBreak?.end || "13:20")}" /></label>
-        <label><span>표시명</span><input id="coachStaffBreakLabel" value="${escapeHtml(editingBreak?.label || "브레이크")}" maxlength="30" /></label>
+        <div class="coach-day-grid compact">${coachStaffDayInputs("break", breakForm?.days || [])}</div>
+        <label><span>시작</span><input id="coachStaffBreakStart" type="time" step="600" value="${escapeHtml(breakForm?.start ?? "13:00")}" /></label>
+        <label><span>종료</span><input id="coachStaffBreakEnd" type="time" step="600" value="${escapeHtml(breakForm?.end ?? "13:20")}" /></label>
+        <label><span>표시명</span><input id="coachStaffBreakLabel" value="${escapeHtml(breakForm?.label ?? "브레이크")}" maxlength="30" /></label>
         <button class="small-button" type="button" data-add-coach-staff-block="break">${editingBreak ? "수정 적용" : "브레이크 추가"}</button>
         ${editingBreak ? '<button class="small-button is-muted" type="button" data-cancel-coach-staff-block="break">취소</button>' : ""}
       </div>
@@ -817,6 +819,105 @@ function coachSettlementSummary(coach) {
   return `${mode}의 ${coachSettlementPercentLabel((Number(rule.ratio) || 0) * 100)}%`;
 }
 
+function switchCoachStaffTab(tab) {
+  if (!["basic", "work", "settlement"].includes(tab)) return;
+  readCoachStaffPanel();
+  coachStaffEditorState.tab = tab;
+  coachStaffEditorState.message = "";
+  renderCoachStaffModal();
+}
+
+function coachStaffWorkForm(type) {
+  const editing = coachStaffEditingBlock(type);
+  return { editingBlockId: editing?.id || "", days: [...(editing?.days || [])],
+    start: editing?.start || (type === "work" ? "06:40" : "13:00"),
+    end: editing?.end || (type === "work" ? "07:00" : "13:20"),
+    label: editing?.label || (type === "work" ? "근무" : "브레이크") };
+}
+
+function readCoachStaffWorkForms() {
+  const forms = coachStaffEditorState.workForms || (coachStaffEditorState.workForms = {});
+  for (const type of ["work", "break"]) {
+    const title = type === "work" ? "Work" : "Break";
+    const start = $(`#coachStaff${title}Start`);
+    if (!start) continue;
+    const value = { editingBlockId: coachStaffEditingBlock(type)?.id || "",
+      days: $$(`[data-coach-staff-${type}-day]:checked`).map((input) => input.value),
+      start: start.value, end: $(`#coachStaff${title}End`)?.value || "",
+      label: $(`#coachStaff${title}Label`)?.value || "" };
+    if (JSON.stringify(value) === JSON.stringify(coachStaffWorkForm(type))) delete forms[type];
+    else forms[type] = value;
+  }
+}
+
+function coachStaffInputModel(draft, readPanel = true) {
+  if (coachStaffEditorState.draft !== draft) return {};
+  if (readPanel && $("#coachStaffModal")?.hidden === false) readCoachStaffPanel();
+  const basic = {};
+  for (const key of ["name", "phone", "jobTitle", "bio", "color", "approvalStatus", "employmentStartedOn"]) basic[key] = draft[key];
+  return JSON.parse(JSON.stringify({ basic,
+    work: { workBlocks: draft.workBlocks, breakBlocks: draft.breakBlocks, forms: coachStaffEditorState.workForms || {} },
+    settlement: draft.settlement }));
+}
+
+function restoreCoachStaffInputModel(draft, values, model) {
+  if (coachStaffEditorState.draft !== draft || !values || typeof values !== "object" || Array.isArray(values)) return false;
+  const basicKeys = ["name", "phone", "jobTitle", "bio", "color", "approvalStatus", "employmentStartedOn"];
+  const settlementKeys = ["method", "ratio", "hourly", "basis", "calculationMode", "substitute", "effectiveFrom", "normalBasis"];
+  const next = JSON.parse(JSON.stringify(values));
+  if (model === "fields") {
+    const fields = { coachStaffName: "name", coachStaffPhone: "phone", coachStaffJobTitle: "jobTitle", coachStaffBio: "bio", coachStaffColor: "color", coachStaffApprovalStatus: "approvalStatus", coachStaffEmploymentStartedOn: "employmentStartedOn" };
+    const settlementFields = { coachStaffSettlementMethod: "method", coachStaffSettlementRatio: "ratio", coachStaffSettlementHourly: "hourly", coachStaffSettlementBasis: "basis", coachStaffSettlementCalculationMode: "calculationMode", coachStaffSettlementSubstitute: "substitute", coachStaffSettlementEffectiveFrom: "effectiveFrom", coachStaffSettlementNormalBasis: "normalBasis" };
+    // Existing field drafts remain local user intent, never a server-term authority.
+    const migrated = {};
+    for (const [field, value] of Object.entries(next)) {
+      if (fields[field]) (migrated.basic ||= {})[fields[field]] = value;
+      else if (settlementFields[field]) (migrated.settlement ||= {})[settlementFields[field]] = ["ratio", "hourly"].includes(settlementFields[field]) ? Number(value) : value;
+      else return false;
+    }
+    return restoreCoachStaffInputModel(draft, migrated, "coach-staff/v1");
+  }
+  if (model !== "coach-staff/v1" || Object.keys(next).some((key) => !["basic", "work", "settlement"].includes(key))) return false;
+  for (const [part, allowed] of [["basic", basicKeys], ["settlement", settlementKeys]]) {
+    const value = next[part];
+    if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value)
+      || Object.keys(value).some((key) => !allowed.includes(key) || !["string", "number"].includes(typeof value[key])))) return false;
+  }
+  if (next.work && (!Array.isArray(next.work.workBlocks) || !Array.isArray(next.work.breakBlocks)
+    || !next.work.forms || Object.keys(next.work).some((key) => !["workBlocks", "breakBlocks", "forms"].includes(key))
+    || Object.keys(next.work.forms).some((key) => !["work", "break"].includes(key)))) return false;
+  const validBlock = (block) => block && typeof block === "object" && !Array.isArray(block)
+    && Object.keys(block).every((key) => ["id", "days", "start", "end", "label"].includes(key))
+    && typeof block.id === "string" && Array.isArray(block.days) && block.days.every((day) => scheduleDays.includes(day))
+    && [block.start, block.end, block.label].every((value) => typeof value === "string");
+  if (next.work && (![...next.work.workBlocks, ...next.work.breakBlocks].every(validBlock)
+    || Object.values(next.work.forms).some((form) => !form || typeof form !== "object" || Array.isArray(form)
+      || Object.keys(form).some((key) => !["editingBlockId", "days", "start", "end", "label"].includes(key))
+      || typeof form.editingBlockId !== "string" || !Array.isArray(form.days) || !form.days.every((day) => scheduleDays.includes(day))
+      || ![form.start, form.end, form.label].every((value) => typeof value === "string")))) return false;
+  if (next.basic) for (const key of basicKeys) if (Object.hasOwn(next.basic, key)) draft[key] = next.basic[key];
+  if (next.settlement) {
+    for (const key of settlementKeys) if (Object.hasOwn(next.settlement, key)) draft.settlement[key] = next.settlement[key];
+    coachStaffEditorState.settlementDraftRestored = true;
+  }
+  if (next.work) {
+    draft.workBlocks = next.work.workBlocks; draft.breakBlocks = next.work.breakBlocks;
+    coachStaffEditorState.workForms = next.work.forms;
+    const editing = Object.entries(next.work.forms).find(([, form]) => form.editingBlockId);
+    if (editing) { coachStaffEditorState.editingBlockType = editing[0]; coachStaffEditorState.editingBlockId = editing[1].editingBlockId; }
+  }
+  return true;
+}
+
+function coachSettlementCurrentServerTerm(terms, roleId, today = adminLocalDateKey(new Date())) {
+  const current = (Array.isArray(terms) ? terms : []).filter((term) => term.coach_role_id === roleId
+    && ["active", "scheduled", "ended"].includes(term.status)
+    && /^\d{4}-\d{2}-\d{2}$/.test(term.effective_from || "") && term.effective_from <= today
+    && (!term.effective_to || (/^\d{4}-\d{2}-\d{2}$/.test(term.effective_to) && term.effective_to >= today)));
+  if (current.length !== 1) throw Error("settlement_policy_current_term_unavailable");
+  return current[0];
+}
+
 function coachStaffDraftFrom(coach) {
   const source = coach || {};
   const settlement = coachSettlementRule(source);
@@ -846,6 +947,7 @@ function coachStaffDraftFrom(coach) {
       calculationMode: settlement.calculationMode || "session_progress",
       substitute: settlement.substitute || "actualCoach",
       effectiveFrom: settlement.effectiveFrom || new Date().toISOString().slice(0, 10),
+      normalBasis: "historical_cash",
     },
   };
 }

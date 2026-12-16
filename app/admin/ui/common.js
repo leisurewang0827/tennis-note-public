@@ -248,6 +248,9 @@ function openCoachStaffModal(coachKey = "") {
   coachStaffEditorState.mode = coach ? "edit" : "create";
   coachStaffEditorState.tab = "basic";
   coachStaffEditorState.draft = coachStaffDraftFrom(coach);
+  coachStaffEditorState.initialSettlement = JSON.stringify(coachStaffEditorState.draft.settlement);
+  coachStaffEditorState.settlementDraftRestored = false;
+  coachStaffEditorState.workForms = {};
   coachStaffEditorState.settlementBaseline = { ...coachStaffEditorState.draft.settlement };
   coachStaffEditorState.settlementDetailsOpen = false;
   coachStaffEditorState.saving = false;
@@ -255,8 +258,12 @@ function openCoachStaffModal(coachKey = "") {
   coachStaffEditorState.editingBlockType = "";
   coachStaffEditorState.editingBlockId = "";
   coachStaffEditorState.message = "";
+  const draft = coachStaffEditorState.draft;
+  window.TennisNoteInputGuard?.bindModel?.("#coachStaffModal", {
+    id: "coach-staff/v1", initial: coachStaffInputModel(draft, false), read: () => coachStaffInputModel(draft),
+    restore: (values, model) => restoreCoachStaffInputModel(draft, values, model),
+  });
   renderCoachStaffModal();
-  window.TennisNoteInputGuard?.markSaved?.("#coachStaffModal");
 }
 
 function closeCoachStaffModal() {

@@ -165,6 +165,7 @@ function addCoachStaffBlock(type) {
     renderCoachStaffModal();
     return;
   }
+  delete (coachStaffEditorState.workForms || {})[type];
   const target = type === "break" ? draft.breakBlocks : draft.workBlocks;
   const editingId = coachStaffEditorState.editingBlockType === type
     ? coachStaffEditorState.editingBlockId
@@ -183,10 +184,11 @@ function addCoachStaffBlock(type) {
   renderCoachStaffModal();
 }
 
-function cancelCoachStaffBlockEdit(allCoachStaffEditorState = coachStaffEditorState) {
-  allCoachStaffEditorState.editingBlockType = "";
-  allCoachStaffEditorState.editingBlockId = "";
-  allCoachStaffEditorState.message = "";
+function cancelCoachStaffBlockEdit() {
+  delete (coachStaffEditorState.workForms || {})[coachStaffEditorState.editingBlockType];
+  coachStaffEditorState.editingBlockType = "";
+  coachStaffEditorState.editingBlockId = "";
+  coachStaffEditorState.message = "";
   renderCoachStaffModal();
 }
 
@@ -494,7 +496,7 @@ async function loadCoachSettlementPolicy(draft, previewOnly = false) {
       target_normal_basis: draft.settlement.normalBasis || "historical_cash",
       target_terms: coachStaffPayload(draft).settlement, target_month: `${state.billingMonth}-01`,
     }, { requireCurrentSession: true, retryAuth: false });
-    if (!coachSettlementPolicyCurrent(ctx)) return;
+    if (!coachSettlementPolicyCurrent(ctx) || coachStaffEditorState.policyControl !== control) return;
     const head = window.TennisNoteSettlementPolicy.policy(value.policy, { branchId: ctx.branch, coachRoleId: draft.coachRoleId });
     if (control.head && window.TennisNoteSettlementPolicy.token(control.head) !== window.TennisNoteSettlementPolicy.token(head)) {
       control.status = "conflict";
@@ -502,12 +504,17 @@ async function loadCoachSettlementPolicy(draft, previewOnly = false) {
       return;
     }
     if (!control.head) {
-      const terms = Array.isArray(value.terms) ? value.terms : [];
-      const exact = terms.filter((t) => t.effective_from === draft.settlement.effectiveFrom);
-      if (exact.length !== 1) throw Error("settlement_policy_current_term_unavailable");
-      draft.settlement = { ...coachSettlementTermDraft(exact[0]), normalBasis: head.normalBasis || "historical_cash" };
+      // The editor changes the current policy; billingMonth only selects its impact/frozen preview.
+      const term = coachSettlementCurrentServerTerm(value.terms, draft.coachRoleId);
+      const serverSettlement = { ...coachSettlementTermDraft(term), normalBasis: head.normalBasis || "historical_cash" };
+      const hasIntent = coachStaffEditorState.settlementDraftRestored
+        || JSON.stringify(previewDraft) !== coachStaffEditorState.initialSettlement
+        || JSON.stringify(draft.settlement) !== JSON.stringify(previewDraft);
+      if (!hasIntent) draft.settlement = { ...serverSettlement };
       draft.availabilityRevision = head.roleRevision;
-      coachStaffEditorState.settlementBaseline = { ...draft.settlement };
+      coachStaffEditorState.settlementBaseline = { ...serverSettlement };
+      control.cleanSettlement = JSON.stringify(serverSettlement);
+      window.TennisNoteInputGuard?.markSavedSection?.("#coachStaffModal", "settlement", serverSettlement);
     }
     control.head = head; control.currentHead = head;
     control.history = value.history;
@@ -516,10 +523,13 @@ async function loadCoachSettlementPolicy(draft, previewOnly = false) {
     control.status = "ready";
     control.message = previewOnly ? "대상 월을 확인했습니다. 확정 내역은 보존하며 금액은 저장 후 서버 재계산으로 확인합니다." : "서버 기준을 확인했습니다.";
   } catch (_error) {
-    if (coachSettlementPolicyCurrent(ctx)) { control.status = "error"; control.message = "정산 기준을 확인하지 못했습니다. 입력은 보존했고 저장은 차단됐습니다."; }
+    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.policyControl === control) { control.status = "error"; control.message = "정산 기준을 확인하지 못했습니다. 입력은 보존했고 저장은 차단됐습니다."; }
   } finally {
     control.busy = false;
-    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.tab === "settlement") renderCoachStaffModal();
+    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.policyControl === control) {
+      if (coachStaffEditorState.tab === "settlement") renderCoachStaffModal();
+      window.TennisNoteInputGuard?.saveDraft?.($("#coachStaffModal"));
+    }
   }
 }
 
@@ -550,7 +560,7 @@ async function saveCoachSettlementPolicy() {
   renderCoachStaffModal();
   try {
     const result = await ctx.client.rpc("tn_admin_save_settlement_policy", request, { requireCurrentSession: true, retryAuth: false });
-    if (!coachSettlementPolicyCurrent(ctx)) return;
+    if (!coachSettlementPolicyCurrent(ctx) || coachStaffEditorState.policyControl !== control) return;
     const view = window.TennisNoteSettlementPolicy.validateView(result?.view, { branchId: ctx.branch, coachRoleId: draft.coachRoleId, settlementMonth: request.target_month });
     const p = window.TennisNoteSettlementPolicy.policy(view?.policy, { branchId: ctx.branch, coachRoleId: draft.coachRoleId });
     if (result.ok !== true || !Number.isSafeInteger(result.savedRevision) || result.savedRevision !== request.expected_policy_revision + 1
@@ -564,23 +574,29 @@ async function saveCoachSettlementPolicy() {
     control.history = [{revision:p.revision,normalBasis:p.normalBasis,savedAt:p.savedAt}, ...(control.history || [])].slice(0,20);
     draft.availabilityRevision = p.roleRevision;
     coachStaffEditorState.settlementBaseline = { ...savedSettlement };
+    window.TennisNoteInputGuard?.markSavedSection?.("#coachStaffModal", "settlement", savedSettlement);
     control.message = view.state === "UNCONFIRMED" ? "저장된 기준과 같은 버전의 미확정 정산을 확인했습니다."
       : view.state === "LOCKED" ? "기준은 저장했습니다. 선택 월은 이미 확정돼 원래 정산을 보존했습니다."
         : "기준은 저장했습니다. 결제·기간 근거가 부족한 정산은 확인 필요로 남습니다.";
     invalidateEffectiveSettlementPreview("정산 기준이 바뀌어 최신 금액을 다시 확인 중입니다.");
     if (state.view === "billing") await refreshEffectiveSettlementPreview(effectiveSettlementPreviewSignature());
-    // Basic/work drafts and their dirty guard are deliberately preserved. No whole-modal markSaved/close.
+    // Only the acknowledged settlement section is clean; basic/work and edits made in flight remain drafts.
   } catch (_error) {
-    if (coachSettlementPolicyCurrent(ctx)) {
+    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.policyControl === control) {
       control.uncertain = true; control.status = "uncertain";
       control.message = "저장 결과를 확인하지 못했습니다. 자동 재저장하지 않습니다. 입력을 보존한 채 최신 서버 기준을 다시 확인해 주세요.";
     }
   } finally {
-    control.busy = false; coachStaffEditorState.saving = false;
-    if (coachSettlementPolicyCurrent(ctx)) renderCoachStaffModal();
+    control.busy = false;
+    if (coachSettlementPolicyCurrent(ctx) && coachStaffEditorState.policyControl === control) {
+      coachStaffEditorState.saving = false;
+      renderCoachStaffModal();
+      window.TennisNoteInputGuard?.saveDraft?.($("#coachStaffModal"));
+    }
   }
 }
 
+const adminSettlementPolicyWatchers = new Map();
 function stopCoachStaffPolicyWatcher() {
   coachStaffEditorState.policyWatcher?.dispose(); coachStaffEditorState.policyWatcher = null;
 }

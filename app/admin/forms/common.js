@@ -866,6 +866,7 @@ function readCoachStaffPanel() {
     draft.approvalStatus = $("#coachStaffApprovalStatus")?.value || "pending";
     draft.employmentStartedOn = $("#coachStaffEmploymentStartedOn")?.value || "";
   }
+  if (coachStaffEditorState.tab === "work") readCoachStaffWorkForms();
   if (coachStaffEditorState.tab === "settlement") {
     const method = $("#coachStaffSettlementMethod");
     const ratio = $("#coachStaffSettlementRatio");

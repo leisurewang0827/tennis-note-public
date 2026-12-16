@@ -112,16 +112,7 @@ function bindDelegatedEvents() {
     }
     const tabButton = event.target.closest("[data-coach-staff-tab]");
     if (tabButton) {
-      const inputGuardWasDirty = Boolean(
-        window.TennisNoteInputGuard?.isDirty?.("#coachStaffModal"),
-      );
-      readCoachStaffPanel();
-      coachStaffEditorState.tab = tabButton.dataset.coachStaffTab;
-      coachStaffEditorState.message = "";
-      renderCoachStaffModal();
-      if (!inputGuardWasDirty) {
-        window.TennisNoteInputGuard?.markSaved?.("#coachStaffModal");
-      }
+      switchCoachStaffTab(tabButton.dataset.coachStaffTab);
       return;
     }
     const addBlockButton = event.target.closest("[data-add-coach-staff-block]");
