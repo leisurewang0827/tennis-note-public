@@ -281,11 +281,11 @@ function purchaseStepThreeHtml() {
     ${Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product) ? `
       <section class="purchase-choice-section" aria-label="2대1 결제 범위">
         <strong>1인 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id)))} · 두 사람 기본 합계 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id) * 2))}</strong>
-        <p>${groupPurchasePayerCount(product) === 2 ? "이번 결제는 두 사람 몫입니다. 쿠폰은 결제자 본인 몫에만 적용됩니다." : groupCoupon ? "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 쿠폰을 사용할 수 있습니다." : "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 회원권과 시간표가 확정됩니다."}</p>
+        <p>${groupPurchasePayerCount(product) === 2 ? "신규 결제는 각자 결제만 가능합니다. 기존 결제는 결제 내역에서 확인하세요." : groupCoupon ? "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 쿠폰을 사용할 수 있습니다." : "이번 결제는 본인 몫입니다. 두 사람의 결제 확인 후 공동 회원권과 시간표가 확정됩니다."}</p>
         ${state.groupAccount?.id ? `<div class="member-group-actions">
           <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 1 ? "is-selected" : ""}" type="button" data-member-group-mode="separate" aria-pressed="${groupPurchasePayerCount(product) === 1}" ${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 || membershipPurchasePaymentInFlight ? "disabled" : ""}>각자 결제</button>
-          <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 2 ? "is-selected" : ""}" type="button" data-member-group-mode="representative" aria-pressed="${groupPurchasePayerCount(product) === 2}" ${membershipPurchasePaymentInFlight ? "disabled" : ""}>대표가 두 사람 전액 결제</button>
-        </div>${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 ? "<p>파트너 앱 연결 전에는 각자 결제를 완료할 수 없습니다. 대표가 두 사람 몫을 전액 결제할 수도 있습니다.</p>" : ""}` : "<p>결제 전에 수강 가입서와 파트너 연결을 확인합니다.</p>"}
+          <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 2 ? "is-selected" : ""}" type="button" disabled data-member-group-mode="representative" aria-pressed="${groupPurchasePayerCount(product) === 2}">대표 결제 보류</button>
+        </div>${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 ? "<p>파트너 앱 연결 전에는 각자 결제를 완료할 수 없습니다.</p>" : ""}` : "<p>결제 전에 수강 가입서와 파트너 연결을 확인합니다.</p>"}
       </section>` : ""}
     ${couponControl}
     ${discountQuote ? `<p class="purchase-discount-result"><span>쿠폰 할인</span><strong>-${escapeHtml(formatWon(discountQuote.discountAmount))}</strong></p>` : ""}

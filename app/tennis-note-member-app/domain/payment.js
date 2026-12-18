@@ -127,7 +127,7 @@ function createProviderPaymentId(productId = "") {
 function paymentServerErrorMessage(error) {
   const code = paymentServerErrorCode(error);
   const labels = {
-    group_next_payer_required: "이번 결제 담당 회원의 로그인이 필요합니다.",
+    group_separate_payment_only: "신규 결제는 각자 결제를 선택해 주세요. 기존 결제는 결제 내역에서 확인하세요.", group_next_payer_required: "이번 결제 담당 회원의 로그인이 필요합니다.",
     group_partner_required: "2대1 동반 회원 정보를 확인해주세요.",
     group_enrollment_required: "2대1 수강 가입서와 동반 회원 연결을 먼저 확인해 주세요.",
     group_partner_must_be_different: "본인과 다른 동반 회원을 연결해 주세요.",

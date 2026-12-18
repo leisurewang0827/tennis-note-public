@@ -3,7 +3,7 @@
 // 서버(Supabase)에 붙는다. 권한은 여기가 아니라 RLS 정책이 책임진다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
-async function setMemberGroupPaymentMode(mode) {
+async function setMemberGroupPaymentMode(mode) { if (mode !== "separate") return;
   const account = state.groupAccount;
   if (!account || preparedPaymentContext || membershipPurchasePaymentInFlight) return;
   const linkedMembers = account.members.filter((member) => member.appStatus === "linked");
@@ -145,6 +145,7 @@ async function prepareServerPayment(product, paymentId, methodId = state.selecte
       validityDays: Number(product.validityDays) || 35,
       graceDays: Number(product.graceDays) || 0,
       method: enforcedMethodId,
+      ...(Number(product.groupSize) === 2 ? { groupReceiptResponseVersion: 1 } : {}),
       groupAccountId: Number(product.groupSize) === 2 ? state.groupAccount?.id || null : null,
       coachRoleId: purchaseFlow.productId === product.id ? purchaseFlow.coachRoleId || null : null,
       preferredDate: purchaseFlow.productId === product.id && !flexibleCoupon && !keepsExistingRenewalSchedule ? purchaseFlow.preferredDate || null : null,

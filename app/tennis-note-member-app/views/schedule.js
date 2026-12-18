@@ -321,7 +321,7 @@ function renderMemberAvailabilityOverview(scheduleLessons, compact = false) {
     </section>`;
 }
 
-function renderMemberChangeInlineBar() {
+function renderMemberChangeInlineBar(displayScheduleLessons) {
   const sources = memberAllInlineChangeSources();
   if (!sources.length) {
     return memberEmptyState({
@@ -357,7 +357,17 @@ function renderMemberChangeInlineBar() {
   const couponPeriodSummary = memberCouponPeriodSummary(source);
   const couponPeriodWarning = memberCouponPeriodInfo(source)?.isShorterThanProduct;
   const loadState = memberChangeCandidateUiState(source);
-  const activeWeekCandidateCount = state.serverChangeCandidates.filter(memberChangeCandidateInActiveWeek).length;
+  const activeWeekCandidateCount = displayScheduleLessons.filter((lesson) => lesson.status === "available").length;
+  const week = activeMemberWeek();
+  const hasOtherWeek = loadState === "ready" && !activeWeekCandidateCount
+    && memberChangeCandidateLoadState(source) === "ready"
+    && state.serverChangeCandidates.some((slot) => {
+      const roleId = String(slot.coachRoleId || slot.coach_role_id || "").trim();
+      return slot.status === "available" && slot.lessonDate
+        && (slot.lessonDate < week.startDate || slot.lessonDate > week.endDate)
+        && roleId && memberAssignedCoachRoleIds().has(roleId)
+        && !memberSlotHasRenewalPriority(slot.lessonDate, slot.time, roleId, slot.durationMinutes);
+    });
   const statusText = loadState === "loading"
     ? "가능한 시간을 확인 중입니다"
     : loadState === "error"
@@ -365,7 +375,7 @@ function renderMemberChangeInlineBar() {
       : loadState === "ready"
         ? activeWeekCandidateCount > 0
           ? `이번 주 가능 ${activeWeekCandidateCount}개`
-          : state.serverChangeCandidates.length > 0
+          : hasOtherWeek
             ? "다른 주에 가능한 시간이 있습니다"
             : memberCandidateEmptyReason(source)
         : "수업을 고르면 가능한 시간만 표시합니다";
@@ -505,7 +515,7 @@ function renderDynamicMemberSchedule() {
     $("#scheduleGrid").innerHTML = `${ticketOverview}${renderMemberOwnSchedule()}`;
     return;
   }
-  const inlineChangeBar = renderMemberChangeInlineBar();
+  const inlineChangeBar = renderMemberChangeInlineBar(displayScheduleLessons);
   if (memberHasPendingPaymentOnly()) {
     $("#scheduleGrid").innerHTML = renderMemberAvailabilityOverview(scheduleLessons, true);
     return;

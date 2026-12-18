@@ -302,11 +302,11 @@ function renderGroupAccountPanel() {
       <div class="member-group-payment-status">
         <span>현재 결제 방식</span>
         <strong>${memberGroupPaymentModeLabel(account.paymentMode)}</strong>
-        <small>${account.paymentMode === "separate" ? "각자 1인분 결제 후 공동 회원권·시간표를 확정합니다." : `다음 결제 담당 ${escapeHtml(account.nextPayer)}`}</small>
+        <small>${account.paymentMode === "separate" ? "각자 1인분 결제 후 공동 회원권·시간표를 확정합니다." : `신규 결제는 각자 결제만 가능합니다. 기존 결제는 결제 내역에서 확인하세요.`}</small>
       </div>
       <div class="member-group-actions">
-        <button class="small-button" type="button" data-member-group-mode="representative">함께 결제</button>
-        <button class="small-button" type="button" data-member-group-mode="alternate" ${linkedMembers.length < 2 ? "disabled" : ""}>번갈아 결제</button>
+        <button class="small-button" type="button" disabled data-member-group-mode="representative">대표 결제 보류</button>
+        <button class="small-button" type="button" disabled data-member-group-mode="alternate">교대 결제 보류</button>
         <button class="small-button" type="button" data-member-group-mode="separate" ${linkedMembers.length < 2 ? "disabled" : ""}>각자 결제</button>
         <button class="ghost-button" type="button" data-member-group-link>${linkedMembers.length < 2 ? "파트너 앱 연결" : "파트너 연결됨"}</button>
       </div>

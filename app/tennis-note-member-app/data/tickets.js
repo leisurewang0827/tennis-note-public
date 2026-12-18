@@ -25,9 +25,42 @@ async function attachLiveTicketProducts(client, rows = []) {
   }));
 }
 
-async function attachLiveTicketPayments(client, rows = []) {
+async function attachLiveTicketPayments(client, rows = [], actorId = "", ownLinks = []) {
   return Promise.all(rows.map(async row => {
     if (!row.id) return row;
+    const fundedGroup = row.policy_snapshot?.groupCollectionContractVersion === 1 && row.policy_snapshot?.groupCollectionCycleId;
+    const links = fundedGroup && actorId ? ownLinks.filter(link => link.ticket_id === row.id && link.group_account_id) : [];
+    if (links.length === 1 && links[0].status === "refunded") {
+      return { ...row, status: "refunded", tn_payments: null, sourcePaymentUnavailable: true };
+    }
+    if (fundedGroup && actorId && row.user_id !== actorId) {
+      const hidden = { ...row, tn_payments: null, sourcePaymentUnavailable: true };
+      if (links.length !== 1 || links[0].status !== "active" || !row.branch_id) return hidden;
+      const groupId = links[0].group_account_id;
+      try {
+        const allocations = await client.selectRows("tn_payment_allocations", {
+          select: "payment_id,group_account_id,ticket_id,beneficiary_user_id,allocated_amount",
+          filters: { group_account_id: groupId, ticket_id: row.id, beneficiary_user_id: actorId }, limit: 2,
+        });
+        const share = allocations?.[0];
+        if (!Array.isArray(allocations) || allocations.length !== 1 || !share?.payment_id
+          || share.group_account_id !== groupId || share.ticket_id !== row.id || share.beneficiary_user_id !== actorId
+          || !Number.isSafeInteger(share.allocated_amount) || share.allocated_amount <= 0) return hidden;
+        const own = await client.selectRows("tn_payments", {
+          select: "id,user_id,ticket_id,branch_id,provider_payment_id,method,status,amount,final_amount,refund_status,revenue_attribution_status",
+          filters: { id: share.payment_id, ticket_id: row.id, branch_id: row.branch_id, user_id: actorId, status: "verified" }, limit: 2,
+        });
+        const paid = own?.[0];
+        if (!Array.isArray(own) || own.length !== 1 || paid?.id !== share.payment_id
+          || paid.user_id !== actorId || paid.ticket_id !== row.id || paid.branch_id !== row.branch_id
+          || paid.status !== "verified" || !paid.provider_payment_id || paid.refund_status !== "none"
+          || paid.amount !== share.allocated_amount || (paid.final_amount ?? paid.amount) !== share.allocated_amount
+          || paid.revenue_attribution_status === "misconfirmation_excluded") return hidden;
+        return { ...row, tn_payments: paid, sourcePaymentUnavailable: false };
+      } catch {
+        return hidden;
+      }
+    }
     const sourceId = row.source_payment_id;
     const existing = Array.isArray(row.tn_payments) ? row.tn_payments[0] : row.tn_payments;
     const filters = sourceId ? { id: sourceId } : { ticket_id: row.id, revenue_attribution_status: { neq: "misconfirmation_excluded" } };

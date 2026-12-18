@@ -890,7 +890,7 @@ async function syncMemberTicketsFromServer(profile = null) {
       }));
 
     rows = await attachLiveTicketProducts(client, rows || []);
-    rows = await attachLiveTicketPayments(client, rows || []);
+    rows = await attachLiveTicketPayments(client, rows || [], profileId, activeSharedLinks);
     state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
     const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const currentTickets = currentLiveTickets();
