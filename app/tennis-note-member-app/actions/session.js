@@ -293,6 +293,10 @@ async function applySupabaseMemberSession(showNotice = false) {
       return false;
     }
     const { user, profile, coachRole } = current;
+    const owner = client.sessionSubject(session);
+    const stillCurrent = () => owner && user?.id === owner && client === window.TennisNoteDataClient &&
+      client.sessionSubject() === owner && client.getSession()?.access_token === session.access_token;
+    if (!stillCurrent()) return false;
     activateLiveMemberProfile(profile?.id);
     const displayName = profile?.name || state.profile?.name || "가입 확인 중";
     state.member = {
@@ -307,18 +311,34 @@ async function applySupabaseMemberSession(showNotice = false) {
       birthYear: profile?.birth_year || "",
       neighborhood: profile?.neighborhood || "",
       gender: profile?.gender || "",
-      coachApproved: coachRole?.status === "approved",
+      coachApproved: profile?.status === "active" && Boolean(profile.id && coachRole?.id && coachRole.branch_id)
+        && coachRole.user_id === profile.id && coachRole.status === "approved"
+        && (coachRole.employment_status || "active") === "active" && !coachRole.archived_at && !coachRole.deleted_at,
     };
     rememberRecentLoginProvider(state.member.provider);
     state.coachModeAllowed = state.member.coachApproved;
     await window.TennisNoteR4CoachEntry?.refresh({user,profile,coachRole,attempt:r4EntryAttempt});
     if (r4EntryAttempt !== undefined && !window.TennisNoteR4CoachEntry.accepts(r4EntryAttempt)) return false;
-    if (window.TennisNoteR4CoachEntry?.requested() && canUseCoachMode()) {
+    if (!stillCurrent() || state.member?.authUserId !== owner || state.member?.profileId !== (profile?.id || "")) return false;
+    const loginHome = client.takeLoginHome?.(session);
+    if (loginHome) {
+      // Never treat a choice of destination as a grant of coach access.
+      window.TennisNoteR4CoachEntry?.remember(false);
+      const url = new URL(location.href);
+      url.searchParams.delete("mode");
+      url.searchParams.delete("view");
+      history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      if (loginHome === "coach" && profile?.status === "active" && canUseCoachMode()) {
+        openCoachMode(true);
+        return true;
+      }
+      sessionStorage.setItem(appModePreferenceKey, "member");
+    } else if (window.TennisNoteR4CoachEntry?.requested() && canUseCoachMode()) {
       window.TennisNoteR4CoachEntry.remember(false);
       openCoachMode();
       return true;
     }
-    if (shouldOpenCoachModeByDefault()) {
+    if (!loginHome && shouldOpenCoachModeByDefault()) {
       openCoachMode();
       return true;
     }
@@ -348,7 +368,8 @@ async function applySupabaseMemberSession(showNotice = false) {
     if (profile?.play_style_memo) state.profile.styleMemo = profile.play_style_memo;
     if (profile?.ntrp_survey && typeof profile.ntrp_survey === "object") state.profile.ntrpSurvey = profile.ntrp_survey;
     state.profile.ntrpCheckRequested = Boolean(profile?.ntrp_requested_at && !profile?.coach_ntrp);
-    openAppFromSession(false);
+    openAppFromSession(false, Boolean(loginHome));
+    if (loginHome === "coach") showToast("코치 승인을 확인할 수 없어 회원 홈을 열었습니다.");
     renderAll();
     try {
       await loadIdentityConsentPreferences();

@@ -578,14 +578,15 @@ function closeJournalDetail() {
   }
 }
 
-function openCoachMode() {
+function openCoachMode(event) {
+  const fromLogin = event === true;
   if (!canUseCoachMode()) return;
   closeJournalDetail();
   coachModeNavigationStarted = true;
   sessionStorage.setItem(appModePreferenceKey, "coach");
   sessionStorage.setItem("tennis-note-coach-mode-entry", "member-profile");
   saveSnapshot();
-  const target = window.TennisNoteModeTransition?.saved("coach", "todayView") || { view: "todayView" };
+  const target = fromLogin === true ? { view: "todayView" } : window.TennisNoteModeTransition?.saved("coach", "todayView") || { view: "todayView" };
   const params = new URLSearchParams({ v: "1.0.634", view: target.view || "todayView" });
   const url = `../tennis-note-coach-app/index.html?${params.toString()}`;
   if (!window.TennisNoteModeTransition?.navigate(url, {
@@ -763,7 +764,7 @@ function syncIdentitySetupModal(user = null) {
   window.setTimeout(() => $("#identityRealName")?.focus(), 40);
 }
 
-function openAppFromSession(showNotice = false) {
+function openAppFromSession(showNotice = false, fromLogin = false) {
   if (!state.member) return;
   $("#loginScreen").hidden = true;
   $("#appScreen").hidden = false;
@@ -771,8 +772,8 @@ function openAppFromSession(showNotice = false) {
   renderPendingApprovalGate();
   updateCoachModeAccess();
   void refreshBankNotificationBridge();
-  applyRequestedMemberView();
-  setView(activeMemberViewId(), { replaceHistory: true });
+  if (!fromLogin) applyRequestedMemberView();
+  setView(fromLogin ? "homeView" : activeMemberViewId(), { replaceHistory: true });
   jumpToTop();
   if (showNotice && !isApprovalPending()) showNoticeAfterLiveSync();
 }

@@ -306,7 +306,7 @@ function activateLiveMemberProfile(profileId) {
   localStorage.removeItem(sharedStorageKey);
 }
 
-async function login(provider) {
+async function login(provider, home = "member") {
   const client = window.TennisNoteDataClient;
   if (!beginOAuthLogin(provider)) {
     setEmailAuthStatus(`${oauthLoginInFlightProvider} 로그인을 진행하고 있습니다.`);
@@ -315,7 +315,7 @@ async function login(provider) {
   if (client?.readiness?.().ready) {
     try {
       setEmailAuthStatus(`${provider} 로그인 화면을 여는 중입니다.`);
-      await client.signInWithOAuth(provider);
+      await client.signInWithOAuth(provider, { loginHome:home === "coach" ? "coach" : "member" });
       return;
     } catch (error) {
       finishOAuthLogin();

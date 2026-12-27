@@ -613,7 +613,7 @@
     });
   }
 
-  function saveSession(session) {
+  function saveSession(session, home = "") {
     if (!session?.access_token) return null;
     const rawExpiresAt = Number(session.expires_at || 0);
     const normalized = {
@@ -624,6 +624,7 @@
         ? (rawExpiresAt < 1_000_000_000_000 ? rawExpiresAt * 1000 : rawExpiresAt)
         : (session.expires_in ? Date.now() + Number(session.expires_in) * 1000 : 0),
       provider: session.provider || storedProvider() || "Supabase",
+      ...(home ? { loginHome: { mode: home, at: Date.now() } } : {}),
     };
     writeStoredSession(normalized);
     return normalized;
@@ -750,7 +751,30 @@
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   }
 
-  async function createOAuthPkcePair(provider = "") {
+  function attemptedHome(verifier) {
+    for (const storage of authSessionStores()) {
+      try {
+        if (storage.getItem(oauthCodeVerifierKey) !== verifier) continue;
+        const a = JSON.parse(storage.getItem(oauthAttemptKey) || "null");
+        if (a?.provider !== "naver" || !Number.isSafeInteger(a.startedAt) ||
+            a.startedAt > Date.now() || Date.now() - a.startedAt >= oauthAttemptMaxAgeMs) return "";
+        return ["coach", "member"].includes(a.home) ? a.home : "";
+      } catch { return ""; }
+    }
+    return "";
+  }
+
+  function takeLoginHome(session) {
+    const now = getSession();
+    if (!now?.access_token || now.access_token !== session?.access_token || !now.loginHome) return "";
+    const { loginHome, ...rest } = now;
+    writeStoredSession(rest);
+    const age = Date.now() - loginHome.at;
+    return Number.isSafeInteger(age) && age >= 0 && age < 120000 &&
+      ["coach", "member"].includes(loginHome.mode) ? loginHome.mode : "";
+  }
+
+  async function createOAuthPkcePair(provider = "", home = "") {
     const bytes = new Uint8Array(48);
     window.crypto?.getRandomValues?.(bytes);
     const verifier = base64Url(bytes);
@@ -762,6 +786,7 @@
       try {
         storage.setItem(oauthAttemptKey, JSON.stringify({
           provider: providerKey(provider),
+          ...(home ? { home } : {}),
           startedAt: Date.now(),
         }));
       } catch (error) { /* fallback storage may still work */ }
@@ -815,7 +840,7 @@
       emitClientError("oauth_code_exchange", error);
       throw error;
     }
-    const session = saveSession({ ...payload, provider: storedProvider() || "Supabase" });
+    const session = saveSession({ ...payload, provider: storedProvider() || "Supabase" }, attemptedHome(verifier));
     if (!session || getSession()?.access_token !== session.access_token) {
       const error = new Error("oauth_session_storage_failed");
       clearOAuthStorageValue();
@@ -1731,7 +1756,8 @@
       clearOAuthStorageValue();
       nativeOAuthInFlightProvider = "";
     }
-    const pkce = await createOAuthPkcePair(key);
+    const home = key === "naver" && ["member", "coach"].includes(options.loginHome) ? options.loginHome : "";
+    const pkce = await createOAuthPkcePair(key, home);
     const redirectTo = options.redirectTo || (isNativeApp()
       ? nativeOAuthBridgeRedirect()
       : `${window.location.origin}${window.location.pathname}${window.location.search}`);
@@ -2255,6 +2281,7 @@
     refreshSession,
     ensureSession,
     consumeOAuthRedirect,
+    takeLoginHome,
     flushOAuthProviderCredentialCapture,
     getNativeOAuthObservations: () => nativeOAuthObservations.map((item) => ({ ...item })),
     signInWithOAuth,

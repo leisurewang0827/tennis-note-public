@@ -56,10 +56,16 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
     }
     const { user, profile, coachRole } = await client.selectCurrentProfile();
     if (r4Attempt !== undefined && !window.TennisNoteScopedCoachApp.accepts(r4Attempt)) return false;
+    const owns = () => client === window.TennisNoteDataClient && user?.id && user.id === client.sessionSubject(session)
+      && user.id === client.sessionSubject() && profile?.id && profile.status === "active";
+    if (!owns()) return false;
     const scopedOpened = await window.TennisNoteScopedCoachApp?.activate({user,profile,coachRole,attempt:r4Attempt});
     if (r4Attempt !== undefined && !window.TennisNoteScopedCoachApp.accepts(r4Attempt)) return false;
+    if (!owns()) return false;
     if (scopedOpened) return true;
-    if (!profile || !canUseCoachAppProfile(profile, coachRole)) {
+    if (!canUseCoachAppProfile(profile, coachRole) || !coachRole?.id || !coachRole.branch_id ||
+        coachRole.user_id !== profile.id || (coachRole.employment_status || "active") !== "active" ||
+        coachRole.archived_at || coachRole.deleted_at) {
       resetCoachSettlementHistory();
       renderCoachSettlementHistory();
       state.coach = null;

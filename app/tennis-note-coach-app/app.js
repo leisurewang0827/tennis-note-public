@@ -515,7 +515,7 @@ async function initCoachApp() {
     || window.location.hash.includes("access_token=")
   );
   if (oauthReturnPending) document.body.classList.add("coach-session-restoring");
-  if (hasStoredSession && state.coach && state.coach.authUserId === client.sessionSubject()) openCoachApp(false);
+  if (hasStoredSession) document.body.classList.add("coach-session-restoring");
   hideCoachBrandSplash();
   void (async () => {
     await syncLiveSchedulePolicy(state.coach?.branchId || "");

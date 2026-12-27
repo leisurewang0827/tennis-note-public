@@ -5,7 +5,7 @@
 
 function bindAccountEvents() {
   $$("[data-login-provider]").forEach((button) => {
-    button.addEventListener("click", () => login(button.dataset.loginProvider));
+    button.addEventListener("click", () => login(button.dataset.loginProvider, button.dataset.loginHome));
   });
   $("#memberEmailLoginForm")?.addEventListener("submit", loginWithEmail);
   $("#memberEmailSignupForm")?.addEventListener("submit", signUpWithEmail);
