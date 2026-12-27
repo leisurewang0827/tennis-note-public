@@ -118,14 +118,26 @@ const memberRefundActions = (() => {
     form(true, review, p.requiresPolicyFallbackConfirmation);
     message("신청 사유를 입력한 후 접수해 주세요.");
   }
+  const memberReviewReasons = ["결제 내역을 다시 확인해 주세요.", "상품과 수업 구분을 확인해 주세요.", "회원권 발급 상태를 확인해 주세요.", "추가 확인을 위해 지점에 문의해 주세요."];
+  function validReview(request) {
+    return request?.reviewOnly === true && ["submitted","reviewing","rejected"].includes(request.status)
+      && typeof request.requestId === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(request.requestId)
+      && Number.isSafeInteger(request.revision) && request.revision > 0;
+  }
   function status(f, request) {
     guard(f);
+    if (!f.ticket) requireMatch(validReview(request));
     const label = memberRefundRequestStatus(request.status);
     f.preview = null;
     unknown.delete(f.key);
     $("#memberRefundRequestReason").value = "";
     form(false);
     content((f.ticket ? "회원 환불 신청" : "2인 수업 · 회원권 발급 전 환불 검토") + " · " + label.label);
+    if (!f.ticket && request.status === "rejected") {
+      const reason = memberReviewReasons.includes(request.rejectionReason) ? request.rejectionReason : memberReviewReasons[3];
+      message("검토가 종료되었습니다. 환불이 실행되지 않았습니다. 안내 사유 · " + reason);
+      return;
+    }
     message(!f.ticket && ["submitted","reviewing"].includes(request.status)
       ? "검토 요청을 접수했습니다. 환불 여부와 금액은 아직 정해지지 않았습니다." : label.detail);
   }
@@ -276,7 +288,9 @@ const memberRefundActions = (() => {
       guard(f);
       const actual = await (f.ticket ? history(f) : unissued(f));
       guard(f);
-      requireMatch(actual?.status && (f.ticket ? !response?.request?.requestId || actual.id === response.request.requestId : actual.reviewOnly === true));
+      requireMatch(actual?.status && (f.ticket ? !response?.request?.requestId || actual.id === response.request.requestId : validReview(actual) &&
+        (!response || (validReview(response) && actual.requestId === response.requestId &&
+          (actual.revision > response.revision || (actual.revision === response.revision && actual.status === response.status))))));
       status(f, actual);
     } catch (e) { stop(f,e); }
     finally {

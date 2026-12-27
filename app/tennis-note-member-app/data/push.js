@@ -3,6 +3,50 @@
 // 서버(Supabase)에 붙는다. 권한은 여기가 아니라 RLS 정책이 책임진다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+let bankCheckBusy = false;
+async function checkBankHeartbeat() {
+  if (bankCheckBusy || !bankNotificationAdminAllowed()) return;
+  const plugin = nativeBankNotificationBridgePlugin();
+  const owner = memberGroupActor();
+  const client = window.TennisNoteDataClient;
+  const token = client?.getSession?.()?.access_token;
+  const branchId = state.member?.branchId || currentLiveTicket()?.branchId || "";
+  const role = state.member?.role;
+  const button = $("#bankHeartbeatCheck");
+  const card = $("#bankNotificationBridgeCard");
+  const current = () => owner?.() && bankNotificationAdminAllowed() && role === state.member?.role
+    && token && token === client?.getSession?.()?.access_token && card && !card.hidden && card.isConnected
+    && button === $("#bankHeartbeatCheck") && !button?.hidden && document.visibilityState !== "hidden";
+  if (!current() || !plugin?.getStatus || !plugin?.checkHeartbeat) {
+    showToast("관리자 로그인과 등록된 지점, 앱 버전을 확인해 주세요.");
+    return;
+  }
+  bankCheckBusy = true;
+  if (button) button.disabled = true;
+  try {
+    const before = await plugin.getStatus();
+    if (!current()) return;
+    if (before?.configured !== true || !(Number(before.accountRevision) > 0)) {
+      showToast("등록된 기기와 계좌 설정을 확인해 주세요.");
+      return;
+    }
+    const snapshot = await plugin.checkHeartbeat({branchId});
+    if (!current()) return;
+    if (!snapshot?.configured || snapshot.accountRevision !== before.accountRevision
+        || snapshot.permissionGranted !== before.permissionGranted) throw new Error("context");
+    bankNotificationBridgeState = snapshot;
+    renderBankNotificationBridge();
+  } catch {
+    if (!current()) return;
+    bankNotificationBridgeState = { ...bankNotificationBridgeState, connectionCheck: "failed" };
+    renderBankNotificationBridge();
+    showToast("연결을 확인하지 못했습니다. 앱 버전과 네트워크를 확인해 주세요.");
+  } finally {
+    bankCheckBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
 async function connectBankNotificationBridge() {
   if (!bankNotificationAdminAllowed()) return;
   const client = window.TennisNoteDataClient;
@@ -11,21 +55,24 @@ async function connectBankNotificationBridge() {
     showToast("관리자 로그인과 Android 앱 연결을 확인해 주세요.");
     return;
   }
-  const currentStatus = await plugin.getStatus().catch(() => ({}));
+  const owner = memberGroupActor();
+  if (!owner?.() || bankCheckBusy) return;
+  const currentStatus = await plugin.getStatus().catch(() => null);
+  if (!owner() || !bankNotificationAdminAllowed() || typeof currentStatus?.configured !== "boolean") return;
   const repairRequired = currentStatus.repairRequired === true
     || currentStatus.remoteDisabled === true
     || String(currentStatus.lastError || "").includes("repair_required")
     || String(currentStatus.lastError || "").includes("feature_disabled")
     || String(currentStatus.lastError || "").includes("device_unauthorized");
+  if (currentStatus.configured && (!currentStatus.permissionGranted || repairRequired || currentStatus.remoteDisabled)
+      && !window.confirm("알림 접근 허용이나 재연결 시 미전송 알림이 전송될 수 있습니다. 계속하시겠습니까?")) return;
   if (currentStatus.configured === true && currentStatus.permissionGranted !== true && !repairRequired) {
     await plugin.openNotificationAccessSettings?.();
     await refreshBankNotificationBridge();
     return;
   }
   if (currentStatus.configured === true && currentStatus.permissionGranted === true && !repairRequired) {
-    await plugin.flush?.();
-    await refreshBankNotificationBridge();
-    showToast("입금 알림 연결 상태를 확인했습니다.");
+    await checkBankHeartbeat();
     return;
   }
   const branchId = String(currentLiveTicket()?.branchId || "");

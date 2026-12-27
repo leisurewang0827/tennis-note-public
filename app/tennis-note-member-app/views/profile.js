@@ -21,24 +21,40 @@ function renderBankNotificationBridge() {
     || String(bridge.lastError || "").includes("repair_required")
     || String(bridge.lastError || "").includes("feature_disabled")
     || String(bridge.lastError || "").includes("device_unauthorized");
+  let check = $("#bankHeartbeatCheck");
+  if (!check && button) {
+    check = document.createElement("button");
+    check.id = "bankHeartbeatCheck";
+    check.type = "button";
+    check.className = "small-button";
+    check.textContent = "연결만 확인";
+    check.style.minHeight = "44px";
+    check.addEventListener("click", () => { void checkBankHeartbeat(); });
+    button.before(check);
+  }
+  if (check) check.hidden = !configured;
   const pendingCount = Math.max(0, Number(bridge.pendingCount || 0));
-  card.classList.toggle("is-enabled", configured && permissionGranted && !repairRequired);
+  const online = configured && bridge.connectionCheck === "online" && !repairRequired;
+  card.classList.toggle("is-enabled", online && permissionGranted && !repairRequired);
   card.classList.toggle("is-denied", configured && !permissionGranted);
   if (status) {
-    status.textContent = repairRequired
-      ? "계좌 변경 후 다시 연결 필요"
-      : configured && permissionGranted
-        ? `입금 알림 연결됨${pendingCount ? ` · 전송 대기 ${pendingCount}건` : ""}`
-        : configured ? "휴대폰 알림 접근을 허용해 주세요" : "이 기기는 아직 연결되지 않았습니다";
+    status.textContent = !configured ? "기기 미등록" : online ? "서버 응답 확인"
+      : bridge.connectionCheck === "rejected" ? "서버 연결 거절"
+      : bridge.connectionCheck === "failed" || bridge.connectionCheck === "invalid" ? "서버 연결 확인 실패"
+      : "서버 연결 미확인";
   }
   if (detail) {
-    detail.textContent = repairRequired
-      ? "관리자 웹에서 계좌가 변경되어 기존 연결을 안전하게 중단했습니다. 다시 연결해 주세요."
-      : configured && permissionGranted
-        ? "정확히 일치한 입금만 자동 확인하며 일부·초과·지연 입금은 관리자 검토로 남습니다."
-        : "우리은행·카카오뱅크 알림의 금액과 입금자만 읽으며 알림 원문은 서버에 저장하지 않습니다.";
+    const last = Date.parse(bridge.lastHeartbeatAt || "");
+    const time = Number.isFinite(last) ? new Date(last).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) : "기록 없음";
+    detail.textContent = `알림 접근 권한 ${permissionGranted ? "허용" : "미허용"} · 마지막 신호(한국 시간) ${time} · 미전송 ${pendingCount}건`
+      + (repairRequired ? " · 기존 연결 설정 확인 필요" : "")
+      + (configured ? ". 연결 확인은 입금 알림을 보내지 않습니다." : "")
+      + (pendingCount > 0 ? " 신규 알림 수신 시 대기 중인 건도 전송될 수 있습니다." : "");
   }
-  if (button) button.textContent = repairRequired ? "다시 연결" : configured && permissionGranted ? "지금 확인" : configured ? "알림 접근 허용" : "이 기기 연결";
+  if (button) {
+    button.hidden = configured && permissionGranted && !repairRequired;
+    button.textContent = repairRequired ? "다시 연결" : configured ? "알림 접근 허용" : "이 기기 연결";
+  }
 }
 
 function renderMemberRuntimeDiagnostics() {

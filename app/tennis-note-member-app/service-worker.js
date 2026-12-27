@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-member-pwa-v709-feedback-ux-1";
+const CACHE_NAME = "tennis-note-member-pwa-v715-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
   "../shared/tennisnote-payment-activity.js?v=payment-policy-1",
@@ -28,9 +28,9 @@ const APP_SHELL = [
   "./domain/onboarding.js?v=1.0.634",
   "./views/home.js?v=1.0.634",
   "./views/schedule.js?v=1.0.634",
-  "./views/profile.js?v=1.0.634",
+  "./views/profile.js?v=6497954d7031dc42",
   "./views/tickets.js?v=e3d511f2992cc041",
-  "./actions/refunds.js?v=40711d82ca08c0b6",
+  "./actions/refunds.js?v=87eb40c063a5e53d",
   "./views/products.js?v=1.0.634",
   "./views/journal.js?v=1.0.634",
   "./views/curriculum.js?v=1.0.634",
@@ -45,7 +45,7 @@ const APP_SHELL = [
   "./events/home.js?v=1.0.634",
   "./data/auth.js?v=0135a2027013276c",
   "./data/sync.js?v=55c5c0fffded8a36",
-  "./data/push.js?v=1.0.634",
+  "./data/push.js?v=2154ca5fcf7c7143",
   "./data/payment.js?v=7d87b9a2227825f8",
   "./data/journal.js?v=1.0.634",
   "./data/tickets.js?v=member-native-e1c0e31eff4e",
@@ -89,7 +89,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.709&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.715&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",
