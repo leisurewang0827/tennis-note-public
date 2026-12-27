@@ -1019,8 +1019,6 @@ let bankTransferPaymentIdForCancel = "";
 
 const pendingPaymentCancelInFlight = new Set();
 
-let memberScheduleV2WorkspaceCache = null;
-let memberScheduleV2RequestSequence = 0;
 let memberChangeCandidateRequestSequence = 0;
 let memberPurchaseDirectoryCache = null;
 let memberPurchaseDirectoryRequestSequence = 0;
@@ -1124,7 +1122,7 @@ let memberConnectivityHideTimer = 0;
 let memberScheduleRevisionWatcher = null;
 async function initApp() {
   registerPwaServiceWorker();
-  window.TennisNoteModeTransition?.warm("../tennis-note-coach-app/index.html?v=1.0.627");
+  window.TennisNoteModeTransition?.warm("../tennis-note-coach-app/index.html?v=1.0.673");
   void refreshMemberRuntimeDiagnostics();
   registerPwaInstallPrompt();
   purgeLegacyDemoStorage();
@@ -1178,7 +1176,7 @@ async function initApp() {
   } catch (error) {
     const status = $("#memberEmailLoginStatus");
     if (status && isTransientNetworkError(error)) status.textContent = identityErrorMessage(error);
-    else if (status && oauthReturnPending) status.textContent = oauthLoginErrorMessage(error);
+    else if (status && (oauthReturnPending || error?.code === "bad_oauth_state")) status.textContent = oauthLoginErrorMessage(error);
   }
   setMemberSessionRestoring(false);
   if (emailPasswordRecoveryPending) {
@@ -1209,7 +1207,7 @@ async function initApp() {
 }
 
 window.__TENNIS_NOTE_MEMBER_APP_RUNTIME__ = Object.freeze({
-  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.627",
+  version: window.TENNIS_NOTE_RELEASE?.version || "1.0.634",
   loadedAt: new Date().toISOString(),
 });
 sessionStorage.setItem(

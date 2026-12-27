@@ -80,11 +80,23 @@
     }
   }
 
+  function diagnosticOrigin(value) {
+    if (!value || !["member", "coach"].includes(value.surface)
+        || typeof value.version !== "string" || !/^1\.0\.\d{1,6}$/.test(value.version)
+        || typeof value.releaseId !== "string" || !/^\d{4}\.\d{2}\.\d{2}\.\d{2,4}$/.test(value.releaseId)) return null;
+    return { surface: value.surface, version: value.version, releaseId: value.releaseId };
+  }
+
+  function sameOrigin(a, b) {
+    return a?.surface === b?.surface && a?.releaseId === b?.releaseId && a?.version === b?.version;
+  }
+
   function queueDiagnostic(payload) {
+    const origin = diagnosticOrigin({ surface, version: release.version, releaseId: release.releaseId });
     const rows = readQueue();
-    const duplicate = rows.find((row) => row.fingerprint === payload.fingerprint && Date.now() - row.capturedAt < 60_000);
+    const duplicate = rows.find((row) => row.fingerprint === payload.fingerprint && sameOrigin(row.origin, origin) && Date.now() - row.capturedAt < 60_000);
     if (duplicate) duplicate.occurrences = Math.min(Number(duplicate.occurrences || 1) + 1, 20);
-    else rows.push({ ...payload, capturedAt: Date.now(), occurrences: 1 });
+    else rows.push({ ...payload, origin, capturedAt: Date.now(), occurrences: 1 });
     writeQueue(rows);
     void flushQueue();
   }
@@ -170,13 +182,15 @@
   }
 
   async function sendQueuedDiagnostic(row) {
+    const origin = diagnosticOrigin(row.origin);
     return client.invokeFunction("tennisnote-client-error-report", {
       body: {
-        surface,
+        surface: origin?.surface || surface,
         category: row.category,
         stage: row.stage,
         code: row.code,
-        message: row.message,
+        message: row.stage === "payment_window_response" && row.code === "failure_type_pg"
+          ? "결제대행사 오류 응답 [failure_type_pg]" : row.message,
         status: row.status || 0,
         provider: row.provider || "unknown",
         source: row.source || "",
@@ -184,9 +198,9 @@
         column: row.column || 0,
         fingerprint: row.fingerprint,
         occurrences: row.occurrences || 1,
-        pagePath: `${location.pathname}${location.hash || ""}`,
-        appVersion: release.version || "",
-        releaseId: release.releaseId || "",
+        pagePath: origin ? (origin.surface === "coach" ? "/tennis-note-coach-app/" : "/") : `${location.pathname}${location.hash || ""}`,
+        appVersion: origin?.version || release.version || "",
+        releaseId: origin?.releaseId || release.releaseId || "",
         deviceContext: platformContext(),
       },
     });
@@ -197,12 +211,19 @@
     const rows = readQueue();
     if (!rows.length) return;
     flushing = true;
-    const remaining = [...rows];
     try {
-      while (remaining.length) {
-        await sendQueuedDiagnostic(remaining[0]);
-        remaining.shift();
-        writeQueue(remaining);
+      for (let i = 0; i < maxQueueSize; i += 1) {
+        const sent = readQueue()[0];
+        if (!sent) break;
+        await sendQueuedDiagnostic(sent);
+        const latest = readQueue();
+        const index = latest.findIndex((entry) => entry.fingerprint === sent.fingerprint
+          && entry.capturedAt === sent.capturedAt && sameOrigin(entry.origin, sent.origin));
+        if (index < 0) continue;
+        const extra = Number(latest[index].occurrences || 1) - Number(sent.occurrences || 1);
+        if (extra > 0) latest[index].occurrences = extra;
+        else latest.splice(index, 1);
+        writeQueue(latest);
       }
     } catch (_) {
       // Keep unsent diagnostics for the next online/app-focus attempt.

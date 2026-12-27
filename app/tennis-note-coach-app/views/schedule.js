@@ -590,7 +590,7 @@ function renderLessonEditModal() {
     const roleId = currentCoachRoleId();
     const branchId = state.coach?.branchId;
     window.TennisNoteOneDayFeedback?.mount({
-      target, bookingId: guest.serverOneDayBookingId, client: window.TennisNoteDataClient,
+      target, bookingId: guest.serverOneDayBookingId, lessonDate: guest.lessonDate, client: window.TennisNoteDataClient,
       isCurrent: () => state.editingLessonId === guest.id
         && Boolean(roleId) && currentCoachRoleId() === roleId
         && guest.coachRoleId === roleId && state.coach?.branchId === branchId,

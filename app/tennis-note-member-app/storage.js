@@ -219,7 +219,7 @@ function loadAdminSchedulePolicy() {
   } catch {
     localStorage.removeItem(adminStorageKey);
   }
-  const workspace = memberScheduleV2WorkspaceCache?.workspace;
+  const workspace = memberScheduleMemory.workspaceEntry?.workspace;
   if (!workspace?.coaches?.length) return resolved;
   const serverCoaches = workspace.coaches.map((coach, coachIndex) => {
     const serverLaneOrder = Number(coach.laneOrder);

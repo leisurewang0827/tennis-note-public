@@ -144,13 +144,13 @@ async function prepareChangeRequestSource(preferredLessonId = "") {
   if (alreadyAvailableSource?.couponBooking) return alreadyAvailableSource.id;
   const hasFalseInitialSource = sources.some((lesson) => lesson.regularInitialBooking) && !futureLessons.length;
   const preferredSourceMissing = Boolean(preferredLessonId) && !sources.some((lesson) => lesson.id === preferredLessonId);
-  const workspaceNeedsRefresh = !memberScheduleV2WorkspaceCache?.workspace
+  const workspaceNeedsRefresh = !memberScheduleMemory.workspaceEntry?.workspace
     || !state.scheduleV2WorkspaceLoaded
     || activeMemberScheduleLoadState() !== "ready"
     || hasFalseInitialSource
     || preferredSourceMissing;
   if (workspaceNeedsRefresh && state.dataMode === "live" && state.member?.profileId) {
-    memberScheduleV2WorkspaceCache = null;
+    memberScheduleMemory.workspaceEntry = null;
     await syncMemberScheduleV2(state.profile, { force: true });
     sources = currentScheduledLessonsForChange();
     futureLessons = loadedFutureScheduledLessonsForChange();

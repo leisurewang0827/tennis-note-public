@@ -964,13 +964,9 @@ async function syncCoachSettlementFromServer() {
   const stillCurrent = () => requestSequence === coachSettlementRequestSequence && coachSettlementReconciliationScopeSignature(scope)
     === coachSettlementReconciliationScopeSignature();
   try {
-    const result = await client.rpc("tn_coach_settlement_scope_v2", {
-      target_branch_id: scope.branchId,
-      target_coach_role_id: scope.coachRoleId,
-      target_month: scope.settlementMonth,
-    });
+    const result = await window.TennisNoteSettlementPolicy.readProjection(client, scope);
     if (!stillCurrent()) return false;
-    state.coachSettlement = window.TennisNoteSettlementAdjustment.effectiveProjection(result, scope);
+    state.coachSettlement = result;
     return true;
   } catch (error) {
     if (!stillCurrent()) return false;
@@ -1366,3 +1362,65 @@ async function submitCoachSettlementReconciliation() {
     }
   }
 }
+
+async function syncCoachPaymentActivity(paymentId = "", force = false) {
+  const actor = String(state.liveProfileId || "");
+  const owner = String(state.coach?.coachRoleId || "");
+  const branch = String(state.coach?.branchId || "");
+  if (!owner || state.paymentActivityOwner !== owner || state.paymentActivity?.branchId !== branch) {
+    state.paymentActivity = null;
+    if ($("#coachPaymentActivity")) $("#coachPaymentActivity").textContent = "담당 회원 결제 정보를 확인하고 있습니다.";
+  }
+  const feature = window.TennisNotePaymentActivity;
+  const client = window.TennisNoteDataClient;
+  if (!actor || !owner || !branch || !feature || !client?.getSession?.()?.access_token || state.paymentActivityLoading === owner) return false;
+  const current = () => String(state.liveProfileId || "") === actor && String(state.coach?.coachRoleId || "") === owner && String(state.coach?.branchId || "") === branch && Boolean(client.getSession?.()?.access_token);
+  state.paymentActivityLoading = owner;
+  try {
+    const payload = await feature.read(client, { role: "coach", actorKey: actor, ownerKey: owner, branchId: branch, paymentId, force: force || Boolean(paymentId), isCurrent: current });
+    if (!payload || !current()) return false;
+    if (paymentId && (payload.rows.length !== 1 || String(payload.rows[0]?.id || "") !== paymentId)) return false;
+    state.paymentActivity = payload;
+    state.paymentActivityOwner = owner;
+    const host = $("#coachPaymentActivity");
+    if (host) host.innerHTML = feature.markup(payload, "coach");
+    return true;
+  } catch {
+    if (current() && $("#coachPaymentActivity")) $("#coachPaymentActivity").textContent = "담당 회원 결제 정보를 확인하지 못했습니다.";
+    return false;
+  } finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
+}
+
+let coachSettlementPolicyWatcher = null;
+function stopCoachSettlementPolicyWatcher() {
+  coachSettlementPolicyWatcher?.dispose(); coachSettlementPolicyWatcher = null;
+}
+function ensureCoachSettlementPolicyWatcher() {
+  if (coachSettlementPolicyWatcher) return;
+  coachSettlementPolicyWatcher = window.TennisNoteSettlementPolicy.watch({
+    client: () => window.TennisNoteDataClient,
+    scope: () => ({ ...coachSettlementReconciliationScope(), contextKey: JSON.stringify([
+      state.coach?.coachRoleId, state.coach?.branchId, window.TennisNoteDataClient?.getSession?.()?.access_token]) }),
+    visible: () => !document.hidden && $("#coachSettlementModal")?.hidden === false
+      && Boolean(state.coach?.coachRoleId && window.TennisNoteDataClient?.getSession?.()?.access_token),
+    stale(message) {
+      // Also invalidate an earlier non-watcher fetch before it can apply a stale amount.
+      coachSettlementRequestSequence += 1;
+      state.coachSettlement = null; state.coachSettlementLoading = false; state.coachSettlementError = message;
+      renderCoachSettlement();
+    },
+    accept(view, scope) {
+      state.coachSettlementLoading = false;
+      if (["UNCONFIRMED", "LOCKED"].includes(view.state)) {
+        state.coachSettlement = window.TennisNoteSettlementPolicy.project(view, scope);
+        state.coachSettlementError = "";
+      } else {
+        state.coachSettlement = null;
+        state.coachSettlementError = view.state === "LOCKED" ? "이미 확정된 월입니다. 아래 확정 이력의 원래 금액을 확인해 주세요."
+          : "정산 기준 확인 필요 · 결제·기간 근거를 확인해 주세요.";
+      }
+      renderCoachSettlement();
+    },
+  });
+}
+window.addEventListener("pagehide", stopCoachSettlementPolicyWatcher);

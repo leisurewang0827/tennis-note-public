@@ -59,9 +59,9 @@ async function readMemberLessonsFromServer(profile = null, options = {}) {
   const client = window.TennisNoteDataClient;
   const profileId = profile?.id || state.member?.profileId || "";
   if (!client?.rpc || !client.getSession?.()?.access_token || !profileId) return false;
-  const requestId = options.requestId || ++memberScheduleV2RequestSequence;
+  const requestId = options.requestId || ++memberScheduleMemory.sequence;
   if (await syncMemberScheduleV2(profile, { ...options, requestId })) return true;
-  if (requestId !== memberScheduleV2RequestSequence
+  if (requestId !== memberScheduleMemory.sequence
     || (options.homeReadKey && options.homeReadKey !== memberHomeScheduleReadKey(profileId))) return false;
   if (state.scheduleV2SyncErrorCode && state.scheduleV2SyncErrorCode !== "member_schedule_load_failed") {
     state.liveLessonsLoaded = true;
@@ -104,6 +104,7 @@ async function syncMemberNotificationsFromServer(profile = null) {
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const previousKey = state.lastLiveNotificationKey;
     state.liveNotifications = notifications;
+    void syncMemberPaymentActivity(Boolean(notifications[0] && `${notifications[0].id}:${notifications[0].status}` !== state.lastLiveNotificationKey));
     const latest = notifications[0];
     const latestKey = latest ? `${latest.id}:${latest.status}` : "";
     if (latest && latestKey !== state.lastLiveNotificationKey) {
@@ -324,16 +325,16 @@ async function hydrateMemberWorkspaceSessionSnapshots(client, workspace = {}, pr
 
 async function syncMemberScheduleV2(profile = null, options = {}) {
   const client = window.TennisNoteDataClient;
-  const requestId = options.requestId || ++memberScheduleV2RequestSequence;
+  const requestId = options.requestId || ++memberScheduleMemory.sequence;
   const home = !options.week && activeMemberViewId() === "homeView";
   const context = memberScheduleV2Context(profile, home ? { startDate: localDateKey() } : options.week || activeMemberWeek());
   context.home = home;
   if (home) context.key = `home:${context.key}`;
   const { profileId, week, workspaceEndDate, key: cacheKey } = context;
   if (!client?.rpc || !client.getSession?.()?.access_token || !profileId) return false;
-  const cached = home ? null : memberScheduleV2WorkspaceCache;
+  const cached = home ? null : memberScheduleMemory.workspaceEntry;
   if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
-    if (requestId !== memberScheduleV2RequestSequence) return false;
+    if (requestId !== memberScheduleMemory.sequence) return false;
     const identityIssue = memberScheduleIdentityIssue(cached.workspace, cached.integrity, profileId);
     if (identityIssue) return rejectMemberScheduleIdentity(identityIssue, cached.integrity);
     state.scheduleV2Integrity = cached.integrity || null;
@@ -353,7 +354,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
   try {
     let homeResult = null;
     const [workspace, releasedMakeupSlots, oneDaySlots, ownOneDayBookingIds, integrity] = await Promise.all([
-      home ? loadMemberHomeScheduleWorkspace(client, context, () => requestId === memberScheduleV2RequestSequence
+      home ? loadMemberHomeScheduleWorkspace(client, context, () => requestId === memberScheduleMemory.sequence
         && String(state.member?.profileId || "") === String(profileId)
         && (!options.homeReadKey || options.homeReadKey === memberHomeScheduleReadKey(profileId)))
         .then((result) => { homeResult = result; return result.workspace; }) : client.rpc("tn_schedule_v2_member_workspace", {
@@ -365,10 +366,10 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
       loadMemberOwnOneDayBookingIds(client, profileId),
       client.rpc("tn_current_member_schedule_integrity", {}).catch(() => null),
     ]);
-    if (requestId !== memberScheduleV2RequestSequence) return false;
+    if (requestId !== memberScheduleMemory.sequence) return false;
     if (!workspace?.actorUserId || !Array.isArray(workspace.lessons)) return false;
     await hydrateMemberWorkspaceSessionSnapshots(client, workspace, profileId);
-    if (requestId !== memberScheduleV2RequestSequence) return false;
+    if (requestId !== memberScheduleMemory.sequence) return false;
     const branchIds = [...new Set((workspace.branches || []).map((branch) => branch.id).filter(Boolean))];
     const operationDays = (await Promise.all(branchIds.map((branchId) => (
       client.rpc("tn_schedule_v2_operation_days_between", {
@@ -377,7 +378,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
         target_to: workspaceEndDate,
       }).catch(() => [])
     )))).flat();
-    if (requestId !== memberScheduleV2RequestSequence) return false;
+    if (requestId !== memberScheduleMemory.sequence) return false;
     workspace.operationDays = operationDays;
     if (home && options.homeReadKey && options.homeReadKey !== memberHomeScheduleReadKey(profileId)) return false;
     state.scheduleOperationDays = operationDays;
@@ -413,7 +414,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
     );
     if (applied && home) captureMemberHomeSchedule(workspace, context, homeResult.completeTicketIds);
     if (applied && !home) {
-      memberScheduleV2WorkspaceCache = confirmed;
+      memberScheduleMemory.workspaceEntry = confirmed;
       state.scheduleV2LoadedKey = cacheKey;
     }
     return applied;
@@ -433,10 +434,10 @@ async function syncMemberLessonsFromServer(profile = null, options = {}) {
   }
   const key = memberHomeScheduleReadKey(profile?.id || state.member?.profileId);
   const pending = memberHomeScheduleInFlight;
-  if (pending?.key === key && pending.requestId === memberScheduleV2RequestSequence) return pending.promise;
+  if (pending?.key === key && pending.requestId === memberScheduleMemory.sequence) return pending.promise;
   if (!options.force && memberHomeScheduleAuthority()) return true;
   memberHomeScheduleSnapshot = null;
-  const requestId = options.requestId || ++memberScheduleV2RequestSequence;
+  const requestId = options.requestId || ++memberScheduleMemory.sequence;
   const flight = { key, requestId, promise: null };
   memberHomeScheduleInFlight = flight;
   flight.promise = readMemberLessonsFromServer(profile, { ...options, requestId, homeReadKey: key });
@@ -644,38 +645,103 @@ async function syncMemberChangeRequestsFromServer(profile = null) {
   }
 }
 
-async function syncMemberGroupAccountFromServer(profile = null) {
+let memberGroupReadSerial = 0;
+function memberGroupActor() {
+  const client = window.TennisNoteDataClient;
+  const member = state.member;
+  const profile = member?.profileId;
+  const session = client?.getSession?.();
+  const authId = client?.sessionSubject?.(session) || session?.user?.id;
+  const branch = () => state.member?.branchId || currentLiveTicket()?.branchId || "";
+  const selected = () => document.getElementById("branchLinkSelection")?.value || "";
+  const oldBranch = branch(), oldChoice = selected();
+  if (!profile || !authId || !session?.access_token || state.dataMode !== "live" || profile !== state.liveProfileId
+      || authId !== member.authUserId) return null;
+  return () => {
+    const now = client.getSession?.();
+    return window.TennisNoteDataClient === client && !!now?.access_token && state.dataMode === "live"
+      && (client.sessionSubject?.(now) || now.user?.id) === authId
+      && member === state.member && state.member.profileId === profile && state.liveProfileId === profile
+      && state.member.authUserId === authId && branch() === oldBranch && selected() === oldChoice;
+  };
+}
+
+function memberPairTicketReady(ticket, group = state.groupAccount) {
+  if (!ticket?.id || !ticket.groupAccountId || group?.id !== ticket.groupAccountId || group.demoOnly
+      || group.branchId !== ticket.branchId || !ticket.branchId || group.status !== "active"
+      || (state.member?.branchId && state.member.branchId !== ticket.branchId)
+      || !memberGroupActor() || group.profileId !== state.member.profileId
+      || (group.coachRoleId && group.coachRoleId !== ticket.coachRoleId)
+      || !Array.isArray(group.members) || group.members.length !== 2
+      || !group.members.every(item => item.userId) || group.members[0].userId === group.members[1].userId
+      || !group.members.some(item => item.userId === state.member.profileId && item.canPay === true)) return false;
+  return group.paymentMode === "separate" || (group.paymentMode === "representative" && group.members.every(item => item.canPay === true));
+}
+
+function pairRenewalGroupReady(product) {
+  const flow = purchaseFlowState();
+  if (state.dataMode !== "live" || flow.purchasePurpose !== "renew_same" || Number(product?.groupSize) !== 2) return true;
+  const ticket = purchaseFlowSourceTicket();
+  return ticket?.id === flow.renewalTicketId && ticket?.branchId === product.branchId && memberPairTicketReady(ticket);
+}
+
+function replaceMemberGroup(group) {
+  const was = state.groupAccount;
+  state.groupAccount = group;
+  if (!group || !was || was.id !== group.id || was.paymentMode !== group.paymentMode || was.profileId !== group.profileId
+      || was.branchId !== group.branchId || JSON.stringify(was.members) !== JSON.stringify(group.members)) {
+    state.membershipPricingQuotes = Object.fromEntries(Object.entries(state.membershipPricingQuotes || {})
+      .filter(([, value]) => !value?.groupAccountId && value?.groupCollectionContractVersion !== 1));
+  }
+}
+
+async function syncMemberGroupAccountFromServer(profile = null, exactTicket = null, accepts = null, setupGroupId = "") {
   const client = window.TennisNoteDataClient;
   const profileId = profile?.id || state.member?.profileId || "";
-  if (!client?.readiness?.().ready || !client.selectRows || !profileId) return false;
+  const actor = memberGroupActor();
+  if (!actor || profileId !== state.member.profileId || !client?.readiness?.().ready || !client.selectRows) return false;
+  const flowTicket = () => state.purchaseFlow?.open && state.purchaseFlow.purchasePurpose === "renew_same" ? purchaseFlowSourceTicket() : null;
+  const defaultGroup = () => flowTicket()?.groupAccountId || currentLiveTickets().find(ticket => ticket.groupAccountId)?.groupAccountId || "";
+  const requested = exactTicket?.groupAccountId || setupGroupId || defaultGroup();
+  if (exactTicket && !exactTicket.groupAccountId) return false;
+  const generation = ++memberGroupReadSerial;
+  const current = () => generation === memberGroupReadSerial && actor() && (!accepts || accepts())
+    && (exactTicket ? (state.liveTickets || []).includes(exactTicket) && exactTicket.groupAccountId === requested
+      : !!setupGroupId || defaultGroup() === requested);
+
+
   try {
     const ownRows = await client.selectRows("tn_group_account_members", {
       select: "id,group_account_id,user_id,display_name,participant_order,app_status,can_manage_schedule,can_pay",
-      filters: { user_id: profileId },
-      limit: 20,
+      filters: { user_id: profileId, ...(requested ? { group_account_id: requested } : {}) },
+      limit: requested ? 2 : 20,
     });
-    const activeGroupAccountId = currentLiveTickets().find((ticket) => ticket.groupAccountId)?.groupAccountId || "";
-    const ownMembership = (ownRows || []).find((row) => row.group_account_id === activeGroupAccountId) || ownRows?.[0];
+    if (!current()) return false;
+    const matching = (ownRows || []).filter(row => row.user_id === profileId && (!requested || row.group_account_id === requested));
+    const ownMembership = matching.length === 1 ? matching[0] : null;
     if (!ownMembership?.group_account_id) {
-      state.groupAccount = null;
-      return true;
+      replaceMemberGroup(null);
+      return !requested;
     }
     const [accountRows, memberRows] = await Promise.all([
       client.selectRows("tn_group_accounts", {
-        select: "id,coach_role_id,display_name,status,payment_mode,next_payer_user_id,schedule_sync_required",
+        select: "id,branch_id,coach_role_id,display_name,status,payment_mode,next_payer_user_id,schedule_sync_required",
         filters: { id: ownMembership.group_account_id },
         limit: 1,
       }),
       client.selectRows("tn_group_account_members", {
         select: "id,group_account_id,user_id,display_name,participant_order,app_status,can_manage_schedule,can_pay",
         filters: { group_account_id: ownMembership.group_account_id },
-        limit: 2,
+        limit: 3,
       }),
     ]);
     const account = accountRows?.[0];
-    if (!account) {
-      state.groupAccount = null;
-      return true;
+    if (!current()) return false;
+    if (!account || account.id !== ownMembership.group_account_id || (state.member.branchId && state.member.branchId !== account.branch_id)
+        || !Array.isArray(memberRows) || !memberRows.some(row => row.user_id === profileId)
+        || memberRows.some(row => row.group_account_id !== account.id)) {
+      replaceMemberGroup(null);
+      return false;
     }
     let coachName = "담당 코치";
     if (account.coach_role_id) {
@@ -695,8 +761,13 @@ async function syncMemberGroupAccountFromServer(profile = null) {
         canManageSchedule: member.can_manage_schedule === true,
         canPay: member.can_pay === true,
       }));
-    state.groupAccount = {
+    if (!current()) return false;
+    const next = {
       id: account.id,
+      branchId: account.branch_id,
+      coachRoleId: account.coach_role_id || "",
+      status: account.status,
+      profileId,
       demoOnly: false,
       name: account.display_name || members.map((member) => member.name).join(" · "),
       schedule: "공동 시간표",
@@ -707,9 +778,15 @@ async function syncMemberGroupAccountFromServer(profile = null) {
       scheduleSyncRequired: account.schedule_sync_required !== false,
       members,
     };
+    if (exactTicket && (!memberPairTicketReady(exactTicket, next)
+        || !["representative", "separate"].includes(account.payment_mode) || ownMembership.can_pay !== true)) {
+      replaceMemberGroup(null);
+      return false;
+    }
+    replaceMemberGroup(next);
     return true;
   } catch {
-    state.groupAccount = null;
+    if (current()) replaceMemberGroup(null);
     return false;
   }
 }
@@ -889,7 +966,7 @@ async function syncMemberTicketsFromServer(profile = null) {
       }));
 
     rows = await attachLiveTicketProducts(client, rows || []);
-    rows = await attachLiveTicketPayments(client, rows || []);
+    rows = await attachLiveTicketPayments(client, rows || [], profileId, activeSharedLinks);
     state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
     const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const currentTickets = currentLiveTickets();
@@ -1029,4 +1106,22 @@ async function selectAllMemberTicketRows(client, table, options) {
     if (page.length < pageSize) return rows;
   }
   throw new Error("member_ticket_pagination_limit_exceeded");
+}
+
+async function syncMemberPaymentActivity(force = false) {
+  const owner = String(state.member?.profileId || "");
+  const feature = window.TennisNotePaymentActivity;
+  const client = window.TennisNoteDataClient;
+  if (!owner || !feature || !client?.getSession?.()?.access_token || state.paymentActivityLoading === owner) return false;
+  const current = () => String(state.member?.profileId || "") === owner && Boolean(client.getSession?.()?.access_token);
+  state.paymentActivityLoading = owner;
+  try {
+    const payload = await feature.read(client, { role: "member", actorKey: owner, ownerKey: owner, branchId: null, force, isCurrent: current });
+    if (!payload || !current()) return false;
+    state.paymentActivity = payload;
+    state.paymentActivityOwner = owner;
+    renderMemberPaymentAlerts();
+    return true;
+  } catch { return false; }
+  finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
 }

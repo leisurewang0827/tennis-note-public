@@ -281,7 +281,8 @@ function activateLiveMemberProfile(profileId) {
   state.liveMembershipProducts = [];
   state.liveTickets = [];
   state.pendingPurchaseSchedules = [];
-  memberScheduleV2WorkspaceCache = null;
+  memberScheduleMemory.sequence += 1;
+  memberScheduleMemory.workspaceEntry = null;
   state.liveLessons = [];
   invalidateMemberHomeSchedule();
   state.liveLessonsLoaded = false;

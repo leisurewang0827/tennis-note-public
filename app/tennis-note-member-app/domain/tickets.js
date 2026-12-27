@@ -695,8 +695,60 @@ async function resumePendingTicketPayment(ticketId = "") {
 async function startProductPayment(productId, options = {}) {
   const product = membershipProducts().find((item) => item.id === productId);
   if (!product) return;
+  const ownsPurchase = hasLiveMemberSession() ? memberPaymentOwner(product) : null;
+  const previousModal = preparedPaymentContext;
+  const startSheet = activeAppSheetId;
+  const ownsEntry = () => Boolean(ownsPurchase?.() && previousModal === preparedPaymentContext && activeAppSheetId === startSheet);
+  if (Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product) && hasLiveMemberSession()) {
+    if (!ownsEntry()) return;
+    const held = unresolvedPairOrders.get(pairAttemptScope(product));
+    if (held) {
+      const flow = purchaseFlowState();
+      flow.paymentErrorMessage = "이전 주문의 결제 결과를 확인하고 있습니다. 새 결제를 진행하지 마세요.";
+      renderMembershipPurchaseFlow();
+      const memberAtOpen = state.member;
+      const ownsLookup = () => ownsEntry() && memberAtOpen === state.member
+        && unresolvedPairOrders.get(held.scope) === held;
+      const receipt = await lookupPairOrder(held, ownsLookup);
+      if (!ownsLookup() || !receipt) return;
+      if (receipt.status === "ready") {
+        if (!pairResumeCurrent(held, product) || held.recoveryUsed || !held.sdk) return;
+        openPaymentConfirmationModal({ product, paymentId: held.originalKey, preparedPayment: null,
+          methodId: held.methodId, sdk: held.sdk });
+        const resumed = preparedPaymentContext;
+        if (resumed?.product !== product) return;
+        resumed.ownsPurchase = ownsPurchase;
+        resumed.unresolvedPair = true;
+        resumed.pairAttempt = held;
+        offerSamePairWindow(resumed, held, receipt);
+        return;
+      }
+      unresolvedPairOrders.delete(held.scope);
+      flow.open = true; flow.step = 4;
+      flow.completionStatus = groupPaymentStatusText(receipt.fulfillmentState);
+      flow.paymentErrorMessage = "";
+      saveSnapshot(); renderAll(); setView("shopView");
+      return;
+    }
+    const read = await syncMemberPendingPaymentsFromServer(ownsEntry);
+    if (!ownsEntry()) return;
+    const receipts = (state.paymentRequests || []).filter(item => item.serverSynced === true
+      && item.productId === product.id && item.serverStatus === "verified");
+    if (!read || receipts.length > 1 || receipts.some(row => !knownPairReceiptState(row.fulfillmentState))) {
+      const flow = purchaseFlowState();
+      flow.paymentErrorMessage = read ? "결제된 공동 회원권 연결을 먼저 확인해야 합니다. 다시 결제하지 마세요." : "기존 결제 상태를 확인하지 못했습니다. 결제 내역을 확인한 뒤 다시 열어 주세요.";
+      renderMembershipPurchaseFlow(); return;
+    }
+    if (receipts.length === 1) {
+      const receipt = receipts[0], flow = purchaseFlowState();
+      flow.open = true; flow.step = 4;
+      flow.completionStatus = groupPaymentStatusText(receipt.fulfillmentState || "group_payment_review_required");
+      saveSnapshot(); renderAll(); setView("shopView");
+      return;
+    }
+  }
   const methodId = normalizeSelectedPaymentMethod();
-  const paymentAmount = purchasePaymentAmount(product, methodId);
+  let paymentAmount = purchasePaymentAmount(product, methodId);
   if (!paymentAmount || product.status === "consult") {
     requestProduct(productId);
     const flow = purchaseFlowState();
@@ -721,6 +773,39 @@ async function startProductPayment(productId, options = {}) {
     renderAll();
     setView("shopView");
     return;
+  }
+  if (Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product)) {
+    try {
+      const hadGroupAccount = Boolean(state.groupAccount?.id);
+      const checkedGroupQuote = await refreshMemberGroupCheckoutQuote(product, { setup: true });
+      if (!ownsEntry()) return;
+      paymentAmount = purchasePaymentAmount(product, methodId);
+      if ((checkedGroupQuote?.mode === "representative" || options.confirmedPair?.mode === "representative") && (!hadGroupAccount || !options.confirmedPair ||
+          options.confirmedPair.key !== pairOrderSnapshot(product, methodId)?.key ||
+          state.groupAccount?.id !== checkedGroupQuote.groupAccountId ||
+          membershipPricingQuote(product)?.mode !== "representative")) {
+        const flow = purchaseFlowState();
+        flow.paymentErrorMessage = "공동 회원권 한 장에 두 사람 몫을 결제합니다. 금액을 확인해 주세요.";
+        renderMembershipPurchaseFlow();
+        return;
+      }
+      if (!hadGroupAccount && state.groupAccount?.id) {
+        renderMembershipPurchaseFlow();
+        showToast("두 분의 회원권 정보와 결제 금액을 확인해 주세요.");
+        return;
+      }
+    } catch (error) {
+      if (!ownsEntry()) return;
+      const code = paymentServerErrorCode(error);
+      if (["group_enrollment_required", "group_partner_required"].includes(code)) {
+        openMemberEnrollmentModal(productId, "2대1 수강 가입서와 파트너를 먼저 확인해 주세요.");
+      } else {
+        purchaseFlowState().paymentErrorCode = code;
+        purchaseFlowState().paymentErrorMessage = paymentServerErrorMessage(error);
+        renderMembershipPurchaseFlow();
+      }
+      return;
+    }
   }
   const pricingQuote = membershipPricingQuote(product);
   const paymentId = pricingQuote?.eligible && pricingQuote?.reservedPaymentId
@@ -749,6 +834,19 @@ async function startProductPayment(productId, options = {}) {
     try {
       const prepared = await prepareServerPayment(product, paymentId, methodId);
       const effectivePaymentId = String(prepared?.paymentId || paymentId);
+      if (["verified", "already_verified"].includes(String(prepared?.status))) {
+        const receiptState = String(prepared.fulfillmentState || "group_payment_review_required");
+        createPaymentRecord(product, { paymentId: effectivePaymentId, serverPaymentId: prepared.localPaymentId,
+          paidAmount: Number(prepared.amount), methodId: prepared.method || methodId,
+          method: paymentMethodDefinition(prepared.method || methodId).label,
+          fulfillmentState: receiptState, status: groupPaymentStatusText(receiptState), cancellable: false });
+        const flow = purchaseFlowState(); flow.open = true; flow.step = 4;
+        flow.completionStatus = groupPaymentStatusText(receiptState);
+        await syncMemberPendingPaymentsFromServer();
+        saveSnapshot(); renderAll(); setView("shopView");
+        return;
+      }
+      if (!Number.isSafeInteger(prepared?.amount) || prepared.amount !== paymentAmount) throw new Error("product_price_mismatch");
       createPaymentRecord(product, {
         paymentId: effectivePaymentId,
         serverPaymentId: prepared?.localPaymentId || "",
@@ -796,10 +894,15 @@ async function startProductPayment(productId, options = {}) {
   }
 
   try {
+    if (!ownsEntry()) return;
     const sdk = await loadPortOneSdk();
+    if (!ownsEntry()) return;
     openPaymentConfirmationModal({ product, paymentId, preparedPayment: null, methodId, sdk });
+    const context = preparedPaymentContext;
+    if (context?.product === product) context.ownsPurchase = ownsPurchase;
   } catch (error) {
     const detail = paymentServerErrorMessage(error);
+    if (!ownsEntry()) return;
     reportPaymentProviderError(error, "payment_sdk_load");
     state.pendingPaymentCheckStatus = { tone: "alert", text: `결제창 준비에 실패했습니다. ${detail}` };
     state.ticketHistory.unshift({ text: `${product.title} 결제창 준비 실패 · ${detail}`, tone: "alert" });

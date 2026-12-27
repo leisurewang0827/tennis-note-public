@@ -351,7 +351,7 @@ function purchaseFlowState() {
 
 function purchaseAvailabilityRange() {
   const today = purchaseEffectiveStartDate();
-  const workspace = purchaseDirectoryForCurrentProduct() || memberScheduleV2WorkspaceCache?.workspace || {};
+  const workspace = purchaseDirectoryForCurrentProduct() || memberScheduleMemory.workspaceEntry?.workspace || {};
   const start = [today, String(workspace.from || "")].filter(Boolean).sort().slice(-1)[0] || today;
   const defaultEndDate = new Date(`${start}T12:00:00`);
   defaultEndDate.setDate(defaultEndDate.getDate() + 20);

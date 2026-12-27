@@ -8,7 +8,7 @@
 function memberGroupPaymentModeLabel(mode = "representative") {
   if (mode === "alternate") return "결제자를 번갈아 지정";
   if (mode === "separate") return "각자 회원권 결제";
-  return "대표회원이 두 사람 함께 결제";
+  return "한 명이 두 사람 몫 결제";
 }
 
 function isGroupMembershipProduct(product = {}) {
@@ -250,8 +250,19 @@ function purchasePaymentMethodOptionsHtml() {
   return '<p class="payment-method-unavailable" role="status">온라인 결제를 준비하고 있습니다. 지금은 센터에 문의해 주세요.</p>';
 }
 
+function pairOrderSnapshot(product, method) {
+  if (Number(product?.groupSize) !== 2 || isOneDayMembershipProduct(product)) return "";
+  const account = state.groupAccount;
+  if (!account?.id || !Array.isArray(account.members) || account.members.length !== 2) return "";
+  const ids = account.members.map(m => String(m.userId || "")).sort();
+  if (!ids[0] || ids[0] === ids[1]) return "";
+  return {mode: membershipPricingQuote(product)?.mode || account.paymentMode,
+    key: JSON.stringify([state.member?.profileId, account.id, ...ids, product.id, method, purchasePaymentAmount(product, method)])};
+}
 function purchaseStepThreeHtml() {
   const product = purchaseFlowProduct();
+  const fullPair = Number(product?.groupSize) === 2 && !isOneDayMembershipProduct(product)
+    && (membershipPricingQuote(product)?.mode || state.groupAccount?.paymentMode) === "representative";
   if (!product) return memberEmptyState({ title: "선택한 상품을 찾을 수 없습니다", reason: "상품 단계로 돌아가 다시 선택해 주세요.", compact: true });
   const method = paymentMethodDefinition(normalizeSelectedPaymentMethod());
   const flow = purchaseFlowState();
@@ -263,8 +274,9 @@ function purchaseStepThreeHtml() {
   const discountQuote = ensureBestPurchaseDiscountCoupon(product, method.id);
   const amount = purchasePaymentAmount(product, method.id);
   const automaticOffer = membershipPricingQuote(product)?.eligible === true;
+  const groupCoupon = Number(product.groupSize) === 2 && ["coupon", "pass"].includes(String(product.productKind || product.mode));
   const paymentError = flow.paymentErrorMessage
-    ? `<div class="purchase-payment-error" role="alert"><span>${escapeHtml(flow.paymentErrorMessage)}</span>${flow.paymentErrorCode === "bank_transfer_account_lookup_failed" ? '<button class="small-button" type="button" data-retry-bank-transfer>다시 확인</button>' : ""}</div>`
+    ? `<div class="purchase-payment-error" role="alert"><span>${escapeHtml(flow.paymentErrorMessage)}</span>${flow.paymentErrorCode === "existing_ticket_requires_explicit_renewal" ? '<button class="small-button" type="button" data-open-current-membership>현재 회원권·연장</button>' : flow.paymentErrorCode === "bank_transfer_account_lookup_failed" ? '<button class="small-button" type="button" data-retry-bank-transfer>다시 확인</button>' : ""}</div>`
     : "";
   const couponControl = automaticOffer
     ? '<p class="purchase-coupon-note">신규 첫 수업 15,000원 혜택이 자동 적용되어 다른 쿠폰과 중복되지 않습니다.</p>'
@@ -277,10 +289,19 @@ function purchaseStepThreeHtml() {
       <b>${escapeHtml(formatWon(amount))}</b>
       <em>변경</em>
     </button>
+    ${Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product) ? `
+      <section class="purchase-choice-section" aria-label="2대1 결제 범위">
+        <strong>1인 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id)))} · 두 사람 기본 합계 ${escapeHtml(formatWon(purchasePaymentBaseAmount(product, method.id) * 2))}</strong>
+        <p>${fullPair ? "두 분 중 결제 권한이 있는 한 분이 두 사람 몫을 냅니다. 파트너의 앱 가입은 필요 없습니다." : groupPurchasePayerCount(product) === 2 ? "결제 방식을 다시 확인해 주세요." : groupCoupon ? "두 사람의 결제 확인 후 공동 쿠폰을 사용할 수 있습니다." : "두 사람의 결제 확인 후 공동 회원권과 시간표가 확정됩니다."}</p>
+        ${fullPair ? '<strong>두 사람 전액 결제</strong>' : state.groupAccount?.id ? `<div class="member-group-actions">
+          <button class="small-button purchase-choice ${groupPurchasePayerCount(product) === 1 ? "is-selected" : ""}" type="button" data-member-group-mode="separate" aria-pressed="${groupPurchasePayerCount(product) === 1}" ${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 || membershipPurchasePaymentInFlight ? "disabled" : ""}>각자 결제</button>
+
+        </div>${state.groupAccount.members?.filter(m => m.appStatus === "linked").length < 2 ? "<p>파트너 앱 연결 전에는 각자 결제를 완료할 수 없습니다.</p>" : ""}` : "<p>결제 전에 수강 가입서와 두 사람의 회원 정보를 확인합니다.</p>"}
+      </section>` : ""}
     ${couponControl}
     ${discountQuote ? `<p class="purchase-discount-result"><span>쿠폰 할인</span><strong>-${escapeHtml(formatWon(discountQuote.discountAmount))}</strong></p>` : ""}
     ${paymentError}
-    <p class="purchase-policy-note">결제가 확인된 뒤 회원권이 생성됩니다.</p>`;
+    <p class="purchase-policy-note">${groupCoupon ? "두 사람 몫이 확인되면 공동 쿠폰을 사용할 수 있습니다. 고정 시간은 배정되지 않으며 담당 코치의 빈 시간을 예약합니다." : Number(product.groupSize) === 2 ? "두 사람 몫이 모두 확인된 뒤 공동 회원권과 시간표를 한 번만 처리합니다. 먼저 결제한 금액은 유지됩니다." : "결제가 확인된 뒤 회원권이 생성됩니다."}</p>`;
 }
 
 function purchaseStepFourHtml() {
@@ -303,6 +324,12 @@ function purchaseStepCanContinue() {
   const product = purchaseFlowProduct();
   const purposeReady = ["renew_same", "add_coach", "new_purchase", "one_day"].includes(flow.purchasePurpose);
   if (!purposeReady || !product || !isPaymentGatewayReady(normalizeSelectedPaymentMethod())) return false;
+  if (!pairRenewalGroupReady(product)) return false;
+  const limited = pairKeepScopes.get(flow);
+  if (limited) return samePairKeepFlow(flow, product, limited);
+  const origin = purchaseFlowSourceTicket();
+  if (flow.purchasePurpose === "renew_same" && origin?.productKind === "regular"
+      && origin.groupSize === 2 && origin.weeklyFrequencyStatus === "snapshot_missing") return false;
   if (flow.purchasePurpose === "renew_same" && purchaseFlowSourceTicket() && flow.scheduleMode === "keep") return true;
   if (purchaseUsesFlexibleCouponSchedule(product, flow)) return purchaseFlexibleCouponCoachIsReady(product);
   const schedules = purchaseSelectedSchedules(product);
@@ -504,20 +531,34 @@ async function submitMembershipPurchaseFlow() {
   if (membershipPurchasePaymentInFlight) return;
   const product = purchaseFlowProduct();
   if (!product || !purchaseStepCanContinue()) return;
+  const reviewedPair = pairOrderSnapshot(product, normalizeSelectedPaymentMethod());
+  const ownsReview = state.dataMode === "live" ? memberPaymentOwner(product) : null;
+  if (state.dataMode === "live" && !ownsReview?.()) return;
   membershipPurchasePaymentInFlight = true;
   renderMembershipPurchaseFlow();
   try {
     if (state.dataMode === "live") {
       const ready = await revalidatePurchaseBeforePrepare(product.id);
+      if (!ownsReview()) return;
       if (!ready || !purchaseStepCanContinue()) {
         if (!purchaseFlowState().paymentErrorMessage) showToast("결제 전 최신 선택 내용을 다시 확인해 주세요.");
         return;
       }
     }
-    await startProductPayment(product.id);
+    const flow = purchaseFlowState();
+    const limited = pairKeepScopes.get(flow);
+    if (limited) {
+      const ok = await confirmPairKeepScope(limited);
+      if ((typeof ownsReview === "function" && !ownsReview()) || flow !== purchaseFlowState() || pairKeepScopes.get(flow) !== limited) return;
+      if (!ok || !samePairKeepFlow(flow, purchaseFlowProduct(), limited) || !purchaseStepCanContinue()) {
+        showToast("두 분의 정규 시간과 연장 조건을 다시 확인해 주세요.");
+        return;
+      }
+    }
+    await startProductPayment(product.id, { confirmedPair: reviewedPair });
   } finally {
     membershipPurchasePaymentInFlight = false;
-    if (purchaseFlowState().open) renderMembershipPurchaseFlow();
+    if ((!ownsReview || ownsReview()) && purchaseFlowState().open) renderMembershipPurchaseFlow();
   }
 }
 

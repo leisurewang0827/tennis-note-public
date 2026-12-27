@@ -149,7 +149,53 @@ function closeMemberEnrollmentModal() {
   if (modal) modal.hidden = true;
 }
 
+// A legacy ticket with no archived frequency can keep a verified current pair schedule.
+// This scope is never persisted or used for first bookings, changes, or split payments.
+const pairKeepScopes = new WeakMap();
+let pairKeepAttempt = 0;
+function pairKeepIdentity(ticket, product) {
+  const client = window.TennisNoteDataClient;
+  const session = client?.getSession?.();
+  const actor = state.member?.profileId;
+  const group = state.groupAccount;
+  const people = group?.members;
+  if (state.dataMode !== "live" || !actor || actor !== state.liveProfileId || !client?.rpc
+      || !session?.access_token || !session.user?.id || session.user.id !== state.member?.authUserId
+      || !ticket?.id || ticket.weeklyFrequencyStatus !== "snapshot_missing" || ticket.productKind !== "regular"
+      || ticket.status !== "active" || ticket.refundHoldId || !ticket.expiresOn || !membershipTicketCanKeepSchedule(ticket)
+      || !ticket.coachRoleId || !ticket.branchId || ticket.branchId !== (state.member?.branchId || currentLiveTicket()?.branchId)
+      || !ticket.groupAccountId || ticket.groupAccountId !== group?.id || group.demoOnly || group.paymentMode !== "representative"
+      || !Array.isArray(people) || people.length !== 2 || !people.every(p => p.userId && p.canPay === true)
+      || people[0].userId === people[1].userId || !people.some(p => p.userId === actor)
+      || ticket.groupSize !== 2 || !product?.id || product.id !== ticket.productId || product.groupSize !== 2
+      || product.productKind !== "regular" || product.branchId !== ticket.branchId || !isDirectPurchaseMembershipProduct(product)
+      || !Number.isInteger(product.frequencyPerWeek) || product.frequencyPerWeek < 1 || product.frequencyPerWeek > 7
+      || !(state.liveTickets || []).includes(ticket)) return null;
+  const args = { target_ticket: ticket.id, target_group: group.id, target_product: product.id,
+    target_coach: ticket.coachRoleId, target_branch: ticket.branchId, target_weekly: product.frequencyPerWeek };
+  return { client, args, key: JSON.stringify([actor, session.user.id, people.map(p => p.userId).sort(), args,
+    ticket.expiresOn, ticket.total, ticket.used, product.tickets, product.lessonMinutes]) };
+}
+async function confirmPairKeepScope(scope) {
+  try {
+    return await scope.client.rpc("tn_member_pair_keep_matches", scope.args, {
+      requireCurrentSession: true, retryAuth: false, timeoutMs: 6000,
+    }) === true;
+  } catch {
+    return false;
+  }
+}
+function samePairKeepFlow(flow, product, scope) {
+  const ticket = purchaseFlowSourceTicket();
+  const now = pairKeepIdentity(ticket, product);
+  return now?.key === scope.key && now.client === scope.client && flow.open && flow.purchasePurpose === "renew_same"
+    && flow.renewalTicketId === ticket.id && flow.coachRoleId === ticket.coachRoleId && flow.productId === ticket.productId
+    && flow.scheduleMode === "keep" && !flow.preferredSchedules?.length;
+}
+
+
 function openMembershipPurchaseFlow(renewalTicketId = "", productId = "", requestedPurpose = "", options = {}) {
+  const attempt = ++pairKeepAttempt;
   const flow = purchaseFlowState();
   const activeTickets = currentLiveTickets();
   const returningSource = !activeTickets.length
@@ -161,88 +207,143 @@ function openMembershipPurchaseFlow(renewalTicketId = "", productId = "", reques
   const sourceTicket = requestedSource
     || returningSource
     || (!["add_coach", "new_purchase", "one_day"].includes(requestedPurpose) ? activeTickets[0] || null : null);
-  if (
-    requestedPurpose === "renew_same"
-    && sourceTicket
-    && String(sourceTicket.productKind || "regular").toLowerCase() === "regular"
-    && !["snapshot_exact", "ticket_exact"].includes(String(sourceTicket.weeklyFrequencyStatus || ""))
-  ) {
-    showToast("기존 회원권의 주당 횟수 기록이 일치하지 않아 연장할 수 없습니다. 관리자 확인 후 다시 시도해 주세요.");
-    return false;
+  if (requestedPurpose === "renew_same" && state.dataMode === "live" && Number(sourceTicket?.groupSize) === 2) {
+    const view = document.body.dataset.activeMemberView;
+    const href = location.href;
+    const owns = memberGroupActor();
+    const current = () => attempt === pairKeepAttempt && owns?.() && flow === purchaseFlowState()
+      && view === document.body.dataset.activeMemberView && href === location.href && state.liveTickets.includes(sourceTicket);
+    if (!owns || !sourceTicket.groupAccountId || (renewalTicketId && sourceTicket.id !== renewalTicketId)) {
+      showToast("기존 2인 회원권 연결을 확인해 주세요.");
+      return false;
+    }
+    void syncMemberGroupAccountFromServer(null, sourceTicket, current).then(ok => {
+      if (!current()) return;
+      if (!ok || !memberPairTicketReady(sourceTicket)) {
+        showToast("기존 2인 회원권과 결제 권한을 확인할 수 없습니다. 관리자에게 문의해 주세요.");
+        return;
+      }
+      const cached = state.membershipPricingQuotes?.[sourceTicket.productId];
+      if (cached && (cached.groupAccountId !== sourceTicket.groupAccountId || cached.mode !== state.groupAccount.paymentMode)) {
+        delete state.membershipPricingQuotes[sourceTicket.productId];
+      }
+      enterSelectedTicket();
+    });
+    return true;
   }
-  const sourceCanKeepSchedule = membershipTicketCanKeepSchedule(sourceTicket);
-  const products = membershipProducts();
-  const exactProduct = products.find((product) => (
-    String(product.id || "") === String(productId || sourceTicket?.productId || "")
-    && isDirectPurchaseMembershipProduct(product)
-  )) || null;
-  const inferredSourceFamilyId = sourceTicket ? membershipProductFamilyId({
-    title: sourceTicket.title || "",
-    group: sourceTicket.group || "",
-    productKind: sourceTicket.productKind || "regular",
-    mode: sourceTicket.productKind === "coupon" ? "pass" : "fixed",
-    groupSize: sourceTicket.groupSize || 1,
-    lessonMinutes: sourceTicket.lessonMinutes || 20,
-    scheduleScope: sourceTicket.scheduleScope || (/주말/.test(sourceTicket.title || "") ? "weekend" : "weekday"),
-  }) : "";
-  const matchingProduct = exactProduct
-    || (sourceTicket ? recommendedMembershipProducts(products, inferredSourceFamilyId, sourceTicket)[0] : null)
-    || null;
-  const lesson = sourceTicket ? purchaseTicketLesson(sourceTicket) : null;
-  flow.open = true;
-  flow.renewalTicketId = sourceTicket?.id || "";
-  flow.productId = matchingProduct?.id || "";
-  flow.familyId = matchingProduct
-    ? membershipProductFamilyId(matchingProduct)
-    : requestedPurpose === "one_day" ? "one-day" : activeMembershipPresetId() || "four-week";
-  flow.step = 1;
-  flow.purchasePurpose = ["renew_same", "add_coach", "new_purchase", "one_day"].includes(requestedPurpose)
-    ? requestedPurpose
-    : sourceTicket ? "renew_same" : "new_purchase";
-  flow.showMoreSlots = false;
-  flow.showAllProducts = false;
-  flow.productFrequency = matchingProduct ? purchaseProductFrequency(matchingProduct) : 1;
-  flow.productScheduleScope = matchingProduct && ["weekday", "weekend"].includes(membershipProductFacet(matchingProduct, "scheduleScope"))
-    ? membershipProductFacet(matchingProduct, "scheduleScope")
-    : "weekday";
-  flow.scheduleMode = purchaseUsesFlexibleCouponSchedule(matchingProduct, flow)
-    ? "flex"
-    : sourceCanKeepSchedule && matchingProduct ? "keep" : "change";
-  flow.scheduleWeekStart = purchaseWeekStartDate(lesson?.lessonDate || purchaseEffectiveStartDate());
-  flow.scheduleAvailableOnly = true;
-  flow.coachRoleId = sourceTicket?.coachRoleId || "";
-  flow.coachName = sourceTicket?.coach || memberScheduleTicketCoachName(sourceTicket || {}) || "";
-  flow.preferredDate = lesson?.lessonDate || "";
-  flow.preferredDay = lesson?.day || "";
-  flow.preferredTime = lesson?.time || "";
-  flow.preferredSchedules = [];
-  flow.discountIssueId = "";
-  flow.discountSelectionMode = "auto";
-  flow.paymentErrorCode = "";
-  flow.paymentErrorMessage = "";
-  flow.completionStatus = "";
-  state.membershipFilters = { ...membershipProductFamilyDefinition(flow.familyId).filters };
-  state.membershipSelectedFamilyId = flow.familyId;
-  saveSnapshot();
-  const historyState = typeof history.state === "object" && history.state ? history.state : {};
-  if (!historyState.tennisNotePurchase) {
-    history.pushState({
-      ...historyState,
-      tennisNoteMode: "member",
-      tennisNoteView: "shopView",
-      tennisNotePurchase: true,
-    }, "", window.location.href);
+  return enterSelectedTicket();
+
+  function enterSelectedTicket() {
+    if (
+      requestedPurpose === "renew_same"
+      && sourceTicket
+      && String(sourceTicket.productKind || "regular").toLowerCase() === "regular"
+      && !["snapshot_exact", "ticket_exact"].includes(String(sourceTicket.weeklyFrequencyStatus || ""))
+    ) {
+      const selected = membershipProducts().find(item => item.id === (productId || sourceTicket.productId));
+      const scope = pairKeepIdentity(sourceTicket, selected);
+      if (scope && !flow.open) {
+        const view = document.body.dataset.activeMemberView;
+        const href = location.href;
+        void confirmPairKeepScope(scope).then(ok => {
+          const current = membershipProducts().find(item => item.id === selected.id);
+          const still = pairKeepIdentity(sourceTicket, current);
+          if (attempt !== pairKeepAttempt || flow !== purchaseFlowState() || flow.open || still?.key !== scope.key
+              || still.client !== scope.client || view !== document.body.dataset.activeMemberView || location.href !== href) return;
+          if (!ok) {
+            showToast("두 분의 기존 정규 시간과 연장 상품을 확인할 수 없습니다. 관리자에게 확인을 요청해 주세요.");
+            return;
+          }
+          pairKeepScopes.set(flow, scope);
+          showPurchaseSelection();
+        });
+        return true;
+      }
+      showToast(sourceTicket.weeklyFrequencyStatus === "snapshot_missing"
+        ? "기존 회원권에 주당 수업 횟수가 기록되지 않아 연장할 수 없습니다. 관리자에게 확인을 요청해 주세요."
+        : "기존 회원권의 주당 횟수 기록이 일치하지 않아 연장할 수 없습니다. 관리자 확인 후 다시 시도해 주세요.");
+      return false;
+    }
+    pairKeepScopes.delete(flow);
+    return showPurchaseSelection();
   }
-  renderMembershipPurchaseFlow();
-  void ensureMembershipPurchaseData().then(() => {
-    if (!purchaseFlowState().open) return false;
+
+  function showPurchaseSelection() {
+    const sourceCanKeepSchedule = membershipTicketCanKeepSchedule(sourceTicket);
+    const products = membershipProducts();
+    const exactProduct = products.find((product) => (
+      String(product.id || "") === String(productId || sourceTicket?.productId || "")
+      && isDirectPurchaseMembershipProduct(product)
+    )) || null;
+    const inferredSourceFamilyId = sourceTicket ? membershipProductFamilyId({
+      title: sourceTicket.title || "",
+      group: sourceTicket.group || "",
+      productKind: sourceTicket.productKind || "regular",
+      mode: sourceTicket.productKind === "coupon" ? "pass" : "fixed",
+      groupSize: sourceTicket.groupSize || 1,
+      lessonMinutes: sourceTicket.lessonMinutes || 20,
+      scheduleScope: sourceTicket.scheduleScope || (/주말/.test(sourceTicket.title || "") ? "weekend" : "weekday"),
+    }) : "";
+    const matchingProduct = exactProduct
+      || (sourceTicket ? recommendedMembershipProducts(products, inferredSourceFamilyId, sourceTicket)[0] : null)
+      || null;
+    const lesson = sourceTicket ? purchaseTicketLesson(sourceTicket) : null;
+    flow.open = true;
+    flow.renewalTicketId = sourceTicket?.id || "";
+    flow.productId = matchingProduct?.id || "";
+    flow.familyId = matchingProduct
+      ? membershipProductFamilyId(matchingProduct)
+      : requestedPurpose === "one_day" ? "one-day" : activeMembershipPresetId() || "four-week";
+    flow.step = 1;
+    flow.purchasePurpose = ["renew_same", "add_coach", "new_purchase", "one_day"].includes(requestedPurpose)
+      ? requestedPurpose
+      : sourceTicket ? "renew_same" : "new_purchase";
+    flow.showMoreSlots = false;
+    flow.showAllProducts = false;
+    flow.productFrequency = matchingProduct ? purchaseProductFrequency(matchingProduct) : 1;
+    flow.productScheduleScope = matchingProduct && ["weekday", "weekend"].includes(membershipProductFacet(matchingProduct, "scheduleScope"))
+      ? membershipProductFacet(matchingProduct, "scheduleScope")
+      : "weekday";
+    flow.scheduleMode = purchaseUsesFlexibleCouponSchedule(matchingProduct, flow)
+      ? "flex"
+      : sourceCanKeepSchedule && matchingProduct ? "keep" : "change";
+    flow.scheduleWeekStart = purchaseWeekStartDate(lesson?.lessonDate || purchaseEffectiveStartDate());
+    flow.scheduleAvailableOnly = true;
+    flow.coachRoleId = sourceTicket?.coachRoleId || "";
+    flow.coachName = sourceTicket?.coach || memberScheduleTicketCoachName(sourceTicket || {}) || "";
+    flow.preferredDate = lesson?.lessonDate || "";
+    flow.preferredDay = lesson?.day || "";
+    flow.preferredTime = lesson?.time || "";
+    flow.preferredSchedules = [];
+    flow.discountIssueId = "";
+    flow.discountSelectionMode = "auto";
+    flow.paymentErrorCode = "";
+    flow.paymentErrorMessage = "";
+    flow.completionStatus = "";
+    state.membershipFilters = { ...membershipProductFamilyDefinition(flow.familyId).filters };
+    state.membershipSelectedFamilyId = flow.familyId;
+    saveSnapshot();
+    const historyState = typeof history.state === "object" && history.state ? history.state : {};
+    if (!historyState.tennisNotePurchase) {
+      history.pushState({
+        ...historyState,
+        tennisNoteMode: "member",
+        tennisNoteView: "shopView",
+        tennisNotePurchase: true,
+      }, "", window.location.href);
+    }
     renderMembershipPurchaseFlow();
-    return refreshPurchaseScheduleAvailability();
-  });
-  window.requestAnimationFrame(() => $("#membershipPurchaseFlow")?.scrollIntoView({ block: "start" }));
+    void ensureMembershipPurchaseData().then(() => {
+      if (!purchaseFlowState().open) return false;
+      renderMembershipPurchaseFlow();
+      return refreshPurchaseScheduleAvailability();
+    });
+    window.requestAnimationFrame(() => $("#membershipPurchaseFlow")?.scrollIntoView({ block: "start" }));
+  }
 }
 
 function closeMembershipPurchaseFlow(options = {}) {
+  ++pairKeepAttempt;
   if (options.fromHistory !== true && history.state?.tennisNotePurchase) {
     history.back();
     return;
@@ -485,7 +586,7 @@ function openCoachMode() {
   sessionStorage.setItem("tennis-note-coach-mode-entry", "member-profile");
   saveSnapshot();
   const target = window.TennisNoteModeTransition?.saved("coach", "todayView") || { view: "todayView" };
-  const params = new URLSearchParams({ v: "1.0.627", view: target.view || "todayView" });
+  const params = new URLSearchParams({ v: "1.0.634", view: target.view || "todayView" });
   const url = `../tennis-note-coach-app/index.html?${params.toString()}`;
   if (!window.TennisNoteModeTransition?.navigate(url, {
     from: "member",

@@ -268,6 +268,9 @@ function onlinePaymentAmount(product = {}) {
 
 function purchasePaymentBaseAmount(product = {}, methodId = state.selectedPaymentMethod) {
   const quote = membershipPricingQuote(product);
+  if (Number(product.groupSize) === 2 && quote?.groupCollectionContractVersion === 1) {
+    return numericValue(String(methodId) === "bank_transfer" ? quote.cashAmount : quote.cardAmount);
+  }
   if (quote?.eligible === true && Number(quote.finalAmount) > 0) return numericValue(quote.finalAmount);
   if (String(methodId) === "bank_transfer") {
     return numericValue(product.cashAmount, numericValue(product.settlementBase, numericValue(product.amount)));
@@ -341,5 +344,14 @@ function purchaseDiscountQuote(product = {}, methodId = state.selectedPaymentMet
 }
 
 function purchasePaymentAmount(product = {}, methodId = state.selectedPaymentMethod) {
-  return purchaseDiscountQuote(product, methodId)?.finalAmount || purchasePaymentBaseAmount(product, methodId);
+  const personalBase = purchasePaymentBaseAmount(product, methodId);
+  const personalFinal = purchaseDiscountQuote(product, methodId)?.finalAmount || personalBase;
+  return personalFinal + (groupPurchasePayerCount(product) - 1) * personalBase;
+}
+
+
+function groupPurchasePayerCount(product = {}) {
+  if (Number(product.groupSize) !== 2 || isOneDayMembershipProduct(product)) return 1;
+  const mode = membershipPricingQuote(product)?.mode || state.groupAccount?.paymentMode || "separate";
+  return ["representative", "alternate"].includes(mode) ? 2 : 1;
 }

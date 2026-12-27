@@ -75,10 +75,10 @@ async function refreshSelectedMemberScheduleWeek() {
     renderSelectedMemberScheduleWeek();
     return false;
   }
-  const requestId = ++memberScheduleV2RequestSequence;
+  const requestId = ++memberScheduleMemory.sequence;
   const week = { ...activeMemberWeek() };
   const context = memberScheduleV2Context(state.profile, week);
-  memberScheduleV2WorkspaceCache = null;
+  memberScheduleMemory.workspaceEntry = null;
   if (state.scheduleV2LoadedKey === context.key) state.scheduleV2LoadedKey = "";
   state.scheduleV2SyncStatus = "loading";
   state.scheduleV2TargetKey = context.key;
@@ -87,7 +87,7 @@ async function refreshSelectedMemberScheduleWeek() {
   renderSelectedMemberScheduleWeek();
   try {
     const synced = await syncMemberLessonsFromServer(state.profile, { force: true, requestId, week });
-    if (requestId !== memberScheduleV2RequestSequence || memberScheduleV2Context().key !== context.key) return false;
+    if (requestId !== memberScheduleMemory.sequence || memberScheduleV2Context().key !== context.key) return false;
     state.scheduleV2SyncStatus = synced ? "ready" : "error";
     if (synced) state.scheduleV2LoadedKey = context.key;
     renderSelectedMemberScheduleWeek();
@@ -100,7 +100,7 @@ async function refreshSelectedMemberScheduleWeek() {
     saveSnapshot();
     return synced;
   } catch (_error) {
-    if (requestId !== memberScheduleV2RequestSequence) return false;
+    if (requestId !== memberScheduleMemory.sequence) return false;
     state.scheduleV2SyncStatus = "error";
     state.scheduleV2SyncError = "시간표를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
     renderSelectedMemberScheduleWeek();
@@ -309,7 +309,7 @@ function installMemberScheduleRevisionWatcher() {
     active: () => !$("#appScreen")?.hidden,
     onChange: async () => {
       invalidateMemberHomeSchedule();
-      memberScheduleV2WorkspaceCache = null;
+      memberScheduleMemory.workspaceEntry = null;
       memberLiveScheduleLastRefreshAt = 0;
       await refreshMemberLiveSchedule({ force: true, render: true });
     },
@@ -321,7 +321,7 @@ function installMemberConnectivityStatus() {
   window.addEventListener("offline", () => renderMemberConnectivityStatus(false));
   window.addEventListener("online", () => {
     invalidateMemberHomeSchedule();
-    memberScheduleV2WorkspaceCache = null;
+    memberScheduleMemory.workspaceEntry = null;
     memberLiveScheduleLastRefreshAt = 0;
     void refreshMemberLiveSchedule({ force: true, render: true }).finally(() => {
       renderMemberConnectivityStatus(true);
@@ -351,6 +351,15 @@ function phoneVerificationOwnerCurrent(owner) {
   const current = phoneVerificationOwner();
   return Boolean(owner && hasLiveMemberSession() && owner.client === current.client
     && owner.authId === current.authId && owner.profileId === current.profileId);
+}
+
+function memberOwnsSessionProfile(owner) {
+  if (!owner?.authId || !owner.profileId || !phoneVerificationOwnerCurrent(owner)) return false;
+  const session = owner.client?.getSession?.();
+  const subject = session?.user?.id || owner.client?.sessionSubject?.(session);
+  return Boolean(session?.access_token && subject === owner.authId
+    && String(state.member?.authUserId || "") === subject
+    && String(state.member?.profileId || "") === owner.profileId);
 }
 
 function phoneVerificationRequestCurrent(owner, phone, surface) {

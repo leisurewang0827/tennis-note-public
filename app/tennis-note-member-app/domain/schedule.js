@@ -1,3 +1,6 @@
+// Classic scripts can run before the dynamic entry point or outside its module.
+const memberScheduleMemory = { workspaceEntry: null, sequence: 0 };
+
 function invalidateMemberHomeSchedule() {
   memberHomeScheduleSnapshot = null;
   memberHomeScheduleEpoch += 1;
@@ -570,7 +573,7 @@ function memberNotificationLesson(data = {}) {
 
 function memberScheduleLaneOrder(coach = {}) {
   const roleId = String(coach.serverRoleId || coach.roleId || coach.id || "");
-  const workspaceCoaches = memberScheduleV2WorkspaceCache?.workspace?.coaches || [];
+  const workspaceCoaches = memberScheduleMemory.workspaceEntry?.workspace?.coaches || [];
   const index = workspaceCoaches.findIndex((item) => String(item.roleId || "") === roleId);
   const serverCoach = index >= 0 ? workspaceCoaches[index] : null;
   if (Number.isFinite(Number(serverCoach?.laneOrder)) && Number(serverCoach.laneOrder) !== 1000) {

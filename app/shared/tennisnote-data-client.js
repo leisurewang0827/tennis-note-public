@@ -22,6 +22,8 @@
   const resumableUploadStatePrefix = "tennis-note-resumable-upload-v1:";
   const placeholderMarkers = ["your_", "_here", "publishable_key"];
   let sessionRefreshPromise = null;
+  // Scope a server-requested wait to the current refresh credential, in memory only.
+  let refreshPause = null;
   let currentProfilePromise = null;
   let pendingOAuthCredentialCapture = Promise.resolve(null);
   let offlineDatabasePromise = null;
@@ -34,6 +36,7 @@
   let nativeOAuthAttemptStartedAt = 0;
   const nativeOAuthObservations = [];
   let oauthCodeExchangePromise = null;
+  let pendingOAuthCode = "";
 
   function nativeOAuthHost(url) {
     try {
@@ -223,34 +226,43 @@
     } catch { /* 재개 정보 저장 실패가 실제 업로드를 막지 않는다. */ }
   }
 
-  async function resumableRequest(url, options, allowRefresh = true) {
+  async function resumableRequest(url, options, owner, allowRefresh = true) {
+    checkRequestOwner(owner);
     let response = await fetch(url, options);
+    checkRequestOwner(owner);
     if (response.status === 401 && allowRefresh) {
       const session = await refreshSession().catch(() => null);
+      checkRequestOwner(owner);
       if (session?.access_token) {
+        checkRequestOwner(owner, session, true);
         response = await fetch(url, {
           ...options,
           headers: { ...storageAuthHeaders(options.headers || {}, session), Authorization: `Bearer ${session.access_token}` },
         });
       }
     }
+    checkRequestOwner(owner);
     return response;
   }
 
-  async function resumableUploadOffset(uploadUrl) {
+  async function resumableUploadOffset(uploadUrl, owner) {
+    checkRequestOwner(owner);
     const session = await ensureSession();
+    checkRequestOwner(owner, session);
     const response = await resumableRequest(uploadUrl, {
       method: "HEAD",
       headers: storageAuthHeaders({ "Tus-Resumable": "1.0.0" }, session),
-    });
+    }, owner);
     if (response.status === 404 || response.status === 410) return null;
     if (!response.ok) throw new Error(`Storage resumable status failed: ${response.status}`);
     const offset = Number(response.headers.get("Upload-Offset"));
     return Number.isFinite(offset) && offset >= 0 ? offset : 0;
   }
 
-  async function createResumableUpload(bucketName, objectPath, file) {
+  async function createResumableUpload(bucketName, objectPath, file, owner) {
+    checkRequestOwner(owner);
     const session = await ensureSession();
+    checkRequestOwner(owner, session);
     const response = await resumableRequest(storageResumableUrl(), {
       method: "POST",
       headers: storageAuthHeaders({
@@ -264,7 +276,7 @@
         ].join(","),
         "x-upsert": "false",
       }, session),
-    });
+    }, owner);
     if (!response.ok) throw new Error(await response.text() || `Storage resumable create failed: ${response.status}`);
     const location = response.headers.get("Location");
     if (!location) throw new Error("Storage resumable location missing.");
@@ -273,12 +285,15 @@
 
   async function uploadObjectResumable(bucketName, objectPath, file, options = {}) {
     if (!isOnline()) throw offlineError();
+    const owner = requestOwner();
     const stateKey = resumableUploadStateKey(bucketName, objectPath, file);
     let uploadUrl = readResumableUploadUrl(stateKey);
-    let offset = uploadUrl ? await resumableUploadOffset(uploadUrl).catch(() => null) : null;
+    let offset = uploadUrl ? await resumableUploadOffset(uploadUrl, owner).catch(() => null) : null;
+    checkRequestOwner(owner);
     if (offset === null) {
       writeResumableUploadUrl(stateKey, "");
-      uploadUrl = await createResumableUpload(bucketName, objectPath, file);
+      uploadUrl = await createResumableUpload(bucketName, objectPath, file, owner);
+      checkRequestOwner(owner);
       writeResumableUploadUrl(stateKey, uploadUrl);
       offset = 0;
     }
@@ -291,7 +306,9 @@
       let offsetResynced = false;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
+          checkRequestOwner(owner);
           const session = await ensureSession();
+          checkRequestOwner(owner, session);
           response = await resumableRequest(uploadUrl, {
             method: "PATCH",
             headers: storageAuthHeaders({
@@ -300,22 +317,27 @@
               "Content-Type": "application/offset+octet-stream",
             }, session),
             body: chunk,
-          });
+          }, owner);
           if (response.ok) break;
           if (response.status === 409) {
-            const serverOffset = await resumableUploadOffset(uploadUrl);
+            const serverOffset = await resumableUploadOffset(uploadUrl, owner);
             if (serverOffset !== null) { offset = serverOffset; response = null; offsetResynced = true; break; }
           }
           lastError = new Error(await response.text() || `Storage resumable upload failed: ${response.status}`);
-        } catch (error) { lastError = error; }
+        } catch (error) {
+          checkRequestOwner(owner);
+          lastError = error;
+        }
         if (attempt < 2) await new Promise((resolve) => window.setTimeout(resolve, 1000 * (2 ** attempt)));
       }
+      checkRequestOwner(owner);
       if (offsetResynced) continue;
       if (!response?.ok) throw lastError || new Error("Storage resumable upload incomplete.");
       const nextOffset = Number(response.headers.get("Upload-Offset"));
       offset = Number.isFinite(nextOffset) && nextOffset > offset ? nextOffset : end;
       options.onProgress?.(offset, file.size);
     }
+    checkRequestOwner(owner);
     writeResumableUploadUrl(stateKey, "");
     return { path: objectPath, resumable: true };
   }
@@ -557,6 +579,7 @@
   }
 
   function removeStoredSession() {
+    refreshPause = null;
     authSessionStores().forEach((storage) => {
       try {
         storage.removeItem(authStorageKey);
@@ -699,13 +722,25 @@
         }));
       } catch (error) { /* fallback storage may still work */ }
     });
+    if (oauthStorageValue() !== verifier) {
+      const error = new Error("oauth_attempt_storage_failed");
+      emitClientError("oauth_code_exchange", error);
+      throw error;
+    }
     return { challenge };
   }
 
   async function exchangeOAuthCode(code) {
     if (handledOAuthCode(code) && getSession()?.access_token) return getSession();
-    if (oauthCodeExchangePromise) return oauthCodeExchangePromise;
+    if (oauthCodeExchangePromise) {
+      if (pendingOAuthCode === code) return oauthCodeExchangePromise;
+      const error = new Error("oauth_callback_conflict");
+      emitClientError("oauth_code_exchange", error);
+      throw error;
+    }
+    pendingOAuthCode = code;
     oauthCodeExchangePromise = performOAuthCodeExchange(code).finally(() => {
+      pendingOAuthCode = "";
       oauthCodeExchangePromise = null;
     });
     return oauthCodeExchangePromise;
@@ -718,6 +753,7 @@
       emitClientError("oauth_code_exchange", error);
       throw error;
     }
+    const previous = getSession()?.access_token;
     const config = loadConfig();
     const response = await fetch(authUrl("token?grant_type=pkce"), {
       method: "POST",
@@ -730,8 +766,19 @@
       throw error;
     }
     const payload = await response.json();
-    clearOAuthStorageValue();
+    if (oauthStorageValue() !== verifier || getSession()?.access_token !== previous) {
+      const error = new Error("oauth_attempt_changed");
+      emitClientError("oauth_code_exchange", error);
+      throw error;
+    }
     const session = saveSession({ ...payload, provider: storedProvider() || "Supabase" });
+    if (!session || getSession()?.access_token !== session.access_token) {
+      const error = new Error("oauth_session_storage_failed");
+      clearOAuthStorageValue();
+      emitClientError("oauth_code_exchange", error);
+      throw error;
+    }
+    clearOAuthStorageValue();
     rememberOAuthCode(code);
     return session;
   }
@@ -767,6 +814,10 @@
       return null;
     }
     const config = loadConfig();
+    if (refreshPause?.owner === session.refresh_token && Date.now() < refreshPause.until) {
+      throw new Error("session_refresh_temporarily_unavailable");
+    }
+    refreshPause = null;
     let response = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -778,14 +829,28 @@
           },
           body: JSON.stringify({ refresh_token: session.refresh_token }),
         });
-        if (response.ok || response.status < 500) break;
+        if (response.ok || attempt === 1) break;
+        if (response.status === 429) {
+          const seconds = response.headers?.get?.("Retry-After");
+          if (!/^[0-2]$/.test(seconds || "")) break;
+          await wait(Math.max(500, Number(seconds) * 1000));
+        } else if (response.status >= 500) {
+          if (response.status === 503) {
+            const retryAfter = String(response.headers?.get?.("Retry-After") || "").trim();
+            if ((/^\d+$/.test(retryAfter) && Number(retryAfter) > 0) ||
+                (retryAfter.endsWith(" GMT") && Date.parse(retryAfter) > Date.now())) break;
+          }
+          await wait(500);
+        } else break;
       } catch (error) {
         if (!transientNetworkError(error) || attempt === 1) {
           recordAuthContinuityDiagnostic("REFRESH_TRANSIENT");
           throw error;
         }
+        await wait(500);
       }
-      await wait(500 * (attempt + 1));
+      const current = getSession();
+      if (current?.refresh_token !== session.refresh_token) return current || null;
     }
     if (!response) {
       recordAuthContinuityDiagnostic("REFRESH_TRANSIENT");
@@ -795,17 +860,31 @@
     }
     if (!response.ok) {
       if (response.status === 400 || response.status === 401) {
+        const latest = getSession();
+        if (latest?.refresh_token && latest.refresh_token !== session.refresh_token) {
+          return latest;
+        }
         recordAuthContinuityDiagnostic("REFRESH_REJECTED");
         removeStoredSession();
         return null;
+      }
+      if (response.status === 429 || response.status === 503) {
+        const delay = String(response.headers?.get?.("Retry-After") || "").trim();
+        const ms = /^\d+$/.test(delay) ? Number(delay) * 1000
+          : delay.endsWith(" GMT") ? Date.parse(delay) - Date.now() : 0;
+        if (Number.isFinite(ms) && ms > 0 && getSession()?.refresh_token === session.refresh_token) {
+          refreshPause = { owner: session.refresh_token, until: Date.now() + Math.min(ms, 60000) };
+        }
       }
       recordAuthContinuityDiagnostic("REFRESH_TRANSIENT");
       const error = new Error("session_refresh_temporarily_unavailable");
       emitClientError("session_refresh", error);
       throw error;
     }
-    recordAuthContinuityDiagnostic("REFRESH_SUCCESS");
     const payload = await response.json();
+    const latest = getSession();
+    if (!latest?.refresh_token || latest.refresh_token !== session.refresh_token) return latest || null;
+    recordAuthContinuityDiagnostic("REFRESH_SUCCESS");
     return saveSession({ ...payload, provider: session.provider });
   }
 
@@ -860,9 +939,29 @@
     });
   }
 
+  // A failed web redirect in another tab must not cancel a newer attempt.
+  function discardRejectedRedirect() {
+    if (!isNativeApp() && sessionPersistence() !== "session") {
+      try {
+        const shared = window.localStorage.getItem(oauthCodeVerifierKey);
+        const local = window.sessionStorage.getItem(oauthCodeVerifierKey);
+        if (shared && shared !== local) {
+          window.sessionStorage.removeItem(oauthCodeVerifierKey);
+          window.sessionStorage.removeItem(oauthAttemptKey);
+          return true;
+        }
+      } catch (_) {
+        // If ownership cannot be established, let the bounded attempt expire.
+        return;
+      }
+    }
+    clearOAuthStorageValue();
+  }
+
   async function consumeOAuthRedirect() {
     const query = new URLSearchParams(window.location.search || "");
-    if (query.get("error")) {
+    const errorOnly = query.get("error_code") && !query.has("code") && !query.has("paymentId") && oauthStorageValue();
+    if (query.get("error") || errorOnly) {
       const failure = oauthCallbackFailure(query);
       const session = getSession();
       clearOAuthCallbackLocation();
@@ -871,15 +970,28 @@
         && oauthReplaySessionMatchesAttempt(session)
         && oauthCallbackWasAlreadyConsumed(failure)
       ) return session;
-      clearOAuthStorageValue();
+      const otherOAuthAttempt = discardRejectedRedirect() === true;
       const error = oauthCallbackError(failure);
-      emitClientError("oauth_callback", error);
+      if (failure.code === "bad_oauth_state") error.otherOAuthAttempt = otherOAuthAttempt;
+      const allowed = ["access_denied", "user_cancelled", "cancelled", "canceled", "server_error",
+        "unexpected_failure", "request_timeout", "flow_state_already_used", "bad_oauth_state", "invalid_request"];
+      const reason = [failure.code, failure.error].find(value => allowed.includes(value)) || "oauth_callback_other";
+      emitClientError("oauth_callback", new Error(reason));
       throw error;
     }
     if (query.get("code")) {
-      const session = await exchangeOAuthCode(query.get("code"));
-      clearOAuthCallbackLocation();
-      return session;
+      const code = query.get("code");
+      try {
+        const session = await exchangeOAuthCode(code);
+        if (new URL(window.location.href).searchParams.get("code") === code) clearOAuthCallbackLocation();
+        return session;
+      } catch (error) {
+        // A missing local verifier cannot be recovered by replaying this URL.
+        // Never discard a newer attempt, a saved session or a retryable failure.
+        if (["oauth_code_verifier_missing", "oauth_session_storage_failed", "oauth_attempt_changed"].includes(error?.message) &&
+            new URL(window.location.href).searchParams.get("code") === code) clearOAuthCallbackLocation();
+        throw error;
+      }
     }
     if (!window.location.hash || !window.location.hash.includes("access_token=")) return getSession();
     const session = saveOAuthSession(window.location.hash);
@@ -938,13 +1050,17 @@
 
   function scheduleNativeOAuthCancellation() {
     if (!nativeOAuthInFlightProvider || nativeOAuthCallbackInFlight) return;
+    // A custom tab can finish before the OS delivers the return URL.
+    // Keep the original PKCE attempt alive briefly. Never cancel a newer attempt.
     const provider = nativeOAuthInFlightProvider;
+    const closingVerifier = oauthStorageValue();
     clearNativeOAuthCancelTimer();
     nativeOAuthCancelTimer = window.setTimeout(() => {
       nativeOAuthCancelTimer = null;
       if (
         nativeOAuthCallbackInFlight
         || nativeOAuthInFlightProvider !== provider
+        || oauthStorageValue() !== closingVerifier
         || getSession()?.access_token
       ) return;
       nativeOAuthInFlightProvider = "";
@@ -957,7 +1073,7 @@
         errorCode: loadIncomplete ? "native_oauth_browser_load_incomplete" : "native_oauth_cancelled",
         retryable: true,
       });
-    }, 800);
+    }, closingVerifier ? 4000 : 800);
   }
 
   function isNativeApp() {
@@ -1060,6 +1176,7 @@
     clearNativeOAuthLoadTimer();
     nativeOAuthCallbackInFlight = true;
     const provider = nativeOAuthInFlightProvider || storedProvider() || "간편";
+    const callbackVerifier = oauthStorageValue();
     recordNativeOAuthObservation("callback_started", { provider, url });
     try {
       const parsed = new URL(url);
@@ -1108,12 +1225,17 @@
       if (!handledWithoutReload) window.location.reload();
       return true;
     } catch (error) {
-      nativeOAuthInFlightProvider = "";
-      clearOAuthStorageValue();
-      await window.Capacitor?.Plugins?.Browser?.close?.().catch?.(() => {});
+      const interrupted = transientNetworkError(error);
+      if (interrupted) forgetNativeUrl();
+      if (oauthStorageValue() === callbackVerifier && !["oauth_callback_conflict", "oauth_attempt_changed"].includes(error?.message)) {
+        nativeOAuthInFlightProvider = "";
+        if (!interrupted) clearOAuthStorageValue();
+        await window.Capacitor?.Plugins?.Browser?.close?.().catch?.(() => {});
+      }
       recordNativeOAuthObservation("callback_failed", { provider, url });
       emitOAuthResult({ ok: false, provider, cancelled: false });
-      emitClientError("native_oauth_callback", error, { provider });
+      emitClientError("native_oauth_callback", interrupted
+        ? new Error("native_oauth_transport_interrupted") : error, { provider });
       return true;
     } finally {
       nativeOAuthCallbackInFlight = false;
@@ -1146,23 +1268,41 @@
     return handled;
   }
 
+  function registerNativeListener(plugin, name, handler) {
+    if (!plugin?.addListener) return;
+    const report = () => {
+      const code = "native_listener_" + name.toLowerCase() + "_unavailable";
+      const publish = () => window.dispatchEvent(new CustomEvent("tennisnote:client-error", {
+        detail: { category: "runtime", stage: "runtime_error", code, message: code, native: true },
+      }));
+      if (!window.TennisNoteIssueReporter && document.readyState !== "complete") {
+        document.addEventListener("DOMContentLoaded", publish, { once: true });
+      } else publish();
+    };
+    try {
+      Promise.resolve(plugin.addListener(name, handler)).catch(report);
+    } catch (_) {
+      report();
+    }
+  }
+
   function installNativeOAuthListener() {
     const appPlugin = window.Capacitor?.Plugins?.App;
     if (!isNativeApp() || !appPlugin?.addListener) return;
-    appPlugin.addListener("appUrlOpen", ({ url }) => void handleNativeAppUrl(url));
-    appPlugin.addListener("appStateChange", ({ isActive }) => {
+    registerNativeListener(appPlugin, "appUrlOpen", ({ url }) => void handleNativeAppUrl(url));
+    registerNativeListener(appPlugin, "appStateChange", ({ isActive }) => {
       if (isActive && nativeOAuthInFlightProvider) {
         recordNativeOAuthObservation("app_foreground", { provider: nativeOAuthInFlightProvider });
       }
     });
     appPlugin.getLaunchUrl?.().then((result) => handleNativeAppUrl(result?.url)).catch(() => {});
-    window.Capacitor?.Plugins?.Browser?.addListener?.("browserPageLoaded", () => {
+    registerNativeListener(window.Capacitor?.Plugins?.Browser, "browserPageLoaded", () => {
       clearNativeOAuthLoadTimer();
       nativeOAuthInitialPageLoaded = true;
       nativeOAuthLoadTimedOut = false;
       recordNativeOAuthObservation("browser_initial_page_loaded");
     });
-    window.Capacitor?.Plugins?.Browser?.addListener?.("browserFinished", () => {
+    registerNativeListener(window.Capacitor?.Plugins?.Browser, "browserFinished", () => {
       clearNativeOAuthLoadTimer();
       recordNativeOAuthObservation("browser_finished");
       scheduleNativeOAuthCancellation();
@@ -1257,7 +1397,34 @@
     return transportError;
   }
 
-  async function request(path, options = {}) {
+  function requestOwner(session = getSession()) {
+    const app = typeof state === "object" ? state : null;
+    const ticket = app?.member && typeof currentLiveTicket === "function" ? currentLiveTicket() : null;
+    return {
+      subject: sessionSubject(session),
+      authenticated: Boolean(session?.access_token),
+      memberAuth: String(app?.member?.authUserId || ""),
+      profile: String(app?.member?.profileId || ""),
+      liveProfile: String(app?.liveProfileId || ""),
+      branch: String(app?.coach?.branchId || app?.member?.branchId || ticket?.branchId || ticket?.branch_id || ""),
+      selection: String(window.document?.querySelector?.("#branchLinkSelection")?.value || ""),
+    };
+  }
+
+  function checkRequestOwner(owner, session = getSession(), retry = false) {
+    const active = requestOwner(session);
+    if (owner.subject !== active.subject || owner.authenticated !== active.authenticated
+      || owner.memberAuth !== active.memberAuth || owner.profile !== active.profile
+      || owner.liveProfile !== active.liveProfile
+      || owner.branch !== active.branch || owner.selection !== active.selection
+      || (retry && !owner.subject)) {
+      const error = new Error("request_context_changed");
+      error.code = "request_context_changed";
+      throw error;
+    }
+  }
+
+  async function request(path, options = {}, owner = requestOwner()) {
     if (!readiness().ready) {
       throw new Error("Supabase publishable config is missing. Demo data is still active.");
     }
@@ -1265,10 +1432,13 @@
     const method = `${options.method || "GET"}`.toUpperCase();
     if (!isOnline() && method !== "GET") throw offlineError();
     const session = options.requireCurrentSession === true ? getSession() : await ensureSession();
+    checkRequestOwner(owner, session);
+    checkRequestOwner(owner);
     if (options.requireCurrentSession === true && !session?.access_token) throw expiredRequestSessionError();
     if (options.requireFresh === true && !isOnline()) throw offlineError("fresh_read_required");
     if (!isOnline() && method === "GET") {
       const cached = await readOfflineResponse(path, session);
+      checkRequestOwner(owner);
       if (cached !== null) return cached;
       throw offlineError("offline_cache_miss");
     }
@@ -1280,6 +1450,7 @@
     );
     const timeoutId = window.setTimeout(() => controller.abort("request_timeout"), timeoutMs);
     try {
+      checkRequestOwner(owner);
       response = await fetch(apiUrl(path), {
         method,
         ...(options.requireFresh === true ? { cache: "no-store" } : {}),
@@ -1292,6 +1463,7 @@
         signal: controller.signal,
       });
     } catch (error) {
+      checkRequestOwner(owner);
       if (error?.name === "AbortError") {
         const timeoutError = new Error("server_request_timeout");
         timeoutError.code = "server_request_timeout";
@@ -1299,6 +1471,7 @@
       }
       if (method === "GET" && options.requireFresh !== true && transientNetworkError(error)) {
         const cached = await readOfflineResponse(path, session);
+        checkRequestOwner(owner);
         if (cached !== null) return cached;
         throw offlineError("offline_cache_miss");
       }
@@ -1308,16 +1481,20 @@
       window.clearTimeout(timeoutId);
     }
 
+    checkRequestOwner(owner);
     if (!response.ok) {
       const rawText = await response.text().catch(() => "");
+      checkRequestOwner(owner);
       const requestError = responseRequestError(response, rawText);
       const refreshed = options.retryAuth === false ? null : await refreshRejectedRequestSession(
         requestError,
         session,
         options._authRetryAttempted === true,
       );
+      checkRequestOwner(owner);
       if (refreshed) {
-        return request(path, { ...options, _authRetryAttempted: true });
+        checkRequestOwner(owner, refreshed, true);
+        return request(path, { ...options, _authRetryAttempted: true }, owner);
       }
       throw requestError;
     }
@@ -1327,22 +1504,29 @@
     try {
       payload = await response.json();
     } catch (error) {
+      checkRequestOwner(owner);
       const responseError = new Error("server_response_invalid");
       responseError.code = "server_response_invalid";
       responseError.status = response.status;
       throw responseError;
     }
+    checkRequestOwner(owner);
     if (method === "GET") void writeOfflineResponse(path, payload, session);
     return payload;
   }
 
-  async function invokeFunction(functionName, options = {}) {
+  async function invokeFunction(functionName, options = {}, owner = requestOwner()) {
     if (!readiness().ready) {
       throw new Error("Supabase publishable config is missing. Demo data is still active.");
     }
 
     if (!isOnline()) throw offlineError();
-    const session = await ensureSession();
+    const session = options.requireCurrentSession === true ? getSession() : await ensureSession();
+    checkRequestOwner(owner, session);
+    checkRequestOwner(owner);
+    if (options.requireCurrentSession === true && (!session?.access_token || !owner.subject)) {
+      throw expiredRequestSessionError();
+    }
     const response = await fetch(functionUrl(functionName), {
       method: options.method || "POST",
       headers: {
@@ -1351,20 +1535,24 @@
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
+    checkRequestOwner(owner);
     const payload = await response.json().catch(() => ({}));
+    checkRequestOwner(owner);
 
     if (!response.ok) {
       const error = new Error(payload.message || payload.code || `Supabase function failed: ${response.status}`);
       error.status = response.status;
       error.code = String(payload.code || payload.error_code || "server_request_failed");
       error.payload = payload;
-      const refreshed = await refreshRejectedRequestSession(
+      const refreshed = options.retryAuth === false ? null : await refreshRejectedRequestSession(
         error,
         session,
         options._authRetryAttempted === true,
       );
+      checkRequestOwner(owner);
       if (refreshed) {
-        return invokeFunction(functionName, { ...options, _authRetryAttempted: true });
+        checkRequestOwner(owner, refreshed, true);
+        return invokeFunction(functionName, { ...options, _authRetryAttempted: true }, owner);
       }
       throw error;
     }

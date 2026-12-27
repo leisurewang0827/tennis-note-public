@@ -50,7 +50,7 @@ function requestProduct(productId) {
 function createPaymentRecord(product, overrides = {}) {
   const flow = purchaseFlowState();
   const methodId = overrides.methodId || state.selectedPaymentMethod;
-  const paymentAmount = purchasePaymentAmount(product, methodId);
+  const paymentAmount = Number.isSafeInteger(overrides.paidAmount) && overrides.paidAmount > 0 ? overrides.paidAmount : purchasePaymentAmount(product, methodId);
   const request = {
     productId: product.id,
     productTitle: product.title,
@@ -63,6 +63,7 @@ function createPaymentRecord(product, overrides = {}) {
     paymentId: overrides.paymentId || "",
     serverPaymentId: overrides.serverPaymentId || "",
     bankTransferAccount: overrides.bankTransferAccount || null,
+    fulfillmentState: String(overrides.fulfillmentState || ""),
     purchasePurpose: overrides.purchasePurpose || flow.purchasePurpose || "new_purchase",
     serverSynced: overrides.serverSynced === true || Boolean(overrides.serverPaymentId),
     cancellable: overrides.cancellable === true,

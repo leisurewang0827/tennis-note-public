@@ -690,7 +690,7 @@ async function submitSameDayAbsence() {
       target_policy_revision: Number(policy.revision) || 0,
       target_operation_key: memberSameDayAbsenceOperationKey("submit", lesson.serverLessonId),
     });
-    memberScheduleV2WorkspaceCache = null;
+    memberScheduleMemory.workspaceEntry = null;
     await syncMemberLessonsFromServer(null, { force: true });
     closeAppSheet("sameDayAbsenceSheet");
     renderAll();
@@ -720,7 +720,7 @@ async function restoreSameDayAbsence(lesson) {
       target_request_id: request.id,
       target_operation_key: memberSameDayAbsenceOperationKey("restore", request.id),
     });
-    memberScheduleV2WorkspaceCache = null;
+    memberScheduleMemory.workspaceEntry = null;
     await syncMemberLessonsFromServer(null, { force: true });
     closeAppSheet("lessonDetailSheet");
     renderAll();

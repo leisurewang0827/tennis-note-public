@@ -82,6 +82,7 @@ async function bindNativeCoachPushListeners(plugin) {
   });
   await plugin.addListener("pushNotificationReceived", async () => {
     await syncLiveNotices().catch(() => false);
+    void syncCoachPaymentActivity("", true);
   });
   await plugin.addListener("pushNotificationActionPerformed", async (action) => {
     const data = coachNotificationData(action);
@@ -91,6 +92,15 @@ async function bindNativeCoachPushListeners(plugin) {
       return;
     }
     if (!(await authorizeCoachNotificationAction(data))) return;
+    if (data.route === "payments") {
+      const paymentId = typeof data.paymentId === "string" ? data.paymentId.trim() : "";
+      if (!paymentId) { showToast("확인할 결제 알림 정보가 없습니다."); return; }
+      if (await syncCoachPaymentActivity(paymentId, true)) {
+        setView("todayView");
+        $("#coachPaymentActivity")?.scrollIntoView({ block: "nearest" });
+      } else showToast("현재 담당 회원 결제 정보를 확인하지 못했습니다.");
+      return;
+    }
     const route = coachNotificationRoute(data);
     const viewId = route === "schedule"
       ? "fullScheduleView"

@@ -200,6 +200,11 @@ function emailLoginErrorMessage(error) {
 
 function oauthLoginErrorMessage(error, provider = "간편") {
   const code = String(error?.code || error?.message || "").toLowerCase();
+  if (code === "bad_oauth_state") {
+    return error?.otherOAuthAttempt
+      ? "다른 탭에서 로그인을 시작했다면 그 탭에서 계속하세요. 진행 중인 로그인이 없으면 여기서 다시 시작하세요."
+      : "로그인 요청을 확인하지 못했습니다. 이 화면에서 로그인 버튼을 다시 눌러 주세요.";
+  }
   if (code.includes("flow_state_already_used")) {
     return `${provider} 로그인 요청이 겹쳤습니다. 버튼을 한 번만 눌러 다시 진행해 주세요.`;
   }

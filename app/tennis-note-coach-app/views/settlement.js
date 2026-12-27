@@ -57,9 +57,9 @@ function renderCoachSettlement() {
   if ($("#coachSettlementRule")) {
     const substitute = Number(settlement.substituteSettlement) || 0;
     const substituteCount = Number(settlement.substituteSessionCount) || 0;
-    $("#coachSettlementRule").textContent = settlement.ruleType
+    $("#coachSettlementRule").textContent = settlement.policyLabel || (settlement.ruleType
       ? `${coachSettlementRuleLabel(settlement)}${substituteCount > 0 ? ` · 대타 ${substituteCount}회 · ${formatCoachWon(substitute)}` : ""}${Number(settlement.branchSubstituteExpense) > 0 ? ` · 지점 대타비 ${formatCoachWon(settlement.branchSubstituteExpense)}` : ""}`
-      : "정산 규칙 확인 중";
+      : "정산 규칙 확인 중");
   }
   const compactAmount = $("#coachSettlementCompactAmount");
   const compactMeta = $("#coachSettlementCompactMeta");

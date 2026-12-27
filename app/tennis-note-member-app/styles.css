@@ -5870,6 +5870,20 @@ button.purchase-timetable-cell {
   gap: 12px;
 }
 
+.identity-setup-form :is(input:not([type="checkbox"]), select),
+#branchLinkModal :is(input, select) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+#branchLinkModal button {
+  min-height: 44px;
+}
+
+#openBranchLinkButton {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .identity-setup-form label > span {
   color: var(--ink);
 }

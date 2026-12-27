@@ -23,6 +23,7 @@
   ].join(",");
   const draftPrefix = "tennisnote-input-draft:";
   const stateByRoot = new WeakMap();
+  const modelByRoot = new WeakMap();
   const restoringRoots = new WeakSet();
   let activePrompt = null;
   let bypassClose = false;
@@ -43,6 +44,8 @@
   }
 
   function values(root) {
+    const model = modelByRoot.get(root);
+    if (model) return model.read();
     return fieldElements(root).reduce((result, field, index) => {
       const key = fieldKey(field, index);
       result[key] = field.type === "checkbox" || field.type === "radio" ? Boolean(field.checked) : field.value;
@@ -64,6 +67,15 @@
 
   function saveDraft(root) {
     if (!persistsDraft(root)) return false;
+    const model = modelByRoot.get(root);
+    if (model) {
+      if (stateByRoot.get(root)?.unrestoredDraft) return false;
+      const current = values(root), initial = JSON.parse(stateByRoot.get(root)?.initial || "{}");
+      const changed = Object.fromEntries(Object.entries(current).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
+      if (!Object.keys(changed).length) { clearDraft(root); return true; }
+      try { sessionStorage.setItem(draftKey(root), JSON.stringify({ savedAt: Date.now(), model: model.id, values: changed })); root.dataset.tnDraftState = "saved"; return true; }
+      catch { root.dataset.tnDraftState = "failed"; return false; }
+    }
     const payload = { savedAt: Date.now(), values: values(root) };
     try {
       sessionStorage.setItem(draftKey(root), JSON.stringify(payload));
@@ -83,6 +95,8 @@
       console.warn("Tennis Note input draft could not be cleared.", error);
     }
     delete root.dataset.tnDraftState;
+    const state = stateByRoot.get(root);
+    if (state) state.unrestoredDraft = false;
   }
 
   function restoreDraft(root) {
@@ -97,6 +111,16 @@
     if (!draft?.savedAt || Date.now() - draft.savedAt > 24 * 60 * 60 * 1000) {
       clearDraft(root);
       return false;
+    }
+    const model = modelByRoot.get(root);
+    if (model) {
+      restoringRoots.add(root);
+      try {
+        const restored = model.restore(draft.values, draft.model || "fields");
+        if (restored) root.dataset.tnDraftState = "restored";
+        else { stateByRoot.get(root).unrestoredDraft = true; root.dataset.tnDraftState = "unavailable"; }
+        return restored;
+      } finally { restoringRoots.delete(root); }
     }
     restoringRoots.add(root);
     try {
@@ -142,6 +166,7 @@
     const state = stateByRoot.get(root);
     if (!state?.open) begin(root);
     const current = stateByRoot.get(root);
+    if (current?.unrestoredDraft) return true;
     return Boolean(current && (current.initial === "" ? root.dataset.tnDraftState : signature(root) !== current.initial));
   }
 
@@ -173,7 +198,13 @@
         closePrompt();
         return;
       }
-      if (action === "draft") saveDraft(promptRoot);
+      if (action === "draft") {
+        const saved = saveDraft(promptRoot);
+        if (!saved && modelByRoot.has(promptRoot)) {
+          activePrompt.querySelector("p").textContent = "초안을 임시 저장하지 못했습니다. 계속 작성하거나 나가기를 선택해 주세요.";
+          return;
+        }
+      }
       if (action === "leave") clearDraft(promptRoot);
       const leave = promptLeave;
       closePrompt();
@@ -195,6 +226,7 @@
     promptLeave = onLeave;
     const prompt = ensurePrompt();
     const persist = persistsDraft(root);
+    if (persist && modelByRoot.has(root)) saveDraft(root);
     const message = prompt.querySelector("[data-tn-unsaved-message]");
     const draftButton = prompt.querySelector('[data-tn-unsaved-action="draft"]');
     if (message) message.textContent = persist
@@ -211,6 +243,29 @@
     if (!root) return;
     clearDraft(root);
     stateByRoot.set(root, { open: isVisible(root), initial: signature(root), submitted: false });
+  }
+
+  // Optional model adapter: tab/rerender/disabled controls never change its shape.
+  function bindModel(rootOrSelector, model) {
+    const root = typeof rootOrSelector === "string" ? document.querySelector(rootOrSelector) : rootOrSelector;
+    if (!root || !model || !model.initial || typeof model.initial !== "object" || Array.isArray(model.initial)
+      || typeof model.read !== "function" || typeof model.restore !== "function") return false;
+    modelByRoot.set(root, model);
+    stateByRoot.set(root, { open: true, initial: JSON.stringify(model.initial), submitted: false });
+    restoreDraft(root);
+    return true;
+  }
+
+  // Caller flushes saveDraft after rerender, so stale pre-render DOM cannot overwrite a server acknowledgement.
+  function markSavedSection(rootOrSelector, section, saved) {
+    const root = typeof rootOrSelector === "string" ? document.querySelector(rootOrSelector) : rootOrSelector;
+    const state = root && stateByRoot.get(root);
+    if (!state || !modelByRoot.has(root)) return false;
+    const initial = JSON.parse(state.initial || "{}");
+    if (!Object.prototype.hasOwnProperty.call(initial, section)) return false;
+    initial[section] = JSON.parse(JSON.stringify(saved));
+    state.initial = JSON.stringify(initial);
+    return true;
   }
 
   function initializeRoots() {
@@ -236,7 +291,7 @@
   document.addEventListener("submit", (event) => {
     const root = event.target.closest?.(ROOT_SELECTOR);
     const state = root ? stateByRoot.get(root) : null;
-    if (state) state.submitted = true;
+    if (state && !modelByRoot.has(root)) state.submitted = true;
   }, true);
 
   document.addEventListener("click", (event) => {
@@ -327,6 +382,8 @@
 
   window.TennisNoteInputGuard = Object.freeze({
     markSaved,
+    bindModel,
+    markSavedSection,
     saveDraft,
     clearDraft,
     isDirty,

@@ -20,6 +20,7 @@ function bindProfileEvents() {
   $("#profilePhoneCode")?.addEventListener("input", (event) => {
     event.target.value = normalizeIdentityPhone(event.target.value).slice(0, 6);
   });
+  bindBranchLinkEvents();
   $("#identitySetupForm")?.addEventListener("submit", submitIdentitySetup);
   $("#identityPhoneSendButton")?.addEventListener("click", () => requestIdentityPhoneVerification());
   $("#identityNaverPhoneButton")?.addEventListener("click", requestNaverPhoneConsent);
