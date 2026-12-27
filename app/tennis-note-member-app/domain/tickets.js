@@ -129,6 +129,7 @@ function normalizeLiveTicket(row = {}) {
     expiresOn: row.expires_on || "",
     createdAt: row.created_at || "",
     sourcePaymentId: row.sourcePaymentUnavailable ? "" : row.source_payment_id || "",
+    lastRenewalPaymentId: typeof row.policy_snapshot?.latestRenewalPaymentId === "string" ? row.policy_snapshot.latestRenewalPaymentId : "",
     refundHoldId,
     refundHoldAt: row.refund_hold_at || "",
     paymentId: payment.id || "",

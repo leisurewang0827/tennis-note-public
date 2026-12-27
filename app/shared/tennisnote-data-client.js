@@ -30,6 +30,8 @@
   let nativeOAuthInFlightProvider = "";
   let nativeOAuthCallbackInFlight = false;
   let nativeOAuthCancelTimer = null;
+  let nativeReturnExpiry = null;
+  const androidReturnGraceMs = 120_000;
   let nativeOAuthLoadTimer = null;
   let nativeOAuthInitialPageLoaded = false;
   let nativeOAuthLoadTimedOut = false;
@@ -647,7 +649,9 @@
         try { storage.removeItem(oauthAttemptKey); } catch (storageError) { /* best effort */ }
       }
     }
-    if (attempt && Date.now() - Number(attempt.startedAt || 0) > oauthAttemptMaxAgeMs) {
+    if (attempt && (Date.now() - Number(attempt.startedAt || 0) > oauthAttemptMaxAgeMs
+      || (attempt.androidReturnUntil != null && !(Number.isFinite(attempt.androidReturnUntil)
+        && Date.now() < attempt.androidReturnUntil && attempt.androidReturnUntil <= Number(attempt.startedAt) + oauthAttemptMaxAgeMs)))) {
       clearOAuthStorageValue();
       return "";
     }
@@ -662,7 +666,47 @@
     return "";
   }
 
+  function stopNativeReturnExpiry() {
+    if (nativeReturnExpiry !== null) window.clearTimeout(nativeReturnExpiry);
+    nativeReturnExpiry = null;
+  }
+
+  // On Android a Custom Tab may finish while the intent chooser is still open.
+  // Keep the existing single-use attempt in its current store. No new secret or copied URL.
+  function allowAndroidChooserReturn(verifier, provider) {
+    if (!verifier || window.Capacitor?.getPlatform?.() !== "android") return false;
+    const now = Date.now();
+    let deadline = 0;
+    const stores = [];
+    for (const storage of authSessionStores()) {
+      try {
+        if (storage.getItem(oauthCodeVerifierKey) !== verifier) continue;
+        const a = JSON.parse(storage.getItem(oauthAttemptKey) || "null");
+        if (!a || a.provider !== providerKey(provider) || !Number.isSafeInteger(a.startedAt)
+          || a.startedAt > now || a.startedAt + oauthAttemptMaxAgeMs <= now) return false;
+        const end = Math.min(now + androidReturnGraceMs, a.startedAt + oauthAttemptMaxAgeMs,
+          a.androidReturnUntil ?? Infinity);
+        if (!Number.isSafeInteger(end) || end <= now) return false;
+        deadline = deadline ? Math.min(deadline, end) : end;
+        stores.push([storage, a]);
+      } catch { return false; }
+    }
+    if (!stores.length) return false;
+    try {
+      for (const [storage, a] of stores) {
+        storage.setItem(oauthAttemptKey, JSON.stringify({ ...a, androidReturnUntil: deadline }));
+      }
+    } catch { return false; }
+    stopNativeReturnExpiry();
+    nativeReturnExpiry = window.setTimeout(() => {
+      nativeReturnExpiry = null;
+      if (!nativeOAuthCallbackInFlight && oauthStorageValue() === verifier) clearOAuthStorageValue();
+    }, deadline - now);
+    return true;
+  }
+
   function clearOAuthStorageValue() {
+    stopNativeReturnExpiry();
     authSessionStores().forEach((storage) => {
       try { storage.removeItem(oauthCodeVerifierKey); } catch (error) { /* best effort */ }
       try { storage.removeItem(oauthAttemptKey); } catch (error) { /* best effort */ }
@@ -1054,6 +1098,7 @@
     // Keep the original PKCE attempt alive briefly. Never cancel a newer attempt.
     const provider = nativeOAuthInFlightProvider;
     const closingVerifier = oauthStorageValue();
+    const awaitingReturn = allowAndroidChooserReturn(closingVerifier, provider);
     clearNativeOAuthCancelTimer();
     nativeOAuthCancelTimer = window.setTimeout(() => {
       nativeOAuthCancelTimer = null;
@@ -1064,6 +1109,11 @@
         || getSession()?.access_token
       ) return;
       nativeOAuthInFlightProvider = "";
+      if (awaitingReturn) {
+        // Release the UI while the OS routes the result. This is not a confirmed dismissal.
+        emitOAuthResult({ ok: false, provider, cancelled: false, errorCode: "native_oauth_return_pending", retryable: true });
+        return;
+      }
       clearOAuthStorageValue();
       const loadIncomplete = nativeOAuthLoadTimedOut || !nativeOAuthInitialPageLoaded;
       emitOAuthResult({
@@ -1233,7 +1283,8 @@
         await window.Capacitor?.Plugins?.Browser?.close?.().catch?.(() => {});
       }
       recordNativeOAuthObservation("callback_failed", { provider, url });
-      emitOAuthResult({ ok: false, provider, cancelled: false });
+      const missing = error?.message === "oauth_code_verifier_missing";
+      emitOAuthResult({ ok: false, provider, cancelled: false, errorCode: missing ? "oauth_code_verifier_missing" : undefined });
       emitClientError("native_oauth_callback", interrupted
         ? new Error("native_oauth_transport_interrupted") : error, { provider });
       return true;
@@ -1675,6 +1726,11 @@
     const key = providerKey(provider);
     const slug = providerSlug(provider);
     ensureNativePersistentAuthSession();
+    if (isNativeApp()) {
+      clearNativeOAuthCancelTimer();
+      clearOAuthStorageValue();
+      nativeOAuthInFlightProvider = "";
+    }
     const pkce = await createOAuthPkcePair(key);
     const redirectTo = options.redirectTo || (isNativeApp()
       ? nativeOAuthBridgeRedirect()
@@ -2155,6 +2211,12 @@
   }
 
   async function signOut() {
+    if (isNativeApp()) {
+      clearNativeOAuthCancelTimer();
+      clearNativeOAuthLoadTimer();
+      nativeOAuthInFlightProvider = "";
+      clearOAuthStorageValue();
+    }
     const session = getSession();
     const identity = sessionSubject(session);
     if (session?.access_token && readiness().ready) {

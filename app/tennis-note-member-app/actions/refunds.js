@@ -1,18 +1,3 @@
-const memberRefundRequestFlow = {
-  ticket: null,
-  preview: null,
-  request: null,
-  loading: false,
-  submitting: false,
-  operationKey: "",
-  message: "",
-  tone: "neutral",
-};
-
-function memberRefundRequestForTicket(ticketId) {
-  return (state.refundRequests || []).find((request) => String(request.ticketId || "") === String(ticketId || "")) || null;
-}
-
 function memberRefundRequestStatus(status = "") {
   const labels = {
     submitted: ["접수 완료", "관리자가 결제와 이용 횟수를 확인합니다."],
@@ -47,150 +32,275 @@ function newMemberRefundOperationKey() {
   return `member-refund:${value}`;
 }
 
-function renderMemberRefundRequestSheet() {
-  const target = $("#memberRefundRequestContent");
-  const form = $("#memberRefundRequestForm");
-  const reason = $("#memberRefundRequestReason");
-  const fallback = $("#memberRefundPolicyFallback");
-  const submit = $("#submitMemberRefundRequest");
-  const message = $("#memberRefundRequestMessage");
-  if (!target || !form) return;
-  const request = memberRefundRequestFlow.request;
-  if (memberRefundRequestFlow.loading) {
-    target.innerHTML = '<p class="member-refund-loading" role="status">결제와 회원권의 최신 환불 예상액을 확인하고 있습니다.</p>';
-  } else if (request) {
-    const status = memberRefundRequestStatus(request.status);
-    target.innerHTML = `<article class="member-refund-status-card" data-status="${escapeHtml(request.status || "submitted")}">
-      <span>환불 요청 상태</span><strong>${escapeHtml(status.label)}</strong><p>${escapeHtml(status.detail)}</p>
-      ${request.expectedRefundAmount ? `<small>접수 당시 예상 환불액 ${Number(request.expectedRefundAmount).toLocaleString("ko-KR")}원</small>` : ""}
-      ${request.rejectionReason ? `<small class="is-danger">반려 사유: ${escapeHtml(request.rejectionReason)}</small>` : ""}
-    </article>`;
-  } else if (memberRefundRequestFlow.preview) {
-    const preview = memberRefundRequestFlow.preview;
-    target.innerHTML = `<article class="member-refund-preview">
-      <div><span>${escapeHtml(preview.productName || "회원권")}</span><strong>예상 환불액 ${Number(preview.refundAmount || 0).toLocaleString("ko-KR")}원</strong></div>
-      <dl>
-        <div><dt>결제금액</dt><dd>${Number(preview.paidAmount || 0).toLocaleString("ko-KR")}원</dd></div>
-        <div><dt>사용 회차</dt><dd>총 ${Number(preview.totalSessions || 0)}회 중 ${Number(preview.usedSessions || 0)}회</dd></div>
-        <div><dt>사용분 차감</dt><dd>${Number(preview.usedAmount || 0).toLocaleString("ko-KR")}원</dd></div>
-        <div><dt>위약금</dt><dd>${Number(preview.penaltyAmount || 0).toLocaleString("ko-KR")}원</dd></div>
-        <div><dt>예약금 차감</dt><dd>${Number(preview.reservationFee || 0).toLocaleString("ko-KR")}원</dd></div>
-      </dl>
-      <p>요청을 접수하면 관리자가 이용 내역과 환불액을 확인합니다. 처리 결과는 결제 내역에서 확인할 수 있어요.</p>
-    </article>`;
-  } else {
-    target.innerHTML = '<p class="member-refund-loading is-danger">환불 예상액을 불러오지 못했습니다.</p>';
+// 환불 신청의 주체·화면·결제를 고정한다. 기존 발급권 신청과 발급 전 검토는 서로 다른 경로다.
+const memberRefundActions = (() => {
+  const sheetId = "memberRefundRequestSheet";
+  const strict = { requireCurrentSession: true, retryAuth: false };
+  const unknown = new Set();
+  const active = new Set();
+  let current = null;
+  function requireMatch(ok) {
+    if (!ok) throw new Error("refund_context_changed");
   }
-  const editable = Boolean(memberRefundRequestFlow.preview && !request && !memberRefundRequestFlow.loading);
-  if (reason) reason.disabled = !editable || memberRefundRequestFlow.submitting;
-  if (fallback) {
-    fallback.closest("label").hidden = !memberRefundRequestFlow.preview?.requiresPolicyFallbackConfirmation || !editable;
-    fallback.disabled = !editable || memberRefundRequestFlow.submitting;
+  function ticketKey(t) {
+    return JSON.stringify([t.id, t.branchId, t.productId, t.status, t.total, t.used, t.remaining, t.coachRoleId,
+      t.startsOn, t.expiresOn, t.lastRenewalPaymentId, t.sourcePaymentId, t.paymentId, t.refundHoldId, t.groupAccountId]);
   }
-  if (submit) {
-    submit.hidden = !editable;
-    submit.disabled = !editable || memberRefundRequestFlow.submitting;
-    submit.textContent = memberRefundRequestFlow.submitting ? "접수 중" : "환불 요청 접수";
+  function valid(f) {
+    return current === f && activeAppSheetId === sheetId && !$("#memberRefundRequestSheet")?.hidden
+      && document.body.dataset.activeMemberView === f.view && f.owns()
+      && (!f.ticket || (state.liveTickets || []).filter(t => t.id === f.ticket.id).length === 1
+        && state.liveTickets.some(t => t === f.ticket && ticketKey(t) === f.ticketKey));
   }
-  if (message) {
-    message.textContent = memberRefundRequestFlow.message || "";
-    message.className = `form-message ${memberRefundRequestFlow.tone === "danger" ? "danger" : memberRefundRequestFlow.tone === "good" ? "good" : ""}`;
+  function guard(f) {
+    requireMatch(valid(f));
   }
-}
-
-async function syncMemberRefundRequests() {
-  const client = window.TennisNoteDataClient;
-  if (!client?.invokeFunction || !client.getSession?.()?.access_token) return false;
-  try {
-    const result = await client.invokeFunction("portone-payment/refund-request-member-list", { body: {} });
-    state.refundRequests = Array.isArray(result?.requests) ? result.requests : [];
-    return true;
-  } catch {
-    return false;
+  async function rows(f, table, fields, filters, order = "") {
+    guard(f);
+    const list = await f.client.selectRows(table, { ...strict, requireFresh: true, select: fields, filters, order, limit: 2 });
+    guard(f);
+    requireMatch(Array.isArray(list));
+    return list;
   }
-}
-
-async function openMemberRefundRequest(ticketId) {
-  const ticket = (state.liveTickets || []).find((item) => String(item.id || "") === String(ticketId || ""));
-  if (!ticket?.providerPaymentId || ticket.paymentStatus !== "verified") {
-    showToast("환불 가능한 결제와 회원권 연결을 확인해 주세요.");
-    return;
+  async function invoke(f, route, body) {
+    guard(f);
+    const result = await f.client.invokeFunction("portone-payment/refund-request-" + route, { ...strict, body });
+    guard(f);
+    requireMatch(result?.ok === true);
+    return result;
   }
-  const currentRequest = memberRefundRequestForTicket(ticket.id);
-  Object.assign(memberRefundRequestFlow, {
-    ticket,
-    preview: null,
-    request: currentRequest,
-    loading: !currentRequest,
-    submitting: false,
-    operationKey: newMemberRefundOperationKey(),
-    message: "",
-    tone: "neutral",
+  function message(text, danger = false) {
+    const line = $("#memberRefundRequestMessage");
+    line.textContent = text;
+    line.className = "form-message" + (danger ? " danger" : "");
+  }
+  function form(edit, review = false, fallback = false) {
+    const input = $("#memberRefundRequestReason");
+    const policy = $("#memberRefundPolicyFallback");
+    const submit = $("#submitMemberRefundRequest");
+    input.closest("label").hidden = !edit;
+    input.disabled = !edit;
+    input.maxLength = review ? 450 : 500;
+    policy.closest("label").hidden = !(edit && fallback);
+    policy.disabled = !(edit && fallback);
+    submit.hidden = !edit;
+    submit.disabled = !edit;
+    submit.textContent = review ? "검토 요청 접수" : "환불 요청 접수";
+  }
+  function content(text) {
+    $("#memberRefundRequestContent").textContent = text;
+  }
+  function paidDate(value) {
+    const date = new Date(value);
+    requireMatch(Boolean(value) && Number.isFinite(date.getTime()));
+    return date.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  }
+  function cash(n) {
+    requireMatch(Number.isSafeInteger(n) && n >= 0);
+    return n.toLocaleString("ko-KR") + "원";
+  }
+  function display(f, p) {
+    const review = !f.ticket;
+    const t = f.ticket;
+    const rows = review
+      ? [["지점", p.branchName], ["담당", p.coachName], ["수업 구분", "주말 · 2인 수업"]]
+      : [["현재 담당", memberScheduleTicketCoachName(t)], ["이용 기간", [t.startsOn, t.expiresOn].filter(Boolean).join(" ~ ") || "기간 확인 필요"]];
+    rows.push(["결제일", paidDate(f.paidAt)], ["본인 결제금액", cash(p.paidAmount)]);
+    if (!review) rows.push(["사용 회차", p.totalSessions + "회 중 " + p.usedSessions + "회"],
+      ["사용분 차감", cash(p.usedAmount)], ["위약금", cash(p.penaltyAmount)], ["예약금 차감", cash(p.reservationFee)]);
+    const title = review ? "회원권 발급 전 환불 검토" : "예상 환불액 " + cash(p.refundAmount);
+    const note = review ? "예상 환불액 미확정 · 관리자 검토가 필요합니다. 상품과 결제 내역이 다르면 접수하지 말고 지점에 문의해 주세요."
+      : "신청 후 관리자가 결제와 이용 내역을 확인합니다.";
+    $("#memberRefundRequestContent").innerHTML = '<article class="member-refund-preview"><div><span>' +
+      escapeHtml(p.productName || t?.title || "회원권") + "</span><strong>" + escapeHtml(title) + "</strong></div><dl>" +
+      rows.map(([k,v]) => "<div><dt>" + escapeHtml(k) + "</dt><dd>" + escapeHtml(v) + "</dd></div>").join("") +
+      "</dl><p>" + escapeHtml(note) + '</p></article><label><input type="checkbox" id="confirmOwnRefundPayment"> 본인이 결제한 상품과 금액을 확인했습니다.</label>';
+    form(true, review, p.requiresPolicyFallbackConfirmation);
+    message("신청 사유를 입력한 후 접수해 주세요.");
+  }
+  function status(f, request) {
+    guard(f);
+    const label = memberRefundRequestStatus(request.status);
+    f.preview = null;
+    unknown.delete(f.key);
+    $("#memberRefundRequestReason").value = "";
+    form(false);
+    content((f.ticket ? "회원 환불 신청" : "2인 수업 · 회원권 발급 전 환불 검토") + " · " + label.label);
+    message(!f.ticket && ["submitted","reviewing"].includes(request.status)
+      ? "검토 요청을 접수했습니다. 환불 여부와 금액은 아직 정해지지 않았습니다." : label.detail);
+  }
+  async function history(f) {
+    const filters = { member_user_id: f.profile, branch_id: f.branch, payment_id: f.payment, ticket_id: f.ticket.id };
+    const requests = await rows(f, "tn_member_refund_requests",
+      "id,member_user_id,branch_id,payment_id,ticket_id,status,revision,submitted_at", filters, "submitted_at.desc,id.desc");
+    requireMatch(requests.every(r => r.id && r.status && Object.entries(filters).every(([k,v]) => r[k] === v)));
+    return requests[0] || null;
+  }
+  async function payment(f) {
+    const t = f.ticket;
+    const rights = await rows(f, "tn_member_tickets",
+      "id,user_id,branch_id,product_id,status,total_sessions,used_sessions,expires_on,policy_snapshot,source_payment_id",
+      { id: t.id, branch_id: f.branch });
+    const r = rights[0];
+    requireMatch(rights.length === 1 && r.id === t.id && r.branch_id === f.branch && r.product_id === t.productId
+      && r.status === t.status && r.total_sessions === t.total && r.used_sessions === t.used
+      && (r.expires_on || "") === (t.expiresOn || "") && !t.refundHoldId);
+    const renewal = r.policy_snapshot?.latestRenewalPaymentId || "";
+    requireMatch(renewal === (t.lastRenewalPaymentId || "") && (!t.sourcePaymentId || t.sourcePaymentId === r.source_payment_id));
+    if (r.user_id !== f.profile) {
+      requireMatch(t.sharedGroupTicket && t.groupAccountId);
+      const links = await rows(f, "tn_group_ticket_links", "user_id,ticket_id,group_account_id,status",
+        { user_id: f.profile, ticket_id: t.id, group_account_id: t.groupAccountId });
+      requireMatch(links.length === 1 && links[0].user_id === f.profile && links[0].ticket_id === t.id
+        && links[0].group_account_id === t.groupAccountId && links[0].status === "active");
+    }
+    const match = { user_id: f.profile, branch_id: f.branch, ticket_id: t.id, product_id: t.productId };
+    if (renewal) match.id = renewal;
+    const items = await rows(f, "tn_payments",
+      "id,user_id,branch_id,ticket_id,product_id,method,status,amount,final_amount,verified_at,refunded_amount,refund_status,revenue_attribution_status",
+      match, "verified_at.desc,id.desc");
+    const p = items[0];
+    requireMatch(items.length === 1 && p.id && Object.entries(match).every(([k,v]) => p[k] === v)
+      && (!f.payment || f.payment === p.id) && p.revenue_attribution_status !== "misconfirmation_excluded"
+      && (renewal || r.user_id !== f.profile || !r.source_payment_id || t.sharedGroupTicket || r.source_payment_id === p.id));
+    f.payment = p.id;
+    f.key = [f.profile, f.branch, f.payment].join("/");
+    const past = await history(f);
+    if (past) return { past };
+    const money = p.final_amount ?? p.amount;
+    requireMatch(p.status === "verified" && Number.isSafeInteger(money) && money > 0 && (p.refunded_amount ?? 0) === 0
+      && (p.refund_status ?? "none") === "none" && ["active","paused"].includes(r.status)
+      && (["card","kakaopay","tosspay","naverpay"].includes(p.method)
+        || (p.method === "bank_transfer" && t.paymentId === p.id && t.providerPaymentId && t.paymentStatus === "verified")));
+    requireMatch(!unknown.has(f.key) && !active.has(f.key));
+    const pay = await rows(f, "tn_payments", "id,user_id,ticket_id,branch_id,product_id,provider_payment_id,status,final_amount,amount,method,verified_at",
+      { ...match, id:p.id, status:"verified" });
+    const one = pay[0];
+    requireMatch(pay.length === 1 && one.provider_payment_id && one.id === p.id && one.status === "verified"
+      && Object.entries(match).every(([k,v]) => one[k] === v) && one.method === p.method && one.verified_at === p.verified_at
+      && (one.final_amount ?? one.amount) === money);
+    const result = await invoke(f, "preview", { paymentId:one.provider_payment_id });
+    const preview = result.preview;
+    requireMatch(preview?.ticketId === t.id && preview.paidAmount === money && preview.usedSessions === r.used_sessions
+      && preview.totalSessions === r.total_sessions && Number.isSafeInteger(preview.refundAmount)
+      && preview.refundAmount > 0 && preview.refundAmount <= money);
+    return { preview, paidAt:p.verified_at, method:p.method, id:one.provider_payment_id };
+  }
+  function unissued(f, extra = {}) {
+    return invoke(f, "unissued", { action:"preview", branchId:f.branch, profileId:f.profile, ...extra });
+  }
+  async function prepare(f) {
+    if (f.ticket) return payment(f);
+    if (!f.branch) {
+      const list = await rows(f, "tn_payments", "branch_id,user_id,ticket_id,status",
+        { user_id:f.profile, status:"verified", ticket_id:{ is:"null" }, method:{ in:["card","tosspay","kakaopay","naverpay"] } });
+      requireMatch(list.length === 1 && list[0].user_id === f.profile && list[0].ticket_id === null && list[0].branch_id);
+      f.branch = list[0].branch_id;
+    }
+    f.key = [f.profile, f.branch, "preissue"].join("/");
+    const data = await unissued(f);
+    requireMatch(data.reviewOnly === true);
+    if (data.status) return { past:data };
+    const p = data.preview;
+    requireMatch(p?.scope === "weekend" && p.productName && p.branchName && p.coachName && p.paidAmount > 0
+      && /^[0-9a-f]{64}$/.test(data.proof) && !unknown.has(f.key) && !active.has(f.key));
+    return { preview:p, proof:data.proof, paidAt:p.paidAt };
+  }
+  function stop(f, e) {
+    if (current !== f) return;
+    f.preview = null;
+    form(false);
+    $("#memberRefundRequestReason").value = "";
+    content("신청 상태 확인 필요");
+    message(unknown.has(f.key) || active.has(f.key) ? "접수 결과를 확인 중입니다. 다시 보내지 말고 신청 내역을 확인해 주세요."
+      : !f.ticket ? "미발급 결제의 신청 가능 여부를 확인하지 못했습니다. 지점에 문의해 주세요."
+      : e?.payload?.code ? memberRefundErrorText(e.payload.code) : "본인 결제와 회원권 상태를 확인할 수 없습니다. 지점에 문의해 주세요.", true);
+  }
+  async function open(id = null) {
+    const owns = memberGroupActor();
+    const ticket = id && (state.liveTickets || []).find(t => t.id === id);
+    const branch = state.member?.branchId || ticket?.branchId || currentLiveTicket()?.branchId || "";
+    if (!owns?.() || (id !== null && (!ticket || !branch || ticket.branchId !== branch))) {
+      showToast("로그인 계정과 지점을 확인해 주세요.");
+      return;
+    }
+    const f = { ticket, ticketKey: ticket && ticketKey(ticket), owns, branch, profile:state.member.profileId,
+      client:window.TennisNoteDataClient, view:document.body.dataset.activeMemberView };
+    current = f;
+    $("#memberRefundRequestReason").value = "";
+    $("#memberRefundPolicyFallback").checked = false;
+    form(false);
+    content("본인 결제와 신청 내역을 확인하고 있습니다.");
+    message("");
+    openAppSheet(sheetId, { initialFocus: ".sheet-head [data-close-member-refund-request]" });
+    try {
+      const item = await prepare(f);
+      guard(f);
+      if (item.past) return status(f, item.past);
+      f.preview = item.preview;
+      f.paidAt = item.paidAt;
+      f.binding = JSON.stringify([item.preview, item.paidAt, item.method, item.proof]);
+      display(f, item.preview);
+    } catch (e) { stop(f, e); }
+  }
+  async function submit() {
+    const f = current;
+    if (!f?.preview || f.busy) return;
+    const reason = $("#memberRefundRequestReason").value.trim();
+    const agreed = () => $("#confirmOwnRefundPayment")?.checked
+      && (!f.preview.requiresPolicyFallbackConfirmation || $("#memberRefundPolicyFallback").checked);
+    if (!valid(f)) return stop(f);
+    if (!agreed() || [...reason].length < 2 || reason.length > (f.ticket ? 500 : 450)) {
+      return message("본인 결제와 적용 정책을 확인하고 사유를 2자 이상 입력해 주세요.", true);
+    }
+    if (!window.confirm(f.ticket ? "이 결제의 환불 신청을 접수할까요?" : "이 결제의 검토를 요청할까요? 지금 환불되지는 않습니다.")) return;
+    f.busy = true;
+    $("#submitMemberRefundRequest").disabled = true;
+    $("#memberRefundRequestReason").disabled = true;
+    message("신청 내용을 다시 확인하고 있습니다.");
+    let sent = false;
+    try {
+      const fresh = await prepare(f);
+      guard(f);
+      if (fresh.past) return status(f, fresh.past);
+      requireMatch(agreed() && reason === $("#memberRefundRequestReason").value.trim()
+        && f.binding === JSON.stringify([fresh.preview, fresh.paidAt, fresh.method, fresh.proof])
+        && !unknown.has(f.key) && !active.has(f.key));
+      const body = f.ticket ? { paymentId:fresh.id, operationKey:newMemberRefundOperationKey(), reason,
+        expectedRefundAmount:f.preview.refundAmount, expectedUsedSessions:f.preview.usedSessions,
+        acceptPolicyFallback:$("#memberRefundPolicyFallback").checked } : { action:"submit", proof:fresh.proof, confirmed:true, reason };
+      active.add(f.key);
+      unknown.add(f.key);
+      sent = true;
+      const response = await (f.ticket ? invoke(f, "submit", body) : unissued(f, body)).catch(() => null);
+      guard(f);
+      const actual = await (f.ticket ? history(f) : unissued(f));
+      guard(f);
+      requireMatch(actual?.status && (f.ticket ? !response?.request?.requestId || actual.id === response.request.requestId : actual.reviewOnly === true));
+      status(f, actual);
+    } catch (e) { stop(f,e); }
+    finally {
+      if (sent) active.delete(f.key);
+      f.busy = false;
+    }
+  }
+  document.addEventListener("click", event => {
+    if (event.target.closest?.("#currentTicketPanel [data-open-member-refund-payments]")) void open();
   });
-  $("#memberRefundRequestReason").value = "";
-  $("#memberRefundPolicyFallback").checked = false;
-  openAppSheet("memberRefundRequestSheet", { initialFocus: ".sheet-head [data-close-member-refund-request]" });
-  renderMemberRefundRequestSheet();
-  if (currentRequest) return;
-  try {
-    const result = await window.TennisNoteDataClient.invokeFunction("portone-payment/refund-request-preview", {
-      body: { paymentId: ticket.providerPaymentId },
-    });
-    memberRefundRequestFlow.preview = result?.preview || null;
-    memberRefundRequestFlow.message = "예상 금액과 정책을 확인하고 요청 사유를 입력해 주세요.";
-  } catch (error) {
-    memberRefundRequestFlow.message = memberRefundErrorText(error?.payload?.code || error?.message);
-    memberRefundRequestFlow.tone = "danger";
-  } finally {
-    memberRefundRequestFlow.loading = false;
-    renderMemberRefundRequestSheet();
-  }
+  return { open, submit };
+})();
+
+function openMemberRefundRequest(ticketId) {
+  if (ticketId) return memberRefundActions.open(ticketId);
 }
 
-async function submitMemberRefundRequest() {
-  const ticket = memberRefundRequestFlow.ticket;
-  const preview = memberRefundRequestFlow.preview;
-  const reason = $("#memberRefundRequestReason")?.value.trim() || "";
-  if (!ticket || !preview || memberRefundRequestFlow.submitting) return;
-  if (reason.length < 2) {
-    memberRefundRequestFlow.message = memberRefundErrorText("refund_reason_required");
-    memberRefundRequestFlow.tone = "danger";
-    renderMemberRefundRequestSheet();
-    return;
-  }
-  if (preview.requiresPolicyFallbackConfirmation && !$("#memberRefundPolicyFallback")?.checked) {
-    memberRefundRequestFlow.message = memberRefundErrorText("policy_fallback_confirmation_required");
-    memberRefundRequestFlow.tone = "danger";
-    renderMemberRefundRequestSheet();
-    return;
-  }
-  memberRefundRequestFlow.submitting = true;
-  memberRefundRequestFlow.message = "환불 요청을 안전하게 접수하고 있습니다.";
-  memberRefundRequestFlow.tone = "neutral";
-  renderMemberRefundRequestSheet();
-  try {
-    const result = await window.TennisNoteDataClient.invokeFunction("portone-payment/refund-request-submit", {
-      body: {
-        paymentId: ticket.providerPaymentId,
-        operationKey: memberRefundRequestFlow.operationKey,
-        reason,
-        expectedRefundAmount: Number(preview.refundAmount || 0),
-        expectedUsedSessions: Number(preview.usedSessions || 0),
-        acceptPolicyFallback: Boolean($("#memberRefundPolicyFallback")?.checked),
-      },
-    });
-    memberRefundRequestFlow.request = { ...result.request, ticketId: ticket.id, expectedRefundAmount: preview.refundAmount };
-    state.refundRequests = [memberRefundRequestFlow.request, ...(state.refundRequests || []).filter((item) => String(item.ticketId || "") !== String(ticket.id))];
-    memberRefundRequestFlow.message = "환불 요청이 접수되었습니다. 실제 환불은 관리자 확인 뒤 진행됩니다.";
-    memberRefundRequestFlow.tone = "good";
-    renderProducts();
-  } catch (error) {
-    const code = error?.payload?.code || error?.message || "refund_request_submit_failed";
-    memberRefundRequestFlow.message = memberRefundErrorText(code);
-    memberRefundRequestFlow.tone = "danger";
-    if (["refund_preview_changed", "ticket_usage_changed"].includes(code)) memberRefundRequestFlow.preview = null;
-  } finally {
-    memberRefundRequestFlow.submitting = false;
-    renderMemberRefundRequestSheet();
-  }
+function submitMemberRefundRequest() {
+  return memberRefundActions.submit();
+}
+
+
+// 각 결제를 열 때 본인의 신청 이력을 직접 확인한다.
+async function syncMemberRefundRequests() {
+  state.refundRequests = [];
+  return Boolean(memberGroupActor());
 }

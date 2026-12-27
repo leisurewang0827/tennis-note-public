@@ -1,3 +1,31 @@
+function memberRefundEntryHtml() {
+  const live=state.dataMode==="live"&&hasLiveMemberSession()
+    &&Boolean(state.member?.profileId)&&state.member.profileId===state.liveProfileId;
+  const tickets=live?(state.liveTickets||[]):[];
+  const unique=[...new Map(tickets.filter(t=>t?.id).map(t=>[String(t.id),t])).values()];
+  const row=t=>{
+    const title=t.title||t.productName||"회원권";
+    const coach=memberScheduleTicketCoachName(t,loadAdminSchedulePolicy())||"담당 확인 필요";
+    const period=(t.startsOn||"시작일 확인 필요")+" ~ "+(t.expiresOn||"종료일 확인 필요");
+    const linked=Boolean(t.lastRenewalPaymentId||t.sourcePaymentId);
+    return `<article class="membership-empty-ticket" style="min-width:0;overflow-wrap:anywhere">
+      <strong>${escapeHtml(title)}</strong>
+      <small>${escapeHtml(coach)} · ${escapeHtml(period)}</small>
+      <span>${linked?"본인 결제와 연결된 거래를 확인한 뒤 신청·내역을 조회합니다.":"회원권의 결제 연결을 확인해야 합니다. 결제·미발급 내역에서 본인 결제를 확인해 주세요."}</span>
+      <button class="small-button" type="button" style="min-height:44px;white-space:normal" data-open-member-refund-request="${escapeHtml(String(t.id))}">이 회원권 신청·내역 확인</button>
+    </article>`;
+  };
+  return `<details class="membership-other-tickets membership-refund-entry">
+    <summary>환불 신청·내역</summary>
+    <div>
+      <p class="membership-multiple-note">본인 결제를 확인합니다. 신청 가능 여부와 환불 조건은 거래별 조회 후 안내합니다.</p>
+      ${live?'<button class="small-button" type="button" style="min-height:44px;white-space:normal" data-open-member-refund-payments>결제·미발급 내역 확인</button>':'<p class="membership-multiple-note">로그인한 본인 계정에서 결제·신청 내역을 확인할 수 있습니다.</p>'}
+      ${unique.map(row).join("")}
+      ${live&&!unique.length?'<p class="membership-multiple-note">발급된 회원권이 없어도 본인 결제 내역에서 신청 가능 여부를 확인할 수 있습니다.</p>':""}
+    </div>
+  </details>`;
+}
+
 // 이용권 화면을 그리는 함수들.
 //
 // 전역과 DOM 을 참조한다. app.js 보다 먼저 로드되지만 호출은 그 뒤에
@@ -217,7 +245,6 @@ function renderCurrentTicketPanel() {
   if (demoTicket) visibleTickets.push(demoTicket);
   const currentTicketIds = new Set(currentTickets.map((ticket) => String(ticket.id || "")));
   const primaryTicket = visibleTickets[0] || null;
-  const primaryRefundRequest = primaryTicket ? memberRefundRequestForTicket(primaryTicket.id) : null;
   const lifecycle = memberPurchaseLifecycle();
   const previousTicket = lifecycle === "returning" ? latestPreviousMembershipTicket() : null;
   const otherTickets = visibleTickets.slice(1);
@@ -261,12 +288,10 @@ function renderCurrentTicketPanel() {
         <div>
           <button class="small-button" type="button" data-open-discount-coupon-wallet>쿠폰함</button>
           <button class="small-button" type="button" data-open-membership-history>이용 내역</button>
-          ${primaryTicket?.providerPaymentId && primaryTicket.paymentStatus === "verified" && !primaryTicket.refundHoldId
-            ? `<button class="small-button" type="button" data-open-member-refund-request="${escapeHtml(primaryTicket.id || "")}">${primaryRefundRequest ? `환불 요청 · ${escapeHtml(memberRefundRequestStatus(primaryRefundRequest.status).label)}` : "환불 요청"}</button>`
-            : ""}
         </div>
       </details>
     </div>
+    ${memberRefundEntryHtml()}
     ${otherTicketList}
     ${currentTickets.length > 1 ? `<p class="membership-multiple-note">현재 회원권 ${currentTickets.length}개가 모두 적용되어 있습니다. 수업에 연결된 회원권에서만 횟수가 차감됩니다.</p>` : ""}`;
 }

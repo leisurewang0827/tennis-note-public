@@ -200,6 +200,8 @@ function emailLoginErrorMessage(error) {
 
 function oauthLoginErrorMessage(error, provider = "간편") {
   const code = String(error?.code || error?.message || "").toLowerCase();
+  if (code === "native_oauth_return_pending") return `${provider} 인증을 기다리고 있습니다. 앱 선택 화면에서 테니스노트를 선택해 주세요.`;
+  if (code === "oauth_code_verifier_missing") return "이전 로그인 요청의 인증 시간이 끝났거나 요청이 닫혔습니다. 여기서 로그인을 다시 시작해 주세요.";
   if (code === "bad_oauth_state") {
     return error?.otherOAuthAttempt
       ? "다른 탭에서 로그인을 시작했다면 그 탭에서 계속하세요. 진행 중인 로그인이 없으면 여기서 다시 시작하세요."

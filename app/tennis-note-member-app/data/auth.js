@@ -15,6 +15,13 @@ function installOAuthReturnStatusReset() {
         || window.TennisNoteDataClient?.getSession?.()?.access_token
       ) return;
       const provider = oauthLoginInFlightProvider || "간편";
+      const waiting = window.Capacitor?.getPlatform?.() === "android"
+        && window.Capacitor?.isNativePlatform?.() === true;
+      if (waiting) {
+        setEmailAuthStatus(`${provider} 인증 후 앱 선택 화면에서 테니스노트를 선택해 주세요. 인증을 닫았다면 로그인 수단을 다시 선택해 주세요.`);
+        finishOAuthLogin();
+        return;
+      }
       finishOAuthLogin();
       setEmailAuthStatus(`${provider} 로그인이 취소되었습니다. 다시 로그인 수단을 선택해 주세요.`);
     }, 500);
