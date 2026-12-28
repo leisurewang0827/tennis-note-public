@@ -9,6 +9,15 @@ function bindAccountEvents() {
       if (!event.isTrusted || (navigator.userActivation && !navigator.userActivation.isActive)
           || !button.matches("button:enabled") || button.getAttribute("aria-disabled") === "true"
           || !["카카오", "네이버", "Apple", "Google"].includes(button.dataset.loginProvider)) return;
+      if (button.dataset.loginProvider === "카카오") {
+        const homeBefore = button.dataset.loginHome;
+        const targetBefore = button.closest("form");
+        if (!window.confirm("카카오 로그인을 계속할까요?\n직접 시작한 경우에만 확인을 눌러 주세요.")) return;
+        if (document.visibilityState !== "visible" || !button.isConnected
+            || !button.matches("button:enabled") || button.getAttribute("aria-disabled") === "true"
+            || button.dataset.loginProvider !== "카카오" || button.dataset.loginHome !== homeBefore
+            || button.closest("form") !== targetBefore) return;
+      }
       login(button.dataset.loginProvider, button.dataset.loginHome);
     });
   });
