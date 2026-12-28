@@ -231,19 +231,24 @@ const memberRefundActions = (() => {
 
   // A cancelled, unissued payment has no ticket or application. Read its ledger state only.
   async function closedPreissue(f) {
-    if (!valid(f) || !f.profile || !f.branch || f.ticket || f.busy || active.has(f.key) || unknown.has(f.key)) return false;
+    if (!valid(f) || !f.profile || f.ticket || f.busy || active.has(f.key) || unknown.has(f.key)) return false;
+    // An expired ticket no longer supplies a branch. Never derive submission context from a cancellation.
+    const scope = f.branch ? { branch_id:f.branch } : {};
     const list = await f.client.selectRows("tn_payments", { ...strict, requireFresh:true,
       select:
       "user_id,branch_id,ticket_id,one_day_booking_id,status,refund_status,amount,refunded_amount,verified_at,provider,refunded_at",
-      filters:{ user_id:f.profile, branch_id:f.branch, ticket_id:{is:"null"}, one_day_booking_id:{is:"null"},
+      filters:{ user_id:f.profile, ...scope, ticket_id:{is:"null"}, one_day_booking_id:{is:"null"},
         provider:"portone", status:"cancelled", refund_status:"full" },
-      order:"verified_at.desc.nullslast,id.desc", limit:20 });
+      order:"verified_at.desc.nullslast,id.desc", limit:f.branch ? 20 : 21 });
     guard(f);
     if (!Array.isArray(list) || !list.length || list.length > 20) return false;
+    const branch = f.branch || list[0]?.branch_id;
+    if (!branch || list.some(p => !p || p.user_id !== f.profile || p.branch_id !== branch)) return false;
+    const readKey = [f.profile, branch, "preissue"].join("/");
+    if (active.has(readKey) || unknown.has(readKey)) return false;
     const completed = [];
     for (const p of list) {
-      if (!p || p.user_id !== f.profile || p.branch_id !== f.branch
-        || p.provider !== "portone" || p.ticket_id !== null || p.one_day_booking_id !== null
+      if (p.provider !== "portone" || p.ticket_id !== null || p.one_day_booking_id !== null
         || p.status !== "cancelled" || p.refund_status !== "full"
         || !Number.isSafeInteger(p.amount) || p.amount <= 0 || p.amount !== p.refunded_amount
         || !p.verified_at || !p.refunded_at || !(Date.parse(p.refunded_at) >= Date.parse(p.verified_at))) continue;
@@ -289,7 +294,7 @@ const memberRefundActions = (() => {
       f.binding = JSON.stringify([item.preview, item.paidAt, item.method, item.proof]);
       display(f, item.preview);
     } catch (e) {
-      if (!f.ticket && !f.preview && valid(f) && f.key) {
+      if (!f.ticket && !f.preview && valid(f) && (f.key || !f.branch)) {
         const done = await closedPreissue(f).catch(() => false);
         if (done || !valid(f)) return;
       }
