@@ -5,7 +5,12 @@
 
 function bindAccountEvents() {
   $$("[data-login-provider]").forEach((button) => {
-    button.addEventListener("click", () => login(button.dataset.loginProvider, button.dataset.loginHome));
+    button.addEventListener("click", (event) => {
+      if (!event.isTrusted || (navigator.userActivation && !navigator.userActivation.isActive)
+          || !button.matches("button:enabled") || button.getAttribute("aria-disabled") === "true"
+          || !["카카오", "네이버", "Apple", "Google"].includes(button.dataset.loginProvider)) return;
+      login(button.dataset.loginProvider, button.dataset.loginHome);
+    });
   });
   $("#memberEmailLoginForm")?.addEventListener("submit", loginWithEmail);
   $("#memberEmailSignupForm")?.addEventListener("submit", signUpWithEmail);

@@ -1748,6 +1748,11 @@
   }
 
   async function signInWithOAuth(provider, options = {}) {
+    // Only explicit sign-in labels are valid here. Session hints use separate legacy normalization.
+    if (typeof provider !== "string" || !["카카오", "네이버", "애플"].includes(provider)
+        && (!/^[A-Za-z]+$/.test(provider) || !["kakao", "naver", "apple", "google"].includes(provider.toLowerCase()))) {
+      throw new Error("invalid_oauth_provider");
+    }
     if (!readiness().ready) {
       throw new Error("Supabase publishable config is missing. Demo login is still active.");
     }
