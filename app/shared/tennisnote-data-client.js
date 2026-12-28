@@ -1587,7 +1587,10 @@
       throw responseError;
     }
     checkRequestOwner(owner);
-    if (method === "GET") void writeOfflineResponse(path, payload, session);
+    const privateHistory = method === "GET" && options.requireFresh === true
+      && options.requireCurrentSession === true && options.retryAuth === false && path.startsWith("tn_payments?")
+      && path.includes("&status=eq.cancelled&") && /&refund_status=eq\.full(?:&|$)/.test(path);
+    if (method === "GET" && !privateHistory) void writeOfflineResponse(path, payload, session);
     return payload;
   }
 

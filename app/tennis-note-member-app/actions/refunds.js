@@ -232,21 +232,35 @@ const memberRefundActions = (() => {
   // A cancelled, unissued payment has no ticket or application. Read its ledger state only.
   async function closedPreissue(f) {
     if (!valid(f) || !f.profile || !f.branch || f.ticket || f.busy || active.has(f.key) || unknown.has(f.key)) return false;
-    const list = await rows(f, "tn_payments",
+    const list = await f.client.selectRows("tn_payments", { ...strict, requireFresh:true,
+      select:
       "user_id,branch_id,ticket_id,one_day_booking_id,status,refund_status,amount,refunded_amount,verified_at,provider,refunded_at",
-      { user_id:f.profile, branch_id:f.branch, ticket_id:{is:"null"}, one_day_booking_id:{is:"null"},
-        provider:"portone", status:{in:["verified","cancelled"]} }, "verified_at.desc.nullslast,id.desc");
-    const p = list[0];
-    if (list.length !== 1 || !p || p.user_id !== f.profile || p.branch_id !== f.branch
-      || p.provider !== "portone" || !p.refunded_at || p.ticket_id !== null || p.one_day_booking_id !== null || p.status !== "cancelled" || p.refund_status !== "full"
-      || !Number.isSafeInteger(p.amount) || p.amount <= 0 || p.amount !== p.refunded_amount || !p.verified_at) return false;
-    const when = paidDate(p.verified_at);
-    requireMatch(Date.parse(p.refunded_at) >= Date.parse(p.verified_at));
+      filters:{ user_id:f.profile, branch_id:f.branch, ticket_id:{is:"null"}, one_day_booking_id:{is:"null"},
+        provider:"portone", status:"cancelled", refund_status:"full" },
+      order:"verified_at.desc.nullslast,id.desc", limit:20 });
+    guard(f);
+    if (!Array.isArray(list) || !list.length || list.length > 20) return false;
+    const completed = [];
+    for (const p of list) {
+      if (!p || p.user_id !== f.profile || p.branch_id !== f.branch
+        || p.provider !== "portone" || p.ticket_id !== null || p.one_day_booking_id !== null
+        || p.status !== "cancelled" || p.refund_status !== "full"
+        || !Number.isSafeInteger(p.amount) || p.amount <= 0 || p.amount !== p.refunded_amount
+        || !p.verified_at || !p.refunded_at || !(Date.parse(p.refunded_at) >= Date.parse(p.verified_at))) continue;
+      completed.push("결제일 " + paidDate(p.verified_at) + " · 전액 취소 완료 · " + cash(p.refunded_amount));
+    }
+    if (!completed.length) return false;
     guard(f);
     f.preview = null;
     form(false);
-    content("전액 취소 완료 · " + cash(p.refunded_amount));
-    message("결제일 " + when + " · 이미 취소된 결제입니다. 다시 신청하지 않아도 됩니다.");
+    const area = $("#memberRefundRequestContent");
+    area.replaceChildren();
+    for (const line of completed) {
+      const item = document.createElement("p");
+      item.textContent = line;
+      area.append(item);
+    }
+    message("이미 취소된 결제는 다시 신청하지 않아도 됩니다. 목록에 없는 결제는 지점에 문의해 주세요.");
     return true;
   }
   async function open(id = null) {
