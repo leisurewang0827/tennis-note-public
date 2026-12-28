@@ -11240,3 +11240,20 @@ body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
 @media (max-width: 360px) {
   #homeView #homeSummaryGrid #homeFeedbackCard:not([hidden]) { display: flex; align-items: stretch; }
 }
+
+.membership-refund-entry .refund-ticket-pick {
+  display:flex; align-items:center; justify-content:space-between;
+  width:100%; min-height:48px; padding:10px 12px; gap:8px;
+  text-align:left; white-space:normal;
+}
+.membership-refund-entry .refund-ticket-pick > span {
+  display:grid; min-width:0; overflow-wrap:anywhere; color:inherit; gap:3px;
+}
+.membership-refund-entry .refund-ticket-pick b { flex:none; color:var(--green); }
+.member-refund-preview > div { flex-wrap:wrap; }
+.member-refund-request-form [hidden] { display:none !important; }
+.member-refund-request-form #memberRefundRequestReason { font-size:16px; }
+.member-refund-request-form .member-refund-preview + label {
+  display:flex;align-items:center;min-height:44px;gap:10px;
+}
+.member-refund-request-form .member-refund-preview + label input { flex:0 0 20px;width:20px;height:20px; }

@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./assets/brand/app-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=1.0.673" />
+    <link rel="stylesheet" href="./styles.css?v=33cb2eb6c85cd1f4" />
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-bottom-sheet.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
@@ -1156,18 +1156,18 @@
       <article class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="memberRefundRequestTitle" data-tn-sheet-panel>
         <div class="sheet-handle" aria-hidden="true" data-tn-sheet-handle></div>
         <header class="sheet-head" data-tn-sheet-header>
-          <div><p class="eyebrow">회원권·결제</p><h2 id="memberRefundRequestTitle">환불 요청</h2></div>
+          <div><p class="eyebrow">회원권·결제</p><h2 id="memberRefundRequestTitle">환불 신청·내역</h2></div>
           <button class="small-button" type="button" data-tn-sheet-close data-close-member-refund-request>닫기</button>
         </header>
         <form id="memberRefundRequestForm" class="member-refund-request-form sheet-scroll" data-tn-sheet-scroll>
           <div id="memberRefundRequestContent" aria-live="polite"></div>
-          <label><span>요청 사유</span><textarea id="memberRefundRequestReason" rows="3" maxlength="500" placeholder="관리자가 확인할 환불 요청 사유를 입력해 주세요." required></textarea></label>
+          <label><span>환불 사유</span><textarea id="memberRefundRequestReason" rows="3" maxlength="500" placeholder="예: 수업을 계속하기 어려워요." required></textarea></label>
           <label class="member-refund-fallback" hidden><input id="memberRefundPolicyFallback" type="checkbox" /><span>구매 당시 정책 자료가 없어 현재 환불 정책으로 계산한 예상액임을 확인했습니다.</span></label>
           <a class="member-refund-policy-link" href="../tennis-note-legal/commerce.html">결제·환불 정책 보기</a>
           <div id="memberRefundRequestMessage" class="form-message" role="status"></div>
           <div class="sheet-actions" data-tn-sheet-footer>
             <button class="small-button" type="button" data-close-member-refund-request>닫기</button>
-            <button id="submitMemberRefundRequest" class="primary-button" type="submit">환불 요청 접수</button>
+            <button id="submitMemberRefundRequest" class="primary-button" type="submit" hidden disabled>환불 신청</button>
           </div>
         </form>
       </article>
@@ -1439,7 +1439,7 @@
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.715&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.719&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=1.0.634"></script>
@@ -1470,7 +1470,7 @@
     <script defer src="./views/home.js?v=1.0.634"></script>
     <script defer src="./views/schedule.js?v=1.0.634"></script>
     <script defer src="./views/profile.js?v=6497954d7031dc42"></script>
-    <script defer src="./views/tickets.js?v=e3d511f2992cc041"></script>
+    <script defer src="./views/tickets.js?v=56d7207f52b1b92c"></script>
     <script defer src="./views/products.js?v=1.0.634"></script>
     <script defer src="./views/journal.js?v=1.0.634"></script>
     <script defer src="./views/curriculum.js?v=1.0.634"></script>
@@ -1509,7 +1509,7 @@
     <script defer src="./actions/profile.js?v=1.0.634"></script>
     <script defer src="./actions/journal.js?v=1.0.634"></script>
     <script defer src="./actions/payment.js?v=1.0.634"></script>
-    <script defer src="./actions/refunds.js?v=87eb40c063a5e53d"></script>
+    <script defer src="./actions/refunds.js?v=2aa78d4beb42c6bd"></script>
     <script defer src="./actions/session.js?v=3f191e1487c951e4"></script>
     <script defer src="./actions/onboarding.js?v=1.0.634"></script>
     <script>

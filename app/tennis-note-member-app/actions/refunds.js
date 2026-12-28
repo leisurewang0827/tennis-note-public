@@ -85,7 +85,7 @@ const memberRefundActions = (() => {
     policy.disabled = !(edit && fallback);
     submit.hidden = !edit;
     submit.disabled = !edit;
-    submit.textContent = review ? "검토 요청 접수" : "환불 요청 접수";
+    submit.textContent = "환불 신청";
   }
   function content(text) {
     $("#memberRefundRequestContent").textContent = text;
@@ -103,20 +103,20 @@ const memberRefundActions = (() => {
     const review = !f.ticket;
     const t = f.ticket;
     const rows = review
-      ? [["지점", p.branchName], ["담당", p.coachName], ["수업 구분", "주말 · 2인 수업"]]
+      ? [["지점", p.branchName], ["담당", p.coachName], ["수업 유형", "주말 · 2인 수업"]]
       : [["현재 담당", memberScheduleTicketCoachName(t)], ["이용 기간", [t.startsOn, t.expiresOn].filter(Boolean).join(" ~ ") || "기간 확인 필요"]];
     rows.push(["결제일", paidDate(f.paidAt)], ["본인 결제금액", cash(p.paidAmount)]);
     if (!review) rows.push(["사용 회차", p.totalSessions + "회 중 " + p.usedSessions + "회"],
       ["사용분 차감", cash(p.usedAmount)], ["위약금", cash(p.penaltyAmount)], ["예약금 차감", cash(p.reservationFee)]);
-    const title = review ? "회원권 발급 전 환불 검토" : "예상 환불액 " + cash(p.refundAmount);
-    const note = review ? "예상 환불액 미확정 · 관리자 검토가 필요합니다. 상품과 결제 내역이 다르면 접수하지 말고 지점에 문의해 주세요."
+    const title = review ? "회원권 발급 전" : "예상 환불액 " + cash(p.refundAmount);
+    const note = review ? "지점 검토 후 금액이 정해집니다. 상품이 다르면 지점에 문의해 주세요."
       : "신청 후 관리자가 결제와 이용 내역을 확인합니다.";
     $("#memberRefundRequestContent").innerHTML = '<article class="member-refund-preview"><div><span>' +
       escapeHtml(p.productName || t?.title || "회원권") + "</span><strong>" + escapeHtml(title) + "</strong></div><dl>" +
       rows.map(([k,v]) => "<div><dt>" + escapeHtml(k) + "</dt><dd>" + escapeHtml(v) + "</dd></div>").join("") +
-      "</dl><p>" + escapeHtml(note) + '</p></article><label><input type="checkbox" id="confirmOwnRefundPayment"> 본인이 결제한 상품과 금액을 확인했습니다.</label>';
+      "</dl><p>" + escapeHtml(note) + '</p></article><label><input type="checkbox" id="confirmOwnRefundPayment" data-tn-draft-ignore> 내 상품과 결제 금액을 확인했습니다.</label>';
     form(true, review, p.requiresPolicyFallbackConfirmation);
-    message("신청 사유를 입력한 후 접수해 주세요.");
+    message("");
   }
   const memberReviewReasons = ["결제 내역을 다시 확인해 주세요.", "상품과 수업 구분을 확인해 주세요.", "회원권 발급 상태를 확인해 주세요.", "추가 확인을 위해 지점에 문의해 주세요."];
   function validReview(request) {
@@ -223,10 +223,31 @@ const memberRefundActions = (() => {
     f.preview = null;
     form(false);
     $("#memberRefundRequestReason").value = "";
-    content("신청 상태 확인 필요");
+    content("결제 내역 확인 필요");
     message(unknown.has(f.key) || active.has(f.key) ? "접수 결과를 확인 중입니다. 다시 보내지 말고 신청 내역을 확인해 주세요."
-      : !f.ticket ? "미발급 결제의 신청 가능 여부를 확인하지 못했습니다. 지점에 문의해 주세요."
+      : !f.ticket ? "발급 전 결제를 확인할 수 없습니다. 결제한 지점에 문의해 주세요."
       : e?.payload?.code ? memberRefundErrorText(e.payload.code) : "본인 결제와 회원권 상태를 확인할 수 없습니다. 지점에 문의해 주세요.", true);
+  }
+
+  // A cancelled, unissued payment has no ticket or application. Read its ledger state only.
+  async function closedPreissue(f) {
+    if (!valid(f) || !f.profile || !f.branch || f.ticket || f.busy || active.has(f.key) || unknown.has(f.key)) return false;
+    const list = await rows(f, "tn_payments",
+      "user_id,branch_id,ticket_id,one_day_booking_id,status,refund_status,amount,refunded_amount,verified_at,provider,refunded_at",
+      { user_id:f.profile, branch_id:f.branch, ticket_id:{is:"null"}, one_day_booking_id:{is:"null"},
+        provider:"portone", status:{in:["verified","cancelled"]} }, "verified_at.desc.nullslast,id.desc");
+    const p = list[0];
+    if (list.length !== 1 || !p || p.user_id !== f.profile || p.branch_id !== f.branch
+      || p.provider !== "portone" || !p.refunded_at || p.ticket_id !== null || p.one_day_booking_id !== null || p.status !== "cancelled" || p.refund_status !== "full"
+      || !Number.isSafeInteger(p.amount) || p.amount <= 0 || p.amount !== p.refunded_amount || !p.verified_at) return false;
+    const when = paidDate(p.verified_at);
+    requireMatch(Date.parse(p.refunded_at) >= Date.parse(p.verified_at));
+    guard(f);
+    f.preview = null;
+    form(false);
+    content("전액 취소 완료 · " + cash(p.refunded_amount));
+    message("결제일 " + when + " · 이미 취소된 결제입니다. 다시 신청하지 않아도 됩니다.");
+    return true;
   }
   async function open(id = null) {
     const owns = memberGroupActor();
@@ -253,7 +274,13 @@ const memberRefundActions = (() => {
       f.paidAt = item.paidAt;
       f.binding = JSON.stringify([item.preview, item.paidAt, item.method, item.proof]);
       display(f, item.preview);
-    } catch (e) { stop(f, e); }
+    } catch (e) {
+      if (!f.ticket && !f.preview && valid(f) && f.key) {
+        const done = await closedPreissue(f).catch(() => false);
+        if (done || !valid(f)) return;
+      }
+      stop(f, e);
+    }
   }
   async function submit() {
     const f = current;
@@ -265,7 +292,7 @@ const memberRefundActions = (() => {
     if (!agreed() || [...reason].length < 2 || reason.length > (f.ticket ? 500 : 450)) {
       return message("본인 결제와 적용 정책을 확인하고 사유를 2자 이상 입력해 주세요.", true);
     }
-    if (!window.confirm(f.ticket ? "이 결제의 환불 신청을 접수할까요?" : "이 결제의 검토를 요청할까요? 지금 환불되지는 않습니다.")) return;
+    if (!window.confirm(f.ticket ? "이 결제의 환불 신청을 접수할까요?" : "환불을 신청할까요? 지점 검토 후 처리됩니다.")) return;
     f.busy = true;
     $("#submitMemberRefundRequest").disabled = true;
     $("#memberRefundRequestReason").disabled = true;
