@@ -486,12 +486,81 @@ function purchaseDirectoryForCurrentProduct(product = purchaseFlowProduct()) {
   return memberPurchaseDirectoryCache.directory || null;
 }
 
+function purchaseBlockDates(block) {
+  return {
+    effectiveFrom: String(block.effectiveFrom || block.effective_from || "").slice(0, 10),
+    effectiveTo: String(block.effectiveTo || block.effective_to || "").slice(0, 10),
+  };
+}
+
+function purchaseBlockAppliesOnDate(block, day, dateKey) {
+  return block.days.includes(day)
+    && (!block.effectiveFrom || block.effectiveFrom <= dateKey)
+    && (!block.effectiveTo || dateKey <= block.effectiveTo);
+}
+
+function purchaseTimesForDate(coach, dateKey, durationMinutes) {
+  const day = purchaseDateDay(dateKey);
+  const workBlocks = (coach.workBlocks || []).filter((block) => purchaseBlockAppliesOnDate(block, day, dateKey));
+  return memberCoachBookableTimes({ ...coach, workBlocks }, day, durationMinutes);
+}
+
+function purchaseCoachWorksOnDate(coach, day, time, durationMinutes, dateKey) {
+  const start = minutesFromTime(time);
+  const end = start + durationMinutes;
+  const applies = (block) => purchaseBlockAppliesOnDate(block, day, dateKey);
+  return (coach.workBlocks || []).some((block) => applies(block)
+    && start >= minutesFromTime(block.start) && end <= minutesFromTime(block.end))
+    && !(coach.blockedBlocks || []).some((block) => applies(block)
+      && start < minutesFromTime(block.end) && end > minutesFromTime(block.start));
+}
+
+function purchaseOverrideDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function purchaseClock(value) {
+  return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(value)
+    ? value.slice(0, 5) : "";
+}
+
+function purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey, requireOpenSelection = false) {
+  if (!purchaseCoachWorksOnDate(coach, day, time, durationMinutes, dateKey)) return false;
+  const firstBreak = memberBreakRuleOverlaps(policy, day, time, durationMinutes);
+  if (!firstBreak) return !requireOpenSelection;
+  const start = minutesFromTime(time);
+  const end = start + durationMinutes;
+  if (firstBreak.validBranchClock === false || !purchaseClock(time) || !Number.isInteger(durationMinutes) || durationMinutes <= 0
+    || !purchaseOverrideDate(dateKey) || purchaseDateDay(dateKey) !== day
+    || !purchaseClock(policy.openStart) || !purchaseClock(policy.openEnd)
+    || start < minutesFromTime(policy.openStart) || end > minutesFromTime(policy.openEnd)
+    || start < minutesFromTime(firstBreak.start) || end > minutesFromTime(firstBreak.end)) return false;
+  const otherRules = policy.breakRules.slice();
+  otherRules.splice(otherRules.indexOf(firstBreak), 1);
+  if (memberBreakRuleOverlaps({ breakRules: otherRules }, day, time, durationMinutes)) return false;
+  return coach.workBlocks.some((block) => block.overridesBranchBreak === true
+    && (!requireOpenSelection || block.openSelection === true)
+    && block.breakStart === firstBreak.start && block.breakEnd === firstBreak.end
+    && block.days.includes(day) && block.effectiveFrom <= dateKey && dateKey <= block.effectiveTo
+    && start >= minutesFromTime(block.start) && end <= minutesFromTime(block.end));
+}
+
 function normalizePurchaseDirectoryCoach(coach = {}, coachIndex = 0) {
   const availability = Array.isArray(coach.availability) ? coach.availability : [];
   const workBlocks = availability
     .filter((block) => String(block.type || "available") === "available")
     .map((block, blockIndex) => ({
       id: `${coach.roleId || coach.id || "coach"}-purchase-${blockIndex}`,
+      ...purchaseBlockDates(block),
+      openSelection: block.openSelection === true,
+      breakStart: purchaseClock(block.breakStart),
+      breakEnd: purchaseClock(block.breakEnd),
+      overridesBranchBreak: block.type === "available" && block.overridesBranchBreak === true
+        && Number.isInteger(block.dayOfWeek) && block.dayOfWeek >= 0 && block.dayOfWeek <= 6
+        && Boolean(purchaseClock(block.startTime) && purchaseClock(block.endTime))
+        && purchaseOverrideDate(block.effectiveFrom) && purchaseOverrideDate(block.effectiveTo),
       days: [days[Number(block.dayOfWeek) === 0 ? 6 : Number(block.dayOfWeek) - 1]].filter(Boolean),
       start: String(block.startTime || "").slice(0, 5),
       end: String(block.endTime || "").slice(0, 5),
@@ -502,6 +571,7 @@ function normalizePurchaseDirectoryCoach(coach = {}, coachIndex = 0) {
     .filter((block) => String(block.type || "") === "blocked")
     .map((block, blockIndex) => ({
       id: `${coach.roleId || coach.id || "coach"}-purchase-blocked-${blockIndex}`,
+      ...purchaseBlockDates(block),
       days: [days[Number(block.dayOfWeek) === 0 ? 6 : Number(block.dayOfWeek) - 1]].filter(Boolean),
       start: String(block.startTime || "").slice(0, 5),
       end: String(block.endTime || "").slice(0, 5),
@@ -510,7 +580,7 @@ function normalizePurchaseDirectoryCoach(coach = {}, coachIndex = 0) {
     .filter((block) => block.days.length && minutesFromTime(block.start) < minutesFromTime(block.end));
   const serverLaneOrder = Number(coach.laneOrder);
   const laneOrder = Number.isFinite(serverLaneOrder) ? serverLaneOrder : 1000 + coachIndex;
-  return normalizeMemberCoach({
+  const normalized = normalizeMemberCoach({
     id: coach.roleId || coach.id,
     serverRoleId: coach.roleId || coach.id,
     roleId: coach.roleId || coach.id,
@@ -523,6 +593,7 @@ function normalizePurchaseDirectoryCoach(coach = {}, coachIndex = 0) {
     workBlocks,
     blockedBlocks,
   });
+  return { ...normalized, workBlocks };
 }
 
 function purchaseDirectoryCoaches(product = purchaseFlowProduct()) {
@@ -536,6 +607,7 @@ function purchaseSchedulePolicy(product = purchaseFlowProduct()) {
   if (!directory) return fallback;
   const breakRules = (directory.breakRules || []).map((rule, ruleIndex) => ({
     id: rule.id || `purchase-break-${ruleIndex}`,
+    validBranchClock: Boolean(purchaseClock(rule.startTime) && purchaseClock(rule.endTime)),
     days: [days[Number(rule.dayOfWeek) === 0 ? 6 : Number(rule.dayOfWeek) - 1]].filter(Boolean),
     start: String(rule.startTime || "").slice(0, 5),
     end: String(rule.endTime || "").slice(0, 5),
@@ -728,10 +800,9 @@ function purchaseScheduleCellState(product, coach, dateKey, time, availableKeys,
   const day = purchaseDateDay(dateKey);
   const policy = purchaseSchedulePolicy(product);
   const operation = purchaseScheduleOperationForDate(dateKey);
-  const working = isMemberCoachWorking(coach, day, time, durationMinutes);
+  const working = purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey);
   const closed = lessonTime <= Date.now()
     || !purchaseOperationAllowsSlot(operation, time, durationMinutes)
-    || memberBreakRuleOverlaps(policy, day, time, durationMinutes)
     || !working;
   if (selected) return availableKeys.has(key) ? "selected" : "conflict";
   if (closed) return "off";
@@ -759,7 +830,7 @@ function purchaseSchedulePickerGridHtml(product = purchaseFlowProduct()) {
   const selectedSchedules = purchaseSelectedSchedules(product);
   const selectedKeys = new Set(selectedSchedules.map((schedule) => purchaseScheduleKey(schedule)));
   const times = [...new Set(dateKeys.flatMap((dateKey) => (
-    memberCoachBookableTimes(coach, purchaseDateDay(dateKey), durationMinutes)
+    purchaseTimesForDate(coach, dateKey, durationMinutes)
   )))].sort((left, right) => minutesFromTime(left) - minutesFromTime(right));
   const visibleTimes = flow.scheduleAvailableOnly
     ? times.filter((time) => dateKeys.some((dateKey) => {
@@ -985,6 +1056,8 @@ function purchaseContinueReason() {
 }
 
 function purchaseSlotInsideAnchorWindow(scheduleLessons, product, lessonDate, time, coach, policy) {
+  const duration = Math.max(10, Number(product.lessonMinutes) || 20);
+  if (purchaseAllowsCoachSlot(policy, coach, purchaseDateDay(lessonDate), time, duration, lessonDate, true)) return true;
   const configuredGap = Object.prototype.hasOwnProperty.call(product, "makeupAnchorMinutes")
     ? product.makeupAnchorMinutes
     : policy.makeupAnchorGapMinutes ?? 40;

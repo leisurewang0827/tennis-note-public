@@ -810,11 +810,10 @@ function purchaseAvailableScheduleSlots(product = purchaseFlowProduct()) {
       && !(durationMinutes === 30 && dateScope === "weekend")
       && operation?.mode !== "closed") {
       coaches.forEach((coach) => {
-        memberCoachBookableTimes(coach, day, durationMinutes).forEach((time) => {
+        purchaseTimesForDate(coach, dateKey, durationMinutes).forEach((time) => {
           if (new Date(`${dateKey}T${time}:00`).getTime() <= now) return;
           if (!purchaseOperationAllowsSlot(operation, time, durationMinutes)) return;
-          if (memberBreakRuleOverlaps(policy, day, time, durationMinutes)) return;
-          if (!isMemberCoachWorking(coach, day, time, durationMinutes)) return;
+          if (!purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey)) return;
           if (purchaseHasCoachLessonAtDate(scheduleLessons, dateKey, time, coach, durationMinutes, policy)) return;
           if (!purchaseSlotInsideAnchorWindow(scheduleLessons, product, dateKey, time, coach, policy)) return;
           const roleId = String(coach.serverRoleId || coach.roleId || coach.id || "");

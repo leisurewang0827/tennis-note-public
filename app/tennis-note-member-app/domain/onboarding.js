@@ -118,7 +118,8 @@ function publicOnboardingSchedulePolicy(directory = publicOnboardingDirectory())
     openEnd: String(directory?.openEnd || "22:00").slice(0, 5),
     breakRules: (directory?.breakRules || []).map((rule, index) => ({
       id: rule.id || `public-break-${index}`,
-      days: [days[Number(rule.dayOfWeek) === 0 ? 6 : Number(rule.dayOfWeek) - 1]].filter(Boolean),
+      validBranchClock: Boolean(purchaseClock(rule.startTime) && purchaseClock(rule.endTime)),
+    days: [days[Number(rule.dayOfWeek) === 0 ? 6 : Number(rule.dayOfWeek) - 1]].filter(Boolean),
       start: String(rule.startTime || "").slice(0, 5),
       end: String(rule.endTime || "").slice(0, 5),
       label: "예약 불가",
@@ -147,11 +148,10 @@ function publicOnboardingAvailableSlots(product = publicOnboardingProduct(), coa
     const operation = operations.find((item) => String(item.date || "") === dateKey) || null;
     if (scopes.has(dateScope) && !(durationMinutes === 30 && dateScope === "weekend") && operation?.mode !== "closed") {
       coaches.forEach((coach) => {
-        memberCoachBookableTimes(coach, day, durationMinutes).forEach((time) => {
+        purchaseTimesForDate(coach, dateKey, durationMinutes).forEach((time) => {
           if (new Date(`${dateKey}T${time}:00`).getTime() <= now) return;
           if (!purchaseOperationAllowsSlot(operation, time, durationMinutes)) return;
-          if (memberBreakRuleOverlaps(policy, day, time, durationMinutes)) return;
-          if (!isMemberCoachWorking(coach, day, time, durationMinutes)) return;
+          if (!purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey)) return;
           if (purchaseHasCoachLessonAtDate(lessons, dateKey, time, coach, durationMinutes, policy)) return;
           if (!purchaseSlotInsideAnchorWindow(lessons, product, dateKey, time, coach, policy)) return;
           const roleId = String(coach.serverRoleId || coach.roleId || coach.id || "");
