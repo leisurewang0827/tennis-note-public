@@ -413,6 +413,7 @@ async function loginWithEmail(event) {
 }
 
 async function logout() {
+  resetJoin769();
   window.TennisNoteR4CoachEntry?.reset();
   window.TennisNoteR4CoachEntry?.remember(false);
   await disableNativePushForLogout();

@@ -187,6 +187,9 @@ async function openBranchLinkModal() {
   showBranchReviewState("none");
   clearBranchLinkVerification();
   clearBranchLinkRecords();
+  $("#joinDecision769").hidden=true;
+  $("#branchLinkAction").hidden=false;
+  $("#joinDecision769").dataset.saved="";
   const selection = $("#branchLinkSelection");
   selection.replaceChildren(new Option("이용 지점 선택", ""));
   selection.disabled = true;
@@ -270,11 +273,12 @@ function selectBranchForMemberLink() {
   $("#branchLinkTitle").textContent = choice.value ? choice.selectedOptions[0].textContent : "이용 지점";
   $("#branchLinkAction").disabled = !choice.value;
   $("#branchLinkStatus").textContent = "";
-  if (choice.value) {
-    $("#branchLinkVerification").hidden = false;
-    $("#branchLinkStatus").textContent = "기존 회원은 지점에 등록한 번호로 확인을 요청하세요. 이미 승인됐다면 연결 상태 확인을 누르세요.";
-  }
-  void readBranchReviewState();
+  $("#joinDecision769").hidden=true;
+  $("#joinDecision769").dataset.saved="";
+  $("#joinDecision769").replaceChildren();
+  $("#branchLinkAction").hidden=false;
+  if (choice.value) void chooseSavedContact769(branchLinkContext());
+
 }
 
 function showLinkedBranchRecords(records) {
@@ -314,8 +318,13 @@ async function connectSelectedBranchMember() {
     if (!branchLinkContextCurrent(context)) return;
     if (records?.branchId !== context.branchId) throw new Error("branch_link_readback_unconfirmed");
     if (records.status === "not_linked") {
+      if ($("#joinDecision769").dataset.saved === "yes") {
+        status.textContent = "연결 상태가 바뀌었습니다. 승인 결과를 다시 확인해 주세요.";
+        clearJoinPanels769();
+        return;
+      }
       $("#branchLinkVerification").hidden = false;
-      status.textContent = "지점에 등록한 번호로 확인을 요청하세요. 승인 후 연결 상태를 확인할 수 있습니다.";
+      status.textContent = "아직 연결된 기록이 없습니다.";
       void readBranchReviewState();
       return;
     }
@@ -324,6 +333,7 @@ async function connectSelectedBranchMember() {
     branchReviewReadSequence += 1;
     showBranchReviewState("none");
     showLinkedBranchRecords(records);
+    void refreshJoin769();
     status.textContent = "선택한 지점의 회원 기록을 연결했습니다.";
   } catch {
     if (branchLinkContextCurrent(context)) status.textContent = "연결 상태를 확인하지 못했습니다. 다시 시도해 주세요.";
@@ -374,6 +384,7 @@ async function requestBranchLinkReview() {
 }
 
 function bindBranchLinkEvents() {
+  attachJoin769();
   $("#openBranchLinkButton")?.addEventListener("click", openBranchLinkModal);
   $("#branchLinkSelection")?.addEventListener("change", selectBranchForMemberLink);
   $("#branchLinkAction")?.addEventListener("click", connectSelectedBranchMember);
@@ -395,19 +406,31 @@ function bindBranchLinkEvents() {
 let accountSignupOperation = { fingerprint: "", id: "" };
 let accountSignupSubmitting = false;
 
-async function completeAccountSignup(targetProfile) {
+async function completeAccountSignup(targetProfile, joinContact) {
   const owner = phoneVerificationOwner();
   const client = owner.client;
   if (!owner.authId || !owner.profileId || !phoneVerificationOwnerCurrent(owner) || !client?.rpc) {
     throw new Error("login_required");
   }
-  const fingerprint = JSON.stringify([owner.authId, owner.profileId, targetProfile]);
+  // This form also opens when an existing member needs to renew required consent.
+  // Never use a hidden checkbox, another account's snapshot, or an empty response as consent.
+  const rawConsent = await client.rpc("tn_my_consent_preferences", {}, { requireCurrentSession: true, retryAuth: false });
+  if (!phoneVerificationOwnerCurrent(owner)) throw new Error("login_required");
+  const prefs = Array.isArray(rawConsent) && rawConsent.length === 1 ? rawConsent[0] : rawConsent;
+  if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) throw new Error("signup_consent_unavailable");
+  const prior = Object.keys(prefs).length > 0;
+  const fields = ["marketingPush", "marketingSms", "marketingEmail"];
+  if (prior && !fields.every(key => typeof prefs[key] === "boolean")) throw new Error("signup_consent_unavailable");
+  targetProfile = { ...targetProfile, marketingPush: prior && prefs.marketingPush,
+    marketingSms: prior && prefs.marketingSms, marketingEmail: prior && prefs.marketingEmail };
+  const fingerprint = JSON.stringify([owner.authId, owner.profileId, targetProfile,joinContact]);
   if (accountSignupOperation.fingerprint !== fingerprint) {
     accountSignupOperation = { fingerprint, id: crypto.randomUUID() };
   }
   const rawResult = await retryTransientNetwork(() => {
     if (!phoneVerificationOwnerCurrent(owner)) throw new Error("login_required");
-    return client.rpc("tn_complete_my_account_signup", {
+    return client.rpc(joinContact ? "tn_signup_with_contact769" : "tn_complete_my_account_signup", {
+      ...(joinContact ? {contact_phone:joinContact} : {}),
       target_profile_id: owner.profileId,
       target_profile: targetProfile,
       target_operation_id: accountSignupOperation.id,
@@ -444,6 +467,13 @@ async function submitIdentitySetup(event) {
   const form = event.currentTarget;
   const button = form.querySelector('button[type="submit"]');
   const message = $("#identitySetupMessage");
+  const isNew = !state.profile?.profileCompletedAt;
+  const joinContact = isNew ? joinContactValue769() : null;
+  if (isNew && !joinContact) {
+    if (message) message.textContent="휴대전화 번호를 확인해 주세요.";
+    $("#joinMobile769")?.focus();
+    return;
+  }
   if (!$("#identityTermsConsent")?.checked) {
     if (message) message.textContent = "서비스 이용약관 동의가 필요합니다.";
     return;
@@ -456,6 +486,7 @@ async function submitIdentitySetup(event) {
   button.disabled = true;
   if (message) message.textContent = "가입 정보를 안전하게 저장하고 있습니다.";
   try {
+    const signupOwner769=phoneVerificationOwner();
     await completeAccountSignup({
       name: normalizeIdentityText($("#identityRealName")?.value || ""),
       nickname: normalizeIdentityText($("#identityNickname")?.value || ""),
@@ -466,17 +497,30 @@ async function submitIdentitySetup(event) {
       privacyVersion: identityPrivacyVersion,
       termsConsent: true,
       privacyConsent: true,
-      marketingPush: $("#identityMarketingPush")?.checked === true,
-      marketingSms: $("#identityMarketingSms")?.checked === true,
-      marketingEmail: $("#identityMarketingEmail")?.checked === true,
-    });
+    }, joinContact);
+    if (!phoneVerificationOwnerCurrent(signupOwner769)) return;
+    accountSignupOperation={fingerprint:"",id:""};
+    $("#joinMobile769").value="";
     $("#identitySetupModal").hidden = true;
     document.body.classList.remove("identity-setup-required");
     renderAll();
     saveSnapshot();
     showToast("가입이 완료되었습니다.");
+    if (isNew) {
+      await refreshJoin769();
+      if (!phoneVerificationOwnerCurrent(signupOwner769)) return;
+      if (!$("#joinOffer769").hidden && document.body.dataset.activeMemberView==="homeView") return;
+    }
     await applyPendingOnboardingIntent();
   } catch (error) {
+    if (String(error?.payload?.message || error?.message || "").includes("join_contact_invalid")) {
+      if (message) message.textContent = "휴대전화 번호를 확인해 주세요.";
+      return;
+    }
+    if (error?.message === "signup_consent_unavailable") {
+      if (message) message.textContent = "기존 설정을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      return;
+    }
     const errorMessage = identityErrorMessage(error);
     if (message) message.textContent = errorMessage;
     setNicknameStatus("identityNicknameStatus", errorMessage, "unavailable");
@@ -484,4 +528,254 @@ async function submitIdentitySetup(event) {
     accountSignupSubmitting = false;
     button.disabled = false;
   }
+}
+
+// New accounts use the one saved contact. The former manual path is only for pre-769 accounts.
+async function chooseSavedContact769(context) {
+  const current=()=>branchLinkContextCurrent(context);
+  const panel=$("#joinDecision769");
+  const box=$("#branchLinkVerification");
+  const action=$("#branchLinkAction");
+  const status=$("#branchLinkStatus");
+  box.hidden=true;
+  panel.hidden=true;
+  panel.replaceChildren();
+  action.hidden=false;
+  action.disabled=true;
+  status.textContent="연결 상태를 확인하고 있습니다.";
+  try {
+    const info=await joinChoices769(context.owner);
+    if (!current()) return;
+    panel.dataset.saved=info.saved?"yes":"";
+    const option=info.choices.find(item=>item.branchId===context.branchId);
+    status.textContent="";
+    if (option?.status==="approved") {
+      action.disabled=false;
+      await connectSelectedBranchMember();
+      return;
+    }
+    if (info.saved) {
+      action.hidden=true;
+      presentJoin769(panel,option||{label:"이용 지점",status:"none"},context.owner,current,true);
+      return;
+    }
+    action.disabled=false;
+    box.hidden=false;
+    $("#branchLinkStatus").textContent="기존 수업이 있다면 등록한 번호로 연결을 요청하세요.";
+    void readBranchReviewState();
+  } catch {
+    if (current()) {
+      action.hidden=false;
+      action.disabled=false;
+      status.textContent="지점 정보를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.";
+    }
+  }
+}
+// Signup contact is never a phone-verification claim. Even a match only creates an offer.
+let joinRevision769 = 0;
+let joinRequest769 = null;
+let joinContactOwner769 = null;
+let joinPaint769 = null;
+let joinBusy769 = null;
+function joinContactValue769() {
+  const raw = ($("#joinMobile769")?.value || "").trim();
+  if (!/^(?:01|\+?82[ -]?1)[0-9 -]+$/u.test(raw)) return "";
+  const digits = raw.replace(/[ -]/gu,"").replace(/^\+?82(?=1)/u,"0");
+  return /^01(?:0[0-9]{8}|[16789][0-9]{7,8})$/u.test(digits) ? digits : "";
+}
+
+function clearJoinPanels769() {
+  for (const box of document.querySelectorAll("[data-joined-panel]")) {
+    box.hidden = true;
+    box.replaceChildren();
+  }
+}
+
+function resetJoin769() {
+  joinRevision769++;
+  joinRequest769 = null;
+  joinPaint769 = null;
+  joinBusy769 = null;
+  clearJoinPanels769();
+  if ($("#joinMobile769")) $("#joinMobile769").value = "";
+  if ($("#joinOffer769")) $("#joinOffer769").hidden = true;
+  if ($("#joinReview769")) $("#joinReview769").hidden = true;
+  if ($("#joinDecision769")) $("#joinDecision769").replaceChildren();
+  if ($("#branchLinkModal") && !$("#branchLinkModal").hidden) {
+    branchLinkSelectionRevision++;
+    branchReviewReadSequence++;
+    clearBranchLinkRecords();
+    clearBranchLinkVerification();
+    $("#branchLinkModal").hidden = true;
+  }
+}
+
+function configureJoinPhone769() {
+  const owner = phoneVerificationOwner();
+  const phone = $("#joinMobile769");
+  const required = !state.profile?.profileCompletedAt;
+  if (!phone) return;
+  if (joinContactOwner769?.authId !== owner.authId || joinContactOwner769?.profileId !== owner.profileId || !required) phone.value = "";
+  joinContactOwner769 = owner;
+  phone.disabled = !required;
+  phone.required = required;
+  $("#joinMobileRow769").hidden = !required;
+}
+
+function joinElement769(tag, label, css = "") {
+  const node = document.createElement(tag);
+  node.textContent = label;
+  if (css) node.className = css;
+  return node;
+}
+
+function joinButton769(label, css, callback) {
+  const node = joinElement769("button",label,css);
+  node.type = "button";
+  node.addEventListener("click", callback);
+  return node;
+}
+
+function joinViewer769(owner) {
+  return memberOwnsSessionProfile(owner) && !$("#appScreen").hidden &&
+    $("#identitySetupModal").hidden && identityProfileComplete() && state.member?.role !== "coach";
+}
+
+async function joinChoices769(owner) {
+  const meta = await owner.client.rpc("tn_my_join_options769", {}, {requireCurrentSession:true,retryAuth:false});
+  if (!joinViewer769(owner) || meta?.profileId !== owner.profileId || typeof meta.saved !== "boolean"
+    || !Array.isArray(meta.choices) || !meta.choices.every(row => row && typeof row.label === "string"
+      && typeof row.branchId === "string" && row.branchId && ["offer","pending","approved","rejected","unavailable"].includes(row.status))) {
+    throw new Error("review_unavailable");
+  }
+  return meta;
+}
+
+function presentJoin769(el, entry, owner, current, modal = false) {
+  const buttons = joinElement769("div","","join-buttons769");
+  const message = joinElement769("p","","join-note769");
+  message.setAttribute("role","status");
+  const make = (label, action) => joinButton769(label,"small-button",action);
+  const refresh = () => modal ? selectBranchForMemberLink() : void refreshJoin769();
+  const title = entry.label || "이용 지점";
+  el.hidden = false;
+  el.replaceChildren(joinElement769("strong",title),message,buttons);
+  if (entry.status === "offer") {
+    message.textContent = "기존 회원권과 수업 기록을 연결할까요? 담당자가 본인을 확인한 뒤 연결됩니다.";
+    const submit = joinButton769("연결 요청","primary-button",async () => {
+      if (!current() || joinBusy769 || submit.disabled) return;
+      const lease = {};
+      joinBusy769 = lease;
+      submit.disabled = true;
+      defer.disabled = true;
+      message.textContent = "연결을 요청하고 있습니다.";
+      try {
+        const answer = await owner.client.rpc("tn_request_signup_review769", {target_branch_id:entry.branchId},
+          {requireCurrentSession:true,retryAuth:false});
+        if (!current()) return;
+        if (answer?.branchId !== entry.branchId || answer.status !== "received") throw new Error("review_unavailable");
+        if (modal) {
+          selectBranchForMemberLink();
+          void refreshJoin769();
+        } else await refreshJoin769();
+      } catch {
+        if (!current()) return;
+        message.textContent = "접수 여부를 확인하지 못했습니다. 먼저 상태를 확인해 주세요.";
+        buttons.replaceChildren(make("상태 확인",refresh));
+      } finally {
+        if (joinBusy769 === lease) joinBusy769=null;
+      }
+    });
+    const defer = make("나중에",()=>{
+      if (!current() || joinBusy769) return;
+      el.hidden=true;
+      if (modal) $("#closeBranchLinkButton").click();
+      else { $("#joinOffer769").hidden=!$("#joinOffer769").querySelector("article:not([hidden])"); void applyPendingOnboardingIntent(); }
+    });
+    buttons.append(submit,defer);
+  } else {
+    message.textContent = ({
+      pending:"연결 요청을 보냈습니다. 지점 승인 후 회원권과 시간표가 표시됩니다.",
+      rejected:"지점에서 연결을 승인하지 않았습니다. 담당자에게 등록 정보를 확인해 주세요.",
+      unavailable:"연결을 확인하려면 지점 담당자에게 문의해 주세요.",
+      none:"이름과 등록 정보를 지점 담당자에게 확인해 주세요.",
+    })[entry.status] || "지점에서 연결을 승인했습니다.";
+    if (entry.status === "pending") buttons.append(make("상태 확인",refresh));
+  }
+}
+
+function renderApproved769(packages) {
+  for (const node of document.querySelectorAll("[data-joined-panel]")) {
+    node.replaceChildren();
+    for (const entry of packages) {
+      const item = joinElement769("details","","join-records769");
+      item.open=true;
+      item.append(joinElement769("summary",entry.label+" · 연결된 수업 기록"));
+      const list = document.createElement("ul");
+      const tickets=entry.records.tickets, lessons=entry.records.lessons;
+      const status={scheduled:"예정",completed:"완료",cancelled:"취소",no_show:"불참",pending_change:"변경 대기"};
+      if (node.dataset.joinedPanel !== "schedule") for(const ticket of tickets) {
+        list.append(joinElement769("li","회원권 · 잔여 "+String(ticket.remaining ?? "확인 필요")+"회 · "+(ticket.startsOn||"")+" ~ "+(ticket.expiresOn||"")));
+      }
+      if (node.dataset.joinedPanel !== "tickets") {
+        const rows=lessons.slice().sort((a,b)=>String(a.date+" "+a.time).localeCompare(String(b.date+" "+b.time)));
+        const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
+        const visible=node.dataset.joinedPanel==="home" ? rows.filter(l=>l.date>=today&&l.status==="scheduled").slice(0,3) : rows;
+        for (const lesson of visible) {
+          list.append(joinElement769("li",[lesson.date,String(lesson.time||"").slice(0,5),String(lesson.durationMinutes||0)+"분",status[lesson.status]||"기록"].join(" · ")));
+        }
+      }
+      if (!list.childElementCount) list.append(joinElement769("li","현재 표시할 기록이 없습니다."));
+      item.append(list);
+      node.append(item);
+    }
+    node.hidden=!node.childElementCount;
+  }
+}
+
+async function refreshJoin769() {
+  const owner=phoneVerificationOwner();
+  const stamp=++joinRevision769;
+  const current=()=>stamp===joinRevision769 && joinViewer769(owner);
+  const root=$("#joinOffer769");
+  clearJoinPanels769();
+  root.replaceChildren();root.hidden=true;
+  if (!current() || navigator.onLine===false) return;
+  const approved=[];
+  try {
+    const info=await joinChoices769(owner);
+    if(!current())return;
+    for(const entry of info.choices) {
+      if (entry.status==="approved") {
+        const rows=await owner.client.rpc("tn_read_my_linked_branch_records",{target_branch_id:entry.branchId},
+          {requireCurrentSession:true,retryAuth:false});
+        if(!current())return;
+        if(rows?.branchId===entry.branchId && rows.status==="linked" && Array.isArray(rows.tickets) && Array.isArray(rows.lessons)) {
+          approved.push({...entry,records:rows});
+        }
+      } else if (entry.status==="offer" || entry.status==="pending" || entry.status==="rejected") {
+        const card=joinElement769("article","","join-card769");
+        root.append(card);root.hidden=false;
+        presentJoin769(card,entry,owner,()=>current()&&card.isConnected&&!card.hidden);
+      }
+    }
+    if (!current()) return;
+    renderApproved769(approved);
+    joinPaint769={owner,approved:approved.length>0,pending:info.choices.some(x=>x.status==="pending")};
+  } catch {
+    if(!current())return;
+    root.hidden=false;
+    root.replaceChildren(joinElement769("p","기존 기록을 확인하지 못했습니다. 가입 상태와 별개로 다시 조회할 수 있습니다."),
+      joinButton769("다시 확인","small-button",()=>void refreshJoin769()));
+  }
+}
+
+function attachJoin769() {
+  const update=()=>{if (state.profile?.profileCompletedAt && hasLiveMemberSession()) void refreshJoin769();};
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden) {++joinRevision769;clearJoinPanels769();$("#joinOffer769").hidden=true;clearBranchLinkRecords();}
+    else update();
+  });
+  window.addEventListener("offline",()=>{++joinRevision769;clearJoinPanels769();clearBranchLinkRecords();$("#joinOffer769").hidden=true;});
+  window.addEventListener("online",update);
 }

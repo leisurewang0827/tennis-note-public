@@ -299,6 +299,7 @@ async function applySupabaseMemberSession(showNotice = false) {
     if (!stillCurrent()) return false;
     activateLiveMemberProfile(profile?.id);
     const displayName = profile?.name || state.profile?.name || "가입 확인 중";
+    resetJoin769();
     state.member = {
       provider: session.provider || "Supabase",
       name: displayName,
@@ -393,6 +394,7 @@ async function applySupabaseMemberSession(showNotice = false) {
     renderAll();
     saveSnapshot();
     await applyPendingOnboardingIntent();
+    if (stillCurrent() && identityProfileComplete()) void refreshJoin769();
     void Promise.allSettled([
       syncMemberChangeRequestsFromServer(profile),
       syncMemberJournalEntriesFromServer(profile),

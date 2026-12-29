@@ -208,7 +208,7 @@ async function applyPendingOnboardingIntent() {
   void recordOnboardingIntent(intent);
   if (!identityProfileComplete()) {
     if ($("#identitySetupTitle")) $("#identitySetupTitle").textContent = "가입 정보를 확인해 주세요";
-    if ($("#identitySetupMessage")) $("#identitySetupMessage").textContent = "이름·휴대전화·출생연도 확인 후 수업 신청으로 이어집니다.";
+    if ($("#identitySetupMessage")) $("#identitySetupMessage").textContent = "가입을 마치면 선택한 수업으로 이어집니다.";
     return false;
   }
   onboardingIntentApplying = true;
@@ -254,6 +254,6 @@ function openExistingMemberLoginFromOnboarding() {
   const existingMemberNote = $("#publicOnboardingExistingMemberNote");
   if (existingMemberNote) existingMemberNote.hidden = false;
   const status = $("#memberEmailLoginStatus");
-  if (status) status.textContent = "문자 없이 가입하고, 기존 기록은 가입 후 내 정보에서 관리자 확인을 요청하세요.";
+  if (status) status.textContent = "기존 계정으로 로그인해 주세요.";
   window.setTimeout(() => $("#publicOnboardingLoginActions [data-login-provider]")?.focus(), 40);
 }

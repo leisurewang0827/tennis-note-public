@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./assets/brand/app-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=33cb2eb6c85cd1f4" />
+    <link rel="stylesheet" href="./styles.css?v=78c1d3aab8894d99" />
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-bottom-sheet.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
@@ -91,7 +91,7 @@
             <h2>로그인 수단을 선택하세요</h2>
             <span id="memberRecentLoginBadge" class="recent-login-badge" hidden aria-live="polite"></span>
             <p id="publicOnboardingExistingMemberNote" class="public-onboarding-existing-note" hidden>
-              문자 없이 가입하고, 기존 기록은 가입 후 내 정보에서 관리자 확인을 요청하세요.
+              기존 계정으로 로그인해 주세요.
             </p>
             <button class="provider naver" type="button" data-login-provider="네이버">네이버로 시작</button>
             <button class="provider kakao" type="button" data-login-provider="카카오">카카오로 시작</button>
@@ -144,7 +144,7 @@
                   <input id="memberSignupConsent" type="checkbox" required />
                   <span><a href="../tennis-note-legal/terms.html" target="_blank" rel="noopener">이용약관</a>과 <a href="../tennis-note-legal/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>에 동의합니다.</span>
                 </label>
-                <p class="email-auth-note">인증 문자 없이 가입할 수 있습니다. 기존 기록은 내 정보 → 기존 회원 기록 연결에서 지점 승인 후 확인하세요. 이미 다른 로그인 수단을 연결했다면 그 수단으로 로그인해주세요.</p>
+                <p class="email-auth-note">이미 가입했다면 처음 이용한 계정으로 로그인해 주세요.</p>
                 <button class="small-button" type="submit">회원가입</button>
               </form>
               <form id="memberPasswordRecoveryForm" class="email-login-form" hidden>
@@ -236,6 +236,8 @@
         </nav>
 
         <section id="homeView" class="view home-view is-active" aria-label="오늘의 테니스">
+          <div id="joinOffer769" aria-live="polite" hidden></div>
+          <div data-joined-panel="home" hidden></div>
           <button class="home-profile-shortcut" type="button" data-view="profileView">
             <span id="homeProfileAvatar" class="profile-avatar"></span>
             <span><strong id="homeProfileCardName">내 프로필</strong><small id="homeProfileCardLevel" hidden></small></span>
@@ -279,6 +281,7 @@
         </section>
 
         <section id="scheduleView" class="view" aria-label="레슨 일정">
+          <div data-joined-panel="schedule" hidden></div>
           <div class="section-title">
             <h2>레슨 일정</h2>
             <button class="small-button title-action" type="button" id="openChangeHistory">요청 내역</button>
@@ -553,6 +556,7 @@
         </section>
 
         <section id="profileView" class="view" aria-label="내 정보">
+          <div data-joined-panel="tickets" hidden></div>
           <div class="section-title">
             <h2>내 정보</h2>
             <button class="small-button" type="button" data-view="homeView">홈으로</button>
@@ -583,7 +587,7 @@
               <span class="settings-row-arrow" aria-hidden="true">›</span>
             </button>
             <button class="settings-row" type="button" id="openBranchLinkButton">
-              <span class="settings-row-copy"><strong>기존 회원 기록 연결</strong></span>
+              <span class="settings-row-copy"><strong>기존 회원권 · 수업 기록 연결</strong></span>
               <span class="settings-row-arrow" aria-hidden="true">›</span>
             </button>
             <button class="settings-row" type="button" id="openNtrpEditorButton">
@@ -731,7 +735,7 @@
                 <span>휴대전화</span>
                 <input id="profilePhoneInput" readonly type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" aria-describedby="profilePhoneStatus" />
               </label>
-              <small id="profilePhoneStatus" class="permission-note">연락처 변경은 지점 관리자에게 문의하세요. 기존 수업은 내 정보 → 기존 회원 기록 연결에서 확인할 수 있습니다.</small>
+              <small id="profilePhoneStatus" class="permission-note">연락처 변경은 지점 관리자에게 문의하세요. 기존 수업은 내 정보 → 기존 회원권 · 수업 기록 연결에서 확인할 수 있습니다.</small>
               <div class="nickname-check-panel">
                 <button class="small-button" type="button" id="profileNicknameCheckButton">닉네임 중복 확인</button>
                 <small id="profileNicknameStatus">2~20자로 입력하세요.</small>
@@ -882,12 +886,13 @@
         </div>
         <button class="primary-button" id="branchLinkAction" type="button" disabled>연결 상태 확인</button>
         <div id="branchLinkVerification" class="identity-phone-verification" hidden>
-          <label>등록된 휴대전화 <input id="branchLinkPhone" maxlength="16" placeholder="010-0000-0000" type="tel" inputmode="numeric" autocomplete="tel" /></label>
+          <label>지점에 등록한 휴대전화 번호 <input id="branchLinkPhone" maxlength="16" placeholder="010-0000-0000" type="tel" inputmode="numeric" autocomplete="tel" /></label>
           <div style="grid-column:1/-1">
-            <p>이 번호는 지점의 본인 확인에만 사용합니다. 문자 발송 없이 관리자가 확인 후 연결합니다.</p>
-            <button class="primary-button" type="button" id="branchReviewRequest">관리자에게 연결 요청</button>
+            <p>지점 담당자가 확인하면 기존 회원권과 수업 기록이 연결됩니다.</p>
+            <button class="primary-button" type="button" id="branchReviewRequest">기록 연결 요청</button>
           </div>
         </div>
+        <section id="joinDecision769" class="join-card769" hidden></section>
         <p id="branchLinkStatus" role="status"></p>
         <section id="branchLinkRecords" hidden>
           <h3>기존 회원권</h3>
@@ -903,11 +908,16 @@
       <article class="change-modal-card identity-setup-card" role="dialog" aria-modal="true" aria-labelledby="identitySetupTitle">
         <p class="eyebrow">가입 정보 확인</p>
         <h2 id="identitySetupTitle">내 프로필을 완성해 주세요</h2>
-        <p>간편 로그인 이름과 별도로 실제 수업에 사용할 정보를 확인합니다.</p>
+        <p>수업에 사용할 정보를 입력해 주세요.</p>
         <form id="identitySetupForm" class="identity-setup-form">
           <label>
             <span>실명</span>
             <input id="identityRealName" type="text" maxlength="40" autocomplete="name" required />
+          </label>
+          <label class="join-phone769" id="joinMobileRow769">
+            <span>휴대전화 번호</span>
+            <input id="joinMobile769" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="010-0000-0000" required data-tn-draft-ignore />
+            <small>지점 등록 정보와 대조할 때만 사용합니다. 기존 기록은 연결을 요청한 뒤 지점이 승인하면 표시됩니다.</small>
           </label>
           <label>
             <span>닉네임</span>
@@ -946,13 +956,6 @@
               <input id="identityPrivacyConsent" type="checkbox" required />
               <span><b>필수</b> <a href="../tennis-note-legal/privacy.html" target="_blank" rel="noreferrer">개인정보 수집·이용</a> 동의</span>
             </label>
-            <fieldset class="identity-marketing-consents">
-              <legend><b>선택</b> 이벤트·할인 소식 받기</legend>
-              <label><input id="identityMarketingPush" type="checkbox" /><span>앱 알림</span></label>
-              <label><input id="identityMarketingSms" type="checkbox" /><span>문자</span></label>
-              <label><input id="identityMarketingEmail" type="checkbox" /><span>이메일</span></label>
-            </fieldset>
-            <small>수업·변경·회원권 같은 운영 안내는 마케팅 동의와 별도로 앱 알림함에서 확인할 수 있습니다.</small>
           </div>
           <p id="identitySetupMessage" class="policy-note" aria-live="polite"></p>
           <div class="modal-actions">
@@ -1423,7 +1426,7 @@
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.759&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.769&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -1464,8 +1467,8 @@
     <script defer src="./domain/common.js?v=f3d8369e8821537b"></script>
     <script defer src="./domain/members.js?v=1.0.634"></script>
     <script defer src="./views/common.js?v=1.0.634"></script>
-    <script defer src="./forms/common.js?v=1.0.673"></script>
-    <script defer src="./forms/members.js?v=6f6271e13c858813"></script>
+    <script defer src="./forms/common.js?v=c917dea6f984f6da"></script>
+    <script defer src="./forms/members.js?v=96fbfd01aa99aa42"></script>
     <script defer src="./forms/notices.js?v=1.0.634"></script>
     <script defer src="./forms/payment.js?v=a6ab695808c74847"></script>
     <script defer src="./forms/schedule.js?v=78c8715317617368"></script>
@@ -1477,7 +1480,7 @@
     <script defer src="./events/profile.js?v=d281610eb519f210"></script>
     <script defer src="./events/schedule.js?v=1.0.634"></script>
     <script defer src="./events/home.js?v=1.0.634"></script>
-    <script defer src="./data/auth.js?v=8f9d7e216667ade1"></script>
+    <script defer src="./data/auth.js?v=e901bb72da77f4d3"></script>
     <script defer src="./data/sync.js?v=55c5c0fffded8a36"></script>
     <script defer src="./data/push.js?v=2154ca5fcf7c7143"></script>
     <script defer src="./data/payment.js?v=7d87b9a2227825f8"></script>
@@ -1489,13 +1492,13 @@
     <script defer src="./ui/login-entry.js?v=1.0.634"></script>
     <script defer src="./storage.js?v=7a3f457ad11c9e89"></script>
     <script defer src="./actions/requests.js?v=7ff30850e2415874"></script>
-    <script defer src="./actions/enrollment.js?v=9696c8156cf9af6c"></script>
+    <script defer src="./actions/enrollment.js?v=269bf12a85df5a53"></script>
     <script defer src="./actions/profile.js?v=1.0.634"></script>
     <script defer src="./actions/journal.js?v=1.0.634"></script>
     <script defer src="./actions/payment.js?v=1.0.634"></script>
     <script defer src="./actions/refunds.js?v=c8de1e686d4d1f4e"></script>
-    <script defer src="./actions/session.js?v=3f191e1487c951e4"></script>
-    <script defer src="./actions/onboarding.js?v=63ffe5d1e3019856"></script>
+    <script defer src="./actions/session.js?v=f721d4e7744e26e0"></script>
+    <script defer src="./actions/onboarding.js?v=55a1018ec0626c7a"></script>
     <script defer src="../shared/tennisnote-admin-attendance-portal.js?v=2796159f37e8263e"></script>
     <script>
       (() => {

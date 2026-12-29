@@ -194,6 +194,8 @@ function paymentRedirectUrl() {
 
 function setView(viewId, options = {}) {
   if (!viewId || !$(`#${viewId}`)) return;
+  if (document.body.dataset.activeMemberView !== viewId && ["homeView", "scheduleView", "profileView"].includes(viewId)
+    && state.profile?.profileCompletedAt && !document.hidden) queueMicrotask(refreshJoin769);
   if (document.body.dataset.activeMemberView !== viewId) closeJournalDetail();
   if (viewId === "scheduleView" && !state.memberScheduleModeTouched) {
     state.memberScheduleMode = "mine";

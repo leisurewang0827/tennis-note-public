@@ -5992,40 +5992,6 @@ button.purchase-timetable-cell {
   gap: 10px;
 }
 
-.identity-marketing-consents {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px;
-}
-
-.identity-marketing-consents legend {
-  padding: 0 4px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.identity-marketing-consents label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.identity-marketing-consents input {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-}
-
 body.identity-setup-required {
   overflow: hidden;
 }
@@ -10457,11 +10423,6 @@ body.modal-open {
 
 }
 
-@media (max-width: 720px) {
-  .identity-marketing-consents {
-    grid-template-columns: 1fr;
-  }
-}
 
 .profile-version-footer .runtime-diagnostics {
   flex-basis: 100%;
@@ -11257,3 +11218,25 @@ body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
   display:flex;align-items:center;min-height:44px;gap:10px;
 }
 .member-refund-request-form .member-refund-preview + label input { flex:0 0 20px;width:20px;height:20px; }
+
+/* Only server-approved, display-only records. */
+.join-card769, .join-records769, .join-phone769 {
+  display:grid; gap:8px; min-width:0; overflow-wrap:anywhere;
+  text-align:left; color:var(--ink);
+}
+.join-card769, .join-records769 {
+  margin:10px 0; border:1px solid var(--line); padding:14px;
+  border-radius:14px; background:var(--card, var(--surface,transparent));
+}
+.join-card769[hidden], .join-phone769[hidden], .join-records769[hidden], [data-joined-panel][hidden],
+#joinOffer769[hidden], #joinDecision769[hidden], #joinReview769[hidden], #branchLinkVerification[hidden]{display:none!important}
+.join-card769 p, .join-note769, .join-phone769 small, .join-records769 ul {
+  font-size:14px; color:var(--muted); line-height:1.52; margin:0;
+}
+.join-records769 ul { padding:4px 0 0 18px; max-height: min(320px,42dvh); overflow:auto; }
+.join-records769 summary { cursor:pointer; min-height:44px; padding-block:10px; font-weight:700; }
+.join-buttons769 { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.join-buttons769 button { min-height:44px; min-width:72px; max-width:100%; flex:0 1 auto; padding:10px 16px; }
+.join-phone769 input { width:100%; max-width:100%; min-width:0; }
+.join-phone769:focus-within small {color:var(--ink);}
+.join-card769 > strong { color:var(--ink); font-size:16px; }

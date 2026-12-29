@@ -245,6 +245,7 @@ function markIdentityPhoneVerified(phone, source = "sms", surface = "signup") {
 }
 
 function populateIdentitySetup(user = null) {
+  configureJoinPhone769();
   const realName = state.profile.name === "가입 확인 중" ? "" : state.profile.name || "";
   const suggestedNickname = state.profile.nickname || state.profile.suggestedNickname || suggestedNicknameFromUser(user);
   const providerPhone = verifiedPhoneFromAuthUser(user || {});
@@ -261,9 +262,6 @@ function populateIdentitySetup(user = null) {
   if ($("#identityPrivacyConsent")) {
     $("#identityPrivacyConsent").checked = state.profile.privacyConsentVersion === identityPrivacyVersion;
   }
-  if ($("#identityMarketingPush")) $("#identityMarketingPush").checked = state.profile.marketingPushConsent === true;
-  if ($("#identityMarketingSms")) $("#identityMarketingSms").checked = state.profile.marketingSmsConsent === true;
-  if ($("#identityMarketingEmail")) $("#identityMarketingEmail").checked = state.profile.marketingEmailConsent === true;
   const naverPhoneButton = $("#identityNaverPhoneButton");
   if (naverPhoneButton) {
     naverPhoneButton.hidden = Boolean(providerPhone) || !authUserHasProvider(user || {}, "custom:naver");
