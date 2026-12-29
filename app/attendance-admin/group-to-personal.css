@@ -1,0 +1,110 @@
+.group-personal-dialog {
+  width: min(700px, calc(100vw - 24px));
+  max-height: min(820px, calc(100dvh - 24px));
+  padding: 0;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.group-personal-dialog::backdrop {
+  background: rgb(17 25 38 / 60%);
+}
+
+.group-personal-dialog h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 16px 20px 12px;
+  background: var(--paper);
+}
+
+.group-personal-form {
+  padding: 0 20px;
+}
+
+.group-personal-mode select {
+  min-height: 44px;
+}
+
+.group-personal-mode-help {
+  margin: 8px 0 14px;
+  color: var(--muted);
+}
+
+.group-personal-attestation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-block: 8px;
+}
+
+.group-personal-inputs,
+.group-personal-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.group-personal-contract {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.group-personal-contract legend {
+  padding: 0 5px;
+  font-weight: 700;
+}
+
+.group-personal-fields label:first-child,
+.group-personal-evidence {
+  grid-column: 1 / -1;
+}
+
+.group-personal-fields input,
+.group-personal-fields select,
+.group-personal-actions button {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.group-personal-summary {
+  padding: 12px 12px 12px 30px;
+  background: var(--soft-green);
+  border-radius: 8px;
+}
+
+.group-personal-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
+@media (max-width: 620px) {
+  .group-personal-dialog h2,
+  .group-personal-form {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .group-personal-inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.group-personal-profile ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.group-personal-profile li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.group-personal-profile[hidden], .group-personal-profile li[hidden] { display: none; }
+.group-personal-profile button { min-height: 44px; }

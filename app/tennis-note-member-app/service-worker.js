@@ -1,7 +1,7 @@
-const CACHE_NAME = "tennis-note-member-pwa-v755-feedback-ux-1";
+const CACHE_NAME = "tennis-note-member-pwa-v757-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
-  "../shared/tennisnote-admin-attendance-portal.js?v=602cb562537f4e0e",
+  "../shared/tennisnote-admin-attendance-portal.js?v=2796159f37e8263e",
   "../shared/tennisnote-payment-activity.js?v=b8abe0ba4cf30212",
   "../shared/tennisnote-payment-activity.css?v=03b5f680c48cbedf",
   "../shared/tennisnote-r4-coach-entry.js?v=4aced5016d566ea1",
@@ -90,7 +90,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.755&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.757&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",
@@ -135,6 +135,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
+  if (url.pathname.startsWith("/attendance-admin/")) return;
   if (url.origin !== self.location.origin) return;
 
   // Same-script re-registration can skip install/activate, so navigation also

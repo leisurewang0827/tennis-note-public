@@ -1,0 +1,38 @@
+.tn-report-modal[hidden] { display: none !important; }
+.tn-report-modal { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.tn-report-backdrop { position: absolute; inset: 0; border: 0; background: rgba(15, 23, 42, .56); }
+.tn-report-card { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 14px; padding: 20px; border-radius: 8px; background: #fff; box-shadow: 0 24px 70px rgba(15, 23, 42, .24); }
+.tn-report-card header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.tn-report-card header h2 { margin: 2px 0 0; font-size: 22px; }
+.tn-report-card header small { color: #087f5b; font-weight: 900; }
+.tn-report-card header button { width: 40px; height: 40px; border: 0; border-radius: 6px; font-size: 24px; background: #eef4ff; }
+.tn-report-card label { display: grid; gap: 6px; font-weight: 850; }
+.tn-report-card input, .tn-report-card select, .tn-report-card textarea { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #cad5e3; border-radius: 6px; font: inherit; }
+.tn-report-actions { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 8px; padding-bottom: max(0px, env(safe-area-inset-bottom)); background: #fff; }
+.tn-report-submit, .tn-report-cancel { min-height: 46px; border: 0; border-radius: 6px; font-weight: 900; }
+.tn-report-submit { background: #087f5b; color: #fff; }
+.tn-report-cancel { background: #eef4ff; color: #35506f; }
+.tn-report-message { min-height: 20px; margin: 0; color: #b42318; font-size: 13px; font-weight: 800; }
+.tn-report-list { display: grid; gap: 10px; }
+.tn-report-pager { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 14px; }
+.tn-report-pager[hidden] { display: none; }
+.tn-report-pager button { width: 40px; height: 40px; border: 1px solid #cad5e3; border-radius: 6px; background: #fff; color: #087f5b; font: inherit; font-weight: 900; }
+.tn-report-pager button:disabled { color: #94a3b8; background: #f4f7fa; }
+.tn-report-pager span { min-width: 64px; text-align: center; color: #35506f; font-size: 13px; font-weight: 900; }
+.tn-report-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 14px; border: 1px solid #d8e0ea; border-left: 5px solid #2f6db2; border-radius: 8px; background: #fff; }
+.tn-report-row.urgent { border-color: #efb4ad; border-left-color: #c9362b; background: #fff7f6; }
+.tn-report-row.high { border-left-color: #d97706; }
+.tn-report-row > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.tn-report-row span, .tn-report-row small { color: #627087; font-size: 12px; font-weight: 800; }
+.tn-report-row strong { font-size: 15px; }
+.tn-report-row p { margin: 0; font-size: 13px; }
+.tn-report-error-details { margin: 4px 0; }
+.tn-report-error-details summary { width: fit-content; color: #35506f; font-size: 12px; font-weight: 900; cursor: pointer; }
+.tn-report-error-details code { display: block; margin-top: 6px; padding: 8px; overflow-wrap: anywhere; border-radius: 6px; background: #f4f7fa; color: #26384b; font-size: 12px; white-space: pre-wrap; }
+.tn-report-automation { margin-top: 5px; color: #087f5b; font-size: 12px; font-style: normal; font-weight: 900; }
+.tn-report-controls { display: grid; grid-template-columns: repeat(2, minmax(92px, 1fr)); gap: 8px; align-content: center; }
+.tn-report-controls button, .tn-report-link { min-height: 38px; display: grid; place-items: center; border: 0; border-radius: 6px; background: #087f5b; color: #fff; font-weight: 900; text-decoration: none; }
+.tn-report-controls button:disabled { background: #94a3b8; }
+.tn-report-controls b { grid-column: 1 / -1; font-size: 12px; text-align: right; }
+@media (max-width: 1024px) { .tn-report-card input, .tn-report-card select, .tn-report-card textarea { font-size: 16px; } }
+@media (max-width: 720px) { .tn-report-card { max-height: calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom))); padding: 16px; } .tn-report-row { grid-template-columns: 1fr; } .tn-report-controls b { text-align: left; } }

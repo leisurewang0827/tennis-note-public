@@ -47,25 +47,140 @@
   }
   function refresh(reader) {
     scopeReader = reader;
+    if (panel && !same(panel.actor)) leavePortal();
     if (cached && !same(cached.scope)) { generation++; cached = null; hide(); }
     void verify();
   }
+  // Only the verified application window can attach the schedule. No browser hand-off.
+  let panel = null;
+  function dirty(item) {
+    try { return item.frame.contentWindow.attendanceUnsaved?.() === true; }
+    catch { return false; }
+  }
+  function requestReturn() {
+    if (!panel) return;
+    if (panel.actor && same(panel.actor) &&
+        dirty(panel) &&
+        !root.confirm("저장하지 않은 내용이 있습니다. 앱으로 돌아갈까요?")) return;
+    leavePortal();
+  }
+  function leavePortal() {
+    const item = panel;
+    if (!item) return;
+    panel = null;
+    clearTimeout(item.timer);
+    clearInterval(item.monitor);
+    item.dialog.close();
+    item.dialog.remove();
+    if (item.trigger?.isConnected) item.trigger.focus({ preventScroll: true });
+  }
+  function owns(item, source) {
+    return panel === item && item.dialog.open && item.frame.contentWindow === source
+      && same(item.actor) && !item.frame.hidden;
+  }
+  function portalHost(source) {
+    const item = panel;
+    if (!item || !source || !owns(item, source)) return null;
+    try {
+      const loc = source.location;
+      if (loc.protocol !== location.protocol || loc.host !== location.host ||
+        loc.search || loc.hash || !["/attendance-admin/", "/attendance-admin/index.html"].includes(loc.pathname)) return null;
+    } catch { return null; }
+    const valid = () => owns(item, source) && !item.paused;
+    const fail = () => {
+      if (panel === item) {
+        leavePortal();
+        root.showToast?.("관리자 권한 또는 네트워크를 확인한 뒤 다시 열어 주세요.");
+      }
+    };
+    return Object.freeze({
+      valid, fail,
+      async authorize() {
+        if (!valid()) return null;
+        const actor = await verify(true);
+        if (!actor || !valid() || !same(actor)) { fail(); return null; }
+        return { user: { id: actor.subject }, site: actor.branchId, profile: { id: actor.profileId, role: "admin", status: "active" } };
+      },
+      ready(branch) {
+        if (!valid() || !branch || (item.actor.branchId && String(branch) !== item.actor.branchId)) return fail();
+        clearTimeout(item.timer);
+        item.frame.style.visibility = "visible";
+        item.status.hidden = true;
+      },
+      exit() { if (panel === item) leavePortal(); },
+    });
+  }
+  function mount(actor) {
+    if (panel || !same(actor) || root !== root.top) return false;
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", "관리자 웹 출결 관리");
+    dialog.style.cssText = "position:fixed;inset:0;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);width:100%;height:100%;max-width:none;max-height:none;border:0;background:var(--paper,#fff);color:var(--ink,#19302a);box-sizing:border-box;overflow:hidden";
+    const bar = document.createElement("div");
+    bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 12px;height:52px;box-sizing:border-box;border-bottom:1px solid var(--line,#ddd)";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.textContent = "‹ 앱으로 돌아가기";
+    back.style.cssText = "background:transparent;color:inherit;border:0;font-weight:700;min-height:44px;padding:0 6px";
+    const label = document.createElement("strong");
+    label.textContent = "관리자 출결 관리";
+    bar.append(back, label);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = "출결 시간표를 불러오고 있습니다.";
+    status.style.textAlign = "center";
+    const frame = document.createElement("iframe");
+    frame.title = "관리자 레슨시간표";
+    frame.referrerPolicy = "no-referrer";
+    frame.style.cssText = "display:block;border:0;width:100%;height:calc(100% - 52px);visibility:hidden";
+    const item = { actor, frame, dialog, status, trigger: document.activeElement, paused: false, loaded: false };
+    frame.addEventListener("load", () => {
+      if (panel !== item) return;
+      try {
+        if (frame.contentWindow.location.href === "about:blank" && !item.loaded) return;
+        if (item.loaded || !portalHost(frame.contentWindow)) { leavePortal(); return; }
+        item.loaded = true;
+      } catch { leavePortal(); }
+    });
+    back.addEventListener("click", requestReturn);
+    dialog.addEventListener("cancel", e => { e.preventDefault(); requestReturn(); });
+    dialog.append(bar, status, frame);
+    panel = item;
+    try {
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      frame.src = new URL("../attendance-admin/index.html", scriptBase).href;
+      item.monitor = setInterval(() => { if (panel === item && !document.hidden && !same(actor)) leavePortal(); }, 500);
+      item.timer = setTimeout(() => {
+        if (panel !== item) return;
+        leavePortal();
+        root.showToast?.("출결 시간표 연결을 확인하지 못했습니다. 기존 로그인은 유지됩니다.");
+      }, 32000);
+      return true;
+    } catch { leavePortal(); return false; }
+  }
+  const scriptBase = document.currentScript?.src;
   async function open() {
-    if (opening) return false;
+    if (opening || panel) return false;
     opening = true;
     try {
+      const anchor = root.TennisNoteRuntimeEnvironment?.resolvePortal?.("admin");
+      if (!anchor?.ok || !scriptBase || !["https:", "capacitor:"].includes(location.protocol)) return false;
+      const self = new URL(scriptBase);
+      const platform = root.Capacitor?.getPlatform?.();
+      if (location.protocol === "capacitor:" && (platform !== "ios" || location.host !== "localhost")) return false;
+      if (self.protocol !== location.protocol || self.host !== location.host ||
+        self.pathname !== "/shared/tennisnote-admin-attendance-portal.js" || self.username || self.password) return false;
       const verified = await verify(true);
-      const portal = root.TennisNoteRuntimeEnvironment?.resolvePortal?.("admin");
-      if (!verified || !same(verified) || !portal?.ok) return false;
-      const url = new URL(portal.url);
-      // The signed environment owns the destination. No auth, customer or operation IDs in the URL.
-      if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return false;
-      const browser = root.Capacitor?.Plugins?.Browser;
-      if (browser?.open) await browser.open({ url: url.href });
-      else root.location.assign(url.href);
-      return true;
+      return !!verified && mount(verified);
     } finally { opening = false; }
   }
+  window.addEventListener("pagehide", leavePortal);
+  root.addEventListener("keydown", event => {
+    if (event.key === "Escape" && panel) { event.preventDefault(); requestReturn(); }
+  });
+
+  window.addEventListener("storage", () => { if (panel && !same(panel.actor)) leavePortal(); });
+
   document.addEventListener("click", event => {
     const target = event.target.closest?.("[data-open-admin-attendance-portal]");
     if (!target) return;
@@ -74,8 +189,21 @@
       .catch(() => root.showToast?.("관리자 화면을 열지 못했습니다. 기존 로그인은 유지됩니다."));
   });
   document.addEventListener("visibilitychange", () => {
+    if (panel) {
+      const item = panel;
+      item.paused = true;
+      item.frame.style.visibility = "hidden";
+      if (document.hidden) return;
+      void verify(true).then(fresh => {
+        if (panel !== item) return;
+        if (!fresh || !same(item.actor)) return leavePortal();
+        item.paused = false;
+        if (item.status.hidden) item.frame.style.visibility = "visible";
+      });
+      return;
+    }
     generation++; cached = null; hide();
     if (!document.hidden) void verify();
   });
-  root.TennisNoteAdminAttendancePortal = Object.freeze({ refresh, open });
+  root.TennisNoteAdminAttendancePortal = Object.freeze({ refresh, open, hostFor: portalHost });
 })(window);

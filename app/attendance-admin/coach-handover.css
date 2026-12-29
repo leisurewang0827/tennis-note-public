@@ -1,0 +1,50 @@
+.coach-handover-dialog {
+  box-sizing: border-box;
+  width: min(36rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+  padding: clamp(14px, 4vw, 24px);
+  overflow: hidden;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 16px;
+  background: var(--panel, var(--paper, Canvas));
+  color: var(--ink, CanvasText);
+}
+.coach-handover-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.coach-handover-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.coach-handover-body { min-height: 0; overflow: auto; }
+.coach-handover-fields, .coach-handover-selection {
+  min-width: 0;
+  border: 0;
+  margin: 12px 0;
+  padding: 0;
+}
+.coach-handover-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+}
+.coach-handover-fields label { display: grid; gap: 4px; }
+.coach-handover-dialog :is(input[type="date"], select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+.coach-handover-modes { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.coach-handover-modes label, .coach-handover-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.coach-handover-choice, .coach-handover-unit { border-top: 1px solid var(--line, #d0d5dd); }
+.coach-handover-unit { padding: 10px 0; }
+.coach-handover-unit > small { display: block; margin-top: 3px; }
+.coach-handover-dialog :is(button, summary) { min-height: 44px; }
+.coach-handover-dialog summary { display: list-item; align-content: center; cursor: pointer; }
+.coach-handover-dialog .modal-actions { flex-wrap: wrap; gap: 8px; }
+.coach-handover-dialog [data-coach-handover-status]:empty { display: none; }
