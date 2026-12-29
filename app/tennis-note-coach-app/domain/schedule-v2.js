@@ -106,6 +106,13 @@ function scheduleV2CoachLesson(lesson = {}, workspace = {}) {
     type: `${scheduleV2LessonKindLabel(kind)} ${durationMinutes}분`,
     lessonSource: kind,
     durationMinutes,
+    // Display rounding must never decide whether attendance is overdue.
+    sourceDuration: Number(lesson.durationMinutes),
+    hasAttendanceRecord: workspace.attendanceLoaded751 !== true || !participants.length
+      || activeAbsences.length > 0 || participants.some((person) => (
+        person.recordStatus || person.finalizedAt || person.recordTicketKnown === true
+        || person.deductionRequested === true || Number(person.deductedSessions) > 0
+      )),
     ticketLessonMinutes: Number(primaryTicket.lessonMinutes) || durationMinutes,
     ticketId: primaryTicket.id || participants[0]?.ticketId || "",
     totalSessions: Number(primaryTicket.totalSessions) || 0,

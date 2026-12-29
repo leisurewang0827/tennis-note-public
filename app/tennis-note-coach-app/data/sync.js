@@ -7,6 +7,7 @@ async function hydrateCoachWorkspaceParticipantProcessingState(client, workspace
   const lessonIds = [...new Set((workspace.lessons || []).map((lesson) => String(lesson.id || "")).filter(Boolean))];
   if (!lessonIds.length || !client?.selectRows) return workspace;
   try {
+    workspace.attendanceLoaded751 = false;
     const chunks = [];
     for (let index = 0; index < lessonIds.length; index += 75) chunks.push(lessonIds.slice(index, index + 75));
     const rows = (await Promise.all(chunks.map((ids) => client.selectRows("tn_lesson_participant_records_v2", {
@@ -14,6 +15,7 @@ async function hydrateCoachWorkspaceParticipantProcessingState(client, workspace
       filters: { lesson_id: { in: ids } },
       limit: Math.max(100, ids.length * 4),
     })))).flat();
+    workspace.attendanceLoaded751 = rows.every((row) => row && row.lesson_id && row.user_id);
     const recordsByLessonAndUser = new Map(rows.map((record) => [
       `${record.lesson_id}:${record.user_id}`,
       record,
