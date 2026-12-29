@@ -34,3 +34,7 @@ function getMakeupLinkedLog(request = {}) {
   // 같은 수업에도 기록이 여러 개면 자동 선택하지 않고 확인 필요 상태를 보존합니다.
   return matches.length === 1 ? matches[0] : null;
 }
+
+function coachMakeupDisplayState(item) {
+  return item.makeupDisplay || { kind: "review", canChoose: false, label: "회원권 확인 필요" };
+}

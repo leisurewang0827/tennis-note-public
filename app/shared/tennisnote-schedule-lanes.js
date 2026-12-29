@@ -441,7 +441,7 @@
     const final = originTime(row.current_lesson_date, row.current_start_time);
     const availability = restorable || control.includes("data-restore-absence-id=") || control.includes("data-coach-add-lesson") || control.includes("data-v2-origin-add");
     const caption = cancelled ? "취소 · " + cancellationDeduction(row.deducted_sessions)
-      : absence ? (row.current_lesson_date ? "불참 · 보강 예약" : (row.makeup_available ?? availability) ? "불참 · 보강 가능" : "불참")
+      : absence ? (row.current_lesson_date ? "불참 · 보강 예약" : (row.makeup_available ?? availability) ? "불참 · 보강 확인 필요" : "불참")
       : row.original_start_time.slice(0, 5) + " → " + final + (row.destination_absence ? " · 불참" : "");
     const detail = names + " · " + (absence || cancelled ? caption : originTypes[row.kind] + " · " + caption);
     // 표시용 구분점에서만 줄바꿈한다. 신청자·참가자 관계는 서버에서만 판단한다.

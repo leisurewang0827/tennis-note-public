@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-bottom-sheet.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
-      <link rel="stylesheet" href="../shared/tennisnote-payment-activity.css?v=payment-policy-1" />
+      <link rel="stylesheet" href="../shared/tennisnote-payment-activity.css?v=03b5f680c48cbedf" />
   </head>
   <body>
     <section id="brandSplash" class="brand-splash" role="status" aria-label="Tennis Note 불러오는 중">
@@ -651,7 +651,8 @@
               </span>
               <span class="settings-row-arrow" aria-hidden="true">›</span>
             </button>
-            <button class="settings-row danger-settings-row" type="button" id="profileLogoutButton">
+            <button class="small-button" type="button" data-open-admin-attendance-portal hidden>관리자 웹에서 출결·차감 관리</button>
+<button class="settings-row danger-settings-row" type="button" id="profileLogoutButton">
               <span class="settings-row-icon" aria-hidden="true">↪</span>
               <span class="settings-row-copy">
                 <strong>로그아웃</strong>
@@ -1426,7 +1427,7 @@
       </article>
     </section>
 
-    <script defer src="../shared/tennisnote-payment-activity.js?v=payment-policy-1"></script>
+    <script defer src="../shared/tennisnote-payment-activity.js?v=b8abe0ba4cf30212"></script>
     <script defer src="../shared/config.local.js?v=local"></script>
     <script defer src="../shared/tennisnote-runtime-environment.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-escape-html.js?v=1.0.634"></script>
@@ -1435,14 +1436,14 @@
     <script defer src="../shared/tennisnote-mp4-faststart.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-personal-journal.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-schedule-revision.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-schedule-lanes.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-schedule-lanes.js?v=8bb7c7380a7b73fa"></script>
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.753&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.755&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-ticket-state.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
     <script defer src="../shared/tennisnote-ticket-policy-history.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-mode-transition.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-bottom-sheet.js?v=bottom-sheet-2"></script>
@@ -1461,15 +1462,15 @@
     <script defer src="./domain/policy.js?v=1.0.634"></script>
     <script defer src="./domain/lessons.js?v=1.0.634"></script>
     <script defer src="./domain/changes.js?v=1.0.634"></script>
-    <script defer src="./domain/schedule.js?v=3ef92e6e52e07e93"></script>
+    <script defer src="./domain/schedule.js?v=8d6c68ef3ed10a62"></script>
     <script defer src="./domain/coaches.js?v=r4-entry-4aced5016d566ea1"></script>
     <script defer src="./domain/shared-data.js?v=1.0.634"></script>
     <script defer src="./domain/notices.js?v=notifications-e69080eba94c69b7"></script>
     <script defer src="./domain/values.js?v=1.0.634"></script>
     <script defer src="./domain/onboarding.js?v=b67eee85dccce68b"></script>
-    <script defer src="./views/home.js?v=1.0.634"></script>
+    <script defer src="./views/home.js?v=5140e8a09e1e10ae"></script>
     <script defer src="./views/schedule.js?v=1.0.634"></script>
-    <script defer src="./views/profile.js?v=6497954d7031dc42"></script>
+    <script defer src="./views/profile.js?v=35e851df3fcb666f"></script>
     <script defer src="./views/tickets.js?v=56d7207f52b1b92c"></script>
     <script defer src="./views/products.js?v=598471efbcdb4371"></script>
     <script defer src="./views/journal.js?v=1.0.634"></script>
@@ -1512,6 +1513,7 @@
     <script defer src="./actions/refunds.js?v=c8de1e686d4d1f4e"></script>
     <script defer src="./actions/session.js?v=3f191e1487c951e4"></script>
     <script defer src="./actions/onboarding.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-admin-attendance-portal.js?v=602cb562537f4e0e"></script>
     <script>
       (() => {
         let started = false;

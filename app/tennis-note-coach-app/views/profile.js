@@ -24,6 +24,7 @@ function renderCoachPushNotificationSettings() {
 }
 
 function renderCoachProfile() {
+  window.TennisNoteAdminAttendancePortal?.refresh(() => ({ profileId: state.liveProfileId || "", branchId: state.coach?.branchId || "" }));
   const name = currentCoachName();
   const profile = currentCoachProfile();
   const badge = $("#coachProfileBadge");

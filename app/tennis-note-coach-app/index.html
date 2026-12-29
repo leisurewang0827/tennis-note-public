@@ -13,9 +13,9 @@
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
     <link rel="stylesheet" href="./r4-scoped-workspace.css?v=01f658a88968b11c" />
   <link rel="stylesheet" href="./r4-ui-finish.css?v=7423d1e2d58a3c03">
-  <script defer src="../shared/tennisnote-payment-activity.js?v=payment-policy-1"></script>
+  <script defer src="../shared/tennisnote-payment-activity.js?v=b8abe0ba4cf30212"></script>
     <script defer src="./r4-ui-finish.js?v=7423d1e2d58a3c03"></script>
-    <link rel="stylesheet" href="../shared/tennisnote-payment-activity.css?v=payment-policy-1" />
+    <link rel="stylesheet" href="../shared/tennisnote-payment-activity.css?v=03b5f680c48cbedf" />
   </head>
   <body>
     <section id="coachBrandSplash" class="brand-splash" role="status" aria-label="테니스노트 코치 모드 불러오는 중">
@@ -83,23 +83,7 @@
           <button id="coachSyncRetryButton" class="connectivity-retry-button" type="button" hidden>다시 동기화</button>
         </div>
 
-        <section class="summary-grid" aria-label="오늘 코치 업무 요약">
-          <article role="button" tabindex="0" data-summary-action="lessons">
-            <span>오늘 수업</span>
-            <strong id="todayLessonCount">0건</strong>
-            <small id="todayLessonSummaryNote">정규/보강 포함</small>
-          </article>
-          <article role="button" tabindex="0" data-summary-action="makeup">
-            <span>보강 대기</span>
-            <strong id="makeupPendingCount">0건</strong>
-            <small id="makeupSummaryNote">보강 탭으로 이동</small>
-          </article>
-          <article role="button" tabindex="0" data-summary-action="records">
-            <span>기록할 수업</span>
-            <strong id="logPendingCount">0건</strong>
-            <small id="recordSummaryNote">코멘트·커리큘럼 등록</small>
-          </article>
-        </section>
+        
 
         <nav class="tabbar" aria-label="코치 앱 메뉴">
           <button class="tab is-active" type="button" data-view="todayView">오늘</button>
@@ -115,7 +99,7 @@
           </div>
           <p id="recordRequiredNote" class="record-required-note">완료할 수업을 선택해 코멘트와 다음 커리큘럼을 등록하세요.</p>
           <div id="todayLessons" class="card-list"></div>
-          <div id="coachPaymentActivity" aria-live="polite"></div>
+          
           <div id="todayRecordPanel" class="inline-record-panel" aria-label="기록/차감 확인"></div>
         </section>
 
@@ -191,6 +175,7 @@
             </details>
           </details>
           <div id="memberList" class="member-grid"></div>
+<details class="form-card" id="coachPaymentActivityDisclosure"><summary>담당 회원 결제 내역</summary><div id="coachPaymentActivity" aria-live="polite"></div></details>
           <div id="memberPager" class="member-pager"></div>
           <div id="memberRecordPanel" class="member-record-panel" aria-label="회원 처리 일정"></div>
         </section>
@@ -262,7 +247,8 @@
               <button class="small-button" type="button" id="refreshButton">앱 새로고침</button>
               <span class="release-version" data-tennisnote-release="app"></span>
               <button class="small-button" type="button" data-open-product-report>불편·오류 접수</button>
-              <button class="small-button danger-button" type="button" id="coachLogoutButton">로그아웃</button>
+              <button class="small-button" type="button" data-open-admin-attendance-portal hidden>관리자 웹에서 출결·차감 관리</button>
+<button class="small-button danger-button" type="button" id="coachLogoutButton">로그아웃</button>
             </div>
           </section>
 
@@ -401,14 +387,14 @@
     <script defer src="../shared/tennisnote-data-client.js?v=7d877b6febb7e1fd"></script>
     <script defer src="../shared/tennisnote-r4-coach-entry.js?v=4aced5016d566ea1"></script>
     <script defer src="../shared/tennisnote-schedule-revision.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-schedule-lanes.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-schedule-lanes.js?v=8bb7c7380a7b73fa"></script>
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-curriculum-search.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.753&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.755&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-ticket-state.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
     <script defer src="../shared/tennisnote-coach-absence-dialog.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-settlement-adjustment.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-settlement-policy.js?v=settlement-policy-local-1"></script>
@@ -431,21 +417,21 @@
     <script defer src="./domain/notices.js?v=1.0.634"></script>
     <script defer src="./domain/curriculum.js?v=1.0.634"></script>
     <script defer src="./domain/settlement.js?v=1.0.634"></script>
-    <script defer src="./domain/makeup.js?v=1.0.634"></script>
+    <script defer src="./domain/makeup.js?v=34826ab2a4c21127"></script>
     <script defer src="./domain/shared-data.js?v=1.0.634"></script>
     <script defer src="./domain/tasks.js?v=1.0.634"></script>
-    <script defer src="./views/home.js?v=1.0.634"></script>
+    <script defer src="./views/home.js?v=3e667e8a3d0a33cf"></script>
     <script defer src="./views/schedule.js?v=74edbd0e3a72da14"></script>
     <script defer src="./views/members.js?v=1.0.634"></script>
     <script defer src="./views/records.js?v=1.0.634"></script>
     <script defer src="./views/curriculum.js?v=1.0.634"></script>
     <script defer src="./views/settlement.js?v=1.0.634"></script>
-    <script defer src="./views/profile.js?v=1.0.634"></script>
+    <script defer src="./views/profile.js?v=6163706e35e090ab"></script>
     <script defer src="./events/account.js?v=1.0.634"></script>
     <script defer src="./events/delegated.js?v=1.0.634"></script>
     <script defer src="./domain/common.js?v=1.0.634"></script>
     <script defer src="./views/common.js?v=1.0.634"></script>
-    <script defer src="./forms/coaches.js?v=1.0.634"></script>
+    <script defer src="./forms/coaches.js?v=af682bd344fb2095"></script>
     <script defer src="./forms/common.js?v=1.0.673"></script>
     <script defer src="./ui/common.js?v=1.0.634"></script>
     <script defer src="./data/r4-workflows.js?v=r4-entry-4aced5016d566ea1"></script>
@@ -457,10 +443,11 @@
     <script defer src="./ui/sheet.js?v=readability-c425feb279ab78f4"></script>
     <script defer src="./ui/screens.js?v=absence-history-group-70fe3765e249f2ba"></script>
     <script defer src="./actions/records.js?v=pair-c253c985210fffb4"></script>
-    <script defer src="./actions/schedule.js?v=1.0.634"></script>
+    <script defer src="./actions/schedule.js?v=5c91ee2b0a2a106f"></script>
     <script defer src="./actions/profile.js?v=1.0.634"></script>
     <script defer src="./actions/session.js?v=1.0.634"></script>
     <script defer src="./storage.js?v=1.0.634"></script>
+    <script defer src="../shared/tennisnote-admin-attendance-portal.js?v=602cb562537f4e0e"></script>
     <script>
       (() => {
         let started = false;

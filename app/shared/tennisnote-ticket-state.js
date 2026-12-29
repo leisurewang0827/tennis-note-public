@@ -93,8 +93,8 @@
       paused: "일시정지",
       upcoming: "시작 예정",
       pending_payment: "결제 대기",
-      exhausted: "회원권 만료",
-      expired: "회원권 만료",
+      exhausted: "횟수 소진",
+      expired: "기간 만료",
       refunded: "환불 완료",
       cancelled: "결제 취소",
       voided: "삭제 처리",
@@ -103,5 +103,18 @@
     })[derive(ticket, today)] || "상태 확인";
   }
 
-  window.TennisNoteTicketState = Object.freeze({ classify, derive, label, localDateKey, rank, sort, split });
+  // Display classification only. Server slot/booking authorization is unchanged.
+  function makeupAvailability(entitlement, ticket, today = localDateKey()) {
+    if (!entitlement || entitlement.status !== "open") return { kind: "closed", canChoose: false, label: "보강 기록" };
+    if (!entitlement.ticketId || !ticket || String(ticket.id || "") !== String(entitlement.ticketId)) {
+      return { kind: "review", canChoose: false, label: "회원권 확인 필요" };
+    }
+    const state = classify(ticket, today);
+    if (state.canUse) return { kind: "pending", canChoose: true, label: "회원 시간 선택 대기" };
+    const labels = { exhausted: "회원권 횟수 소진", expired: "회원권 기간 만료", held: "회원권 이용 보류",
+      refunded: "환불된 회원권", cancelled: "취소된 회원권", voided: "종료된 회원권", paused: "휴회 중인 회원권", upcoming: "시작 전 회원권", pending_payment: "결제 확인 필요" };
+    return { kind: "review", canChoose: false, label: labels[state.state] || "회원권 확인 필요" };
+  }
+
+  window.TennisNoteTicketState = Object.freeze({ makeupAvailability, classify, derive, label, localDateKey, rank, sort, split });
 })();

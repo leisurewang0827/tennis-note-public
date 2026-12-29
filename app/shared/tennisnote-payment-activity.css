@@ -19,3 +19,18 @@ html[data-theme="dark"] .tn-payment-pricing { --ink: #e2eee8; --paper: #102221; 
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .tn-payment-pricing { --ink: #e2eee8; --paper: #102221; --line: #34534b; } }
 
 .tn-payment-activity [data-payment-notice-save] { min-height: 44px; min-width: 44px; }
+
+/* Coach-only collapsible payment entries and the role-gated portal control. */
+.tn-payment-activity .tn-payment-entry > summary {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; row-gap: 2px;
+  min-height: 44px; padding: 8px 4px; cursor: pointer; list-style: none;
+}
+.tn-payment-activity .tn-payment-entry > summary::before { content: "▸"; grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+.tn-payment-activity .tn-payment-entry[open] > summary::before { content: "▾"; }
+.tn-payment-activity .tn-payment-entry > summary > strong {
+  grid-column: 2; display: block; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;
+}
+.tn-payment-activity .tn-payment-entry > summary > span {
+  grid-column: 2; display: block; margin: 0; font-size: 13px; color: var(--muted, #667085); line-height: 1.4;
+}
+[data-open-admin-attendance-portal] { min-height: 44px; white-space: normal; }

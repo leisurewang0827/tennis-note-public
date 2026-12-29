@@ -96,7 +96,8 @@ async function bindNativeCoachPushListeners(plugin) {
       const paymentId = typeof data.paymentId === "string" ? data.paymentId.trim() : "";
       if (!paymentId) { showToast("확인할 결제 알림 정보가 없습니다."); return; }
       if (await syncCoachPaymentActivity(paymentId, true)) {
-        setView("todayView");
+        setView("membersView");
+        if ($("#coachPaymentActivityDisclosure")) $("#coachPaymentActivityDisclosure").open = true;
         $("#coachPaymentActivity")?.scrollIntoView({ block: "nearest" });
       } else showToast("현재 담당 회원 결제 정보를 확인하지 못했습니다.");
       return;

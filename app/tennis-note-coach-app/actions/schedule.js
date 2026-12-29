@@ -140,6 +140,7 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
       entitlement.coachRoleId, entitlement.userId, entitlement.ticketId, workspace.lessons, sourceLesson.participants, entitlement.memberName);
     return {
       id: entitlement.id,
+      makeupDisplay: window.TennisNoteTicketState?.makeupAvailability?.(entitlement, ticketsById.get(entitlement.ticketId)) || { kind: "review", canChoose: false, label: "회원권 확인 필요" },
       sourceLessonId: entitlement.sourceLessonId,
       bookedLessonId: entitlement.bookedLessonId || "",
       ticketId: entitlement.ticketId,

@@ -589,9 +589,18 @@ function sourceLessonScheduleScope(sourceLesson = {}) {
   return ticket?.scheduleScope || activeTicketScheduleScope();
 }
 
+function memberMakeupDisplayState(item) {
+  const matches = (state.liveTickets || []).filter(ticket => String(ticket.id || "") === String(item.ticketId || ""));
+  return window.TennisNoteTicketState?.makeupAvailability?.(item, matches.length === 1 ? matches[0] : null)
+    || { kind: "review", canChoose: false, label: "회원권 확인 필요" };
+}
+function memberReviewMakeupEntitlements() {
+  return (state.liveMakeupEntitlements || []).filter(item => item.status === "open"
+    && !memberTicketRefundHeld(item.ticketId) && !memberMakeupDisplayState(item).canChoose);
+}
 function memberOpenMakeupEntitlements() {
   return (state.liveMakeupEntitlements || []).filter((item) => (
-    item.status === "open" && !memberTicketRefundHeld(item.ticketId)
+    item.status === "open" && !memberTicketRefundHeld(item.ticketId) && memberMakeupDisplayState(item).canChoose
   ));
 }
 

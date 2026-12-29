@@ -261,17 +261,24 @@ function renderSelects() {
 function renderMakeupDueBanner() {
   const banner = $("#makeupDueBanner");
   const dueLessons = memberMakeupDueLessons();
+  const reviews = memberReviewMakeupEntitlements();
   const couponTickets = memberBookableCouponTickets();
   const canChangeLesson = dueLessons.length > 0 || currentScheduledLessonsForChange().length > 0;
   const homeChangeButton = $(".home-change-button");
   if (homeChangeButton) homeChangeButton.hidden = !canChangeLesson;
   if ($("#homeChangeLabel")) $("#homeChangeLabel").textContent = dueLessons.length ? `보강 시간 선택 (${dueLessons.length})` : couponTickets.length ? "쿠폰 수업 예약" : "수업 변경";
   if (!banner) return;
-  banner.hidden = dueLessons.length === 0;
-  if (!dueLessons.length) return;
-  const nearest = [...dueLessons].sort((left, right) => `${left.lessonDate}${left.time}`.localeCompare(`${right.lessonDate}${right.time}`))[0];
-  if ($("#makeupDueTitle")) $("#makeupDueTitle").textContent = dueLessons.length > 1 ? `보강할 수업 ${dueLessons.length}건` : "보강 시간을 선택해 주세요";
-  if ($("#makeupDueDetail")) $("#makeupDueDetail").textContent = `${nearest.lessonDate} ${nearest.day} ${nearest.time} 불참 · ${nearest.reason}`;
+  banner.hidden = !dueLessons.length && !reviews.length;
+  const button = banner.querySelector('[data-summary-action="makeup"]');
+  if (button) button.hidden = dueLessons.length === 0;
+  if (dueLessons.length) {
+    const nearest = [...dueLessons].sort((a,b) => `${a.lessonDate}${a.time}`.localeCompare(`${b.lessonDate}${b.time}`))[0];
+    $("#makeupDueTitle").textContent = `보강 시간 선택 ${dueLessons.length}건`;
+    $("#makeupDueDetail").textContent = `${nearest.lessonDate} ${nearest.time} 불참${reviews.length ? ` · 별도 확인 필요 ${reviews.length}건` : ""}`;
+  } else if (reviews.length) {
+    $("#makeupDueTitle").textContent = `보강 확인 필요 ${reviews.length}건`;
+    $("#makeupDueDetail").textContent = `${memberMakeupDisplayState(reviews[0]).label} · 보강 기록은 보존됩니다. 지점에 문의해 주세요.`;
+  }
 }
 
 function renderListPager(targetId, type, currentPage, total) {

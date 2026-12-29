@@ -9,36 +9,12 @@ function renderCoachAccessMessage() {
 }
 
 function renderSummary() {
-  const ownLessons = ownTodayLessons();
-  const regularCount = ownLessons.filter((lesson) => !isMakeupLesson(lesson)).length;
-  const makeupLessonCount = ownLessons.filter(isMakeupLesson).length;
-  const makeupPendingCount = ownPendingMakeupRequests().length + ownOpenMakeupEntitlements().length;
-  const pendingLessonLogs = ownPendingLessonLogs().length;
-  const pendingFeedback = ownPendingFeedbackRequests().length;
-  const pendingRecordTotal = pendingLessonLogs + pendingFeedback;
-  const pendingSyncCount = coachPendingSyncLogs().length;
-  const pendingAuthorityLoading = (state.dataMode === "live" || state.liveProfileId) && !coachPendingAuthorityReady();
-  $("#todayLessonCount").textContent = `${ownLessons.length}개`;
-  if ($("#todayLessonSummaryNote")) $("#todayLessonSummaryNote").textContent = ownLessons.length ? `정규 ${regularCount} · 보강 ${makeupLessonCount}` : "오늘 수업 없음";
-  $("#makeupPendingCount").textContent = `${makeupPendingCount}건`;
-  if ($("#makeupSummaryNote")) $("#makeupSummaryNote").textContent = makeupPendingCount ? `처리 대기 ${makeupPendingCount}건` : "대기 없음";
-  $("#logPendingCount").textContent = `${pendingRecordTotal}건`;
-  if ($("#recordSummaryNote")) {
-    $("#recordSummaryNote").textContent = pendingAuthorityLoading
-      ? "서버 미처리 확인 중"
-      : pendingSyncCount
-      ? `동기화 대기 ${pendingSyncCount}건`
-      : pendingRecordTotal
-        ? `기록 대기 ${pendingRecordTotal}건`
-        : "처리 없음";
-  }
-  if ($("#recordRequiredNote")) {
-    $("#recordRequiredNote").textContent = pendingAuthorityLoading
-      ? "서버에서 현재 미처리 수업을 확인하고 있습니다."
-      : pendingRecordTotal
-      ? "기록할 수업을 눌러 피드백을 남겨 주세요."
-      : "오늘 처리할 기록이 없습니다.";
-  }
+  const note = $("#recordRequiredNote");
+  if (!note) return;
+  note.hidden = todayTaskTab() !== "records";
+  const loading = (state.dataMode === "live" || state.liveProfileId) && !coachPendingAuthorityReady();
+  const count = ownPendingLessonLogs().length + ownPendingFeedbackRequests().length;
+  note.textContent = loading ? "서버에서 기록할 수업을 확인하고 있습니다." : count ? "수업을 선택해 피드백과 차감 상태를 확인하세요." : "기록할 수업이 없습니다.";
 }
 
 function renderCoachModeList() {
@@ -69,7 +45,7 @@ function renderTodayTaskTabs({ lessonCount, makeupCount, recordCount }) {
   const active = todayTaskTab();
   const tabs = [
     { id: "lessons", label: "오늘 수업", count: lessonCount },
-    { id: "makeup", label: "보강 대기", count: makeupCount },
+    { id: "makeup", label: "보강·확인", count: makeupCount },
     { id: "records", label: "기록할 수업", count: recordCount },
   ];
   return `
@@ -94,11 +70,12 @@ function renderTodayLessons() {
   const ownAbsenceMakeups = ownOpenMakeupEntitlements();
   const ownMakeupTasks = [
     ...ownMakeups.map((request) => ({ ...request, taskKind: "approval" })),
-    ...ownAbsenceMakeups.map((item) => ({ ...item, taskKind: "absence", requested: "회원 시간 선택 대기" })),
+    ...ownAbsenceMakeups.map((item) => ({ ...item, taskKind: coachMakeupDisplayState(item).canChoose ? "absence" : "review", requested: coachMakeupDisplayState(item).label })),
   ];
   const pendingRecordCount = ownPendingLessonLogs().length + ownPendingFeedbackRequests().length;
   const lessonTimes = [...new Set(ownLessons.map((lesson) => lesson.time))].sort((a, b) => a.localeCompare(b));
   const activeTab = todayTaskTab();
+  if ($("#recordRequiredNote")) $("#recordRequiredNote").hidden = activeTab !== "records";
   const visibleLessonTimes = todayTaskVisibleItems(lessonTimes, "lessons");
   const visibleMakeups = todayTaskVisibleItems(ownMakeupTasks, "makeup");
   $("#todayLessons").innerHTML = `
@@ -157,7 +134,9 @@ function renderTodayLessons() {
               ${ownMakeupTasks.length
                 ? visibleMakeups
                     .map(
-                      (request) => request.taskKind === "absence"
+                      (request) => request.taskKind === "review"
+                        ? `<article class="makeup-alert-card makeup-awaiting-slot"><b>${escapeHtml(request.member)}</b><span>${escapeHtml(request.original)} 불참 기록</span><small>보강 확인 필요 · ${escapeHtml(coachMakeupDisplayState(request).label)}</small></article>`
+                        : request.taskKind === "absence"
                         ? `<article class="makeup-alert-card makeup-awaiting-slot">
                             <b>${request.member}</b>
                             <span>${request.original} 불참 처리</span>

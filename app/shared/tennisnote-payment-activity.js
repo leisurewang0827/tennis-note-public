@@ -30,11 +30,15 @@
     if (payload.unavailable) return '<section class="tn-payment-activity"><h3>결제 내역</h3><p role="status">결제 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.</p></section>';
     const rows = payload.rows.slice(0, 100);
     const title = role === "coach" ? "담당 회원 결제 내역" : role === "member" ? "내 결제 내역" : "결제·할인 내역";
-    return `<section class="tn-payment-activity"><h3>${title}</h3>${rows.length ? rows.map((row) => {
+    return `<section class="tn-payment-activity" aria-label="${title}">${role === "coach" ? "" : `<h3>${title}</h3>`}${rows.length ? rows.map((row) => {
       const confirmed = row.status === "verified";
       const linked = confirmed && row.ticketLinked;
       const statusText = linked ? "결제 확인 · 회원권 연결 완료" : confirmed ? "결제 확인 · 회원권 연결 확인 중"
         : ({ ready: "결제 진행 중", failed: "결제 실패", cancelled: "결제 취소", refunded: "환불 완료" }[row.status] || "결제 상태 확인 필요");
+      if (role === "coach") {
+        const short = linked ? "연결 완료" : confirmed ? "연결 확인 중" : ({ready:"결제 진행 중",failed:"결제 실패",cancelled:"결제 취소",refunded:"환불 완료"}[row.status] || "확인 필요");
+        return `<details class="tn-payment-entry"><summary><strong>${escape(row.member || "담당 회원")}</strong><span>${escape(short)} · ${escape(method(row.method))}</span></summary>${details(row, role)}</details>`;
+      }
       return `<article class="tn-payment-entry"><strong>${escape(role === "member" ? method(row.method) : row.member || "담당 회원")}</strong>
         <p>${escape(method(row.method))} · ${escape(statusText)}</p>
         ${details(row, role)}${role === "admin" ? `<small>${escape(row.settlementState === "confirmed" ? "결제 당시 증거 확인됨 · 미확정 정산은 현재 설정 적용 · 확정 내역 보존" : "결제 당시 정산 근거 확인 필요")}</small>` : ""}</article>`;

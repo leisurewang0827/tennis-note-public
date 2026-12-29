@@ -190,6 +190,7 @@ function renderProfileAvatar(target, size = "small") {
 }
 
 function renderProfile() {
+  window.TennisNoteAdminAttendancePortal?.refresh(() => ({ profileId: state.member?.profileId || "", branchId: state.member?.branchId || "" }));
   syncNtrpResultFromCoach();
   if (!state.profile) {
     state.profile = {
