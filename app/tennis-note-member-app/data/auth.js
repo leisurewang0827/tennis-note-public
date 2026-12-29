@@ -166,7 +166,7 @@ async function persistIdentityProfile({ realName, nickname, phone, birthYear, ne
       if (profileEditor) {
         const owner = profilePhoneEditorOwner;
         if (!owner?.profileId || !owner.authId || !phoneVerificationRequestCurrent(owner, normalizedPhone, "profile")) throw new Error("profile_phone_context_changed");
-        if (normalizedPhone !== profilePhoneExpectedPhone) await requireVerifiedIdentityPhone(normalizedPhone, "profile");
+        if (normalizedPhone !== profilePhoneExpectedPhone) throw new Error("profile_phone_context_changed");
         if (!phoneVerificationRequestCurrent(owner, normalizedPhone, "profile")) throw new Error("profile_phone_context_changed");
         const targetProfile = { name: normalizedRealName, nickname: normalizedNickname, phone: normalizedPhone };
         if (profileStyle !== null) {

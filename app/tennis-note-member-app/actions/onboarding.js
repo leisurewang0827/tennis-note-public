@@ -254,6 +254,6 @@ function openExistingMemberLoginFromOnboarding() {
   const existingMemberNote = $("#publicOnboardingExistingMemberNote");
   if (existingMemberNote) existingMemberNote.hidden = false;
   const status = $("#memberEmailLoginStatus");
-  if (status) status.textContent = "로그인하면 등록된 전화번호로 기존 회원권과 시간표를 연결합니다.";
+  if (status) status.textContent = "문자 없이 가입하고, 기존 기록은 가입 후 내 정보에서 관리자 확인을 요청하세요.";
   window.setTimeout(() => $("#publicOnboardingLoginActions [data-login-provider]")?.focus(), 40);
 }

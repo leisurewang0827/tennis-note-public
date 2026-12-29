@@ -263,6 +263,7 @@ function renderProfile() {
   setProfileFieldValue("#profileRealNameInput", realName === "가입 확인 중" ? "" : realName);
   setProfileFieldValue("#profileNicknameInput", state.profile.nickname || "");
   setProfileFieldValue("#profilePhoneInput", formatIdentityPhone(state.profile.phone || ""));
+  $("#profilePhoneInput").readOnly = true;
   setProfileFieldValue("#profileHand", state.profile.hand || "오른손");
   setProfileFieldValue("#profileBackhand", state.profile.backhand || "투핸드 백핸드");
   setProfileFieldValue("#profileStartedAt", state.profile.startedAt || "");

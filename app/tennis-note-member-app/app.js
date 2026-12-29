@@ -374,8 +374,8 @@ let profilePhoneSaveOperation = { fingerprint: "", key: "" };
 let profileInfoSaving = false;
 let ntrpCheckSaving = false;
 let selfProfileStyleOperation = { fingerprint: "", key: "", parameters: null };
-// 공개 앱도 서버 capability를 확인한 뒤에만 SMS를 요청한다.
-const signupSmsEnabled = true;
+// 가입에는 문자 인증이 필요 없으며 기존 기록 연결은 관리자 확인을 거친다.
+const signupSmsEnabled = false;
 
 const notionCurriculumGuideUrl = curriculumCatalog.sources?.memberGuide || "https://app.notion.com/p/94544cb6f3d546e991db21dbab5fb163";
 const notionCurriculumDetailUrl = curriculumCatalog.sources?.detailedGuide || "https://app.notion.com/p/312b107df48080e282cbe84b95cff64b";

@@ -230,7 +230,7 @@ async function syncCoachScheduleV2(options = {}) {
     return applyScheduleV2CoachWorkspace(cached.workspace, cached.oneDayRows, cached.roster, cached.legacyChangeRequests, cached.pastAbsenceScope);
   }
   try {
-    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves, memberMoves, originRows] = await Promise.all([
+    const [workspace, oneDayRows, roster, operationDays, pendingChangeRequests, adminMoves, memberMoves, changes759, originRows] = await Promise.all([
       client.rpc("tn_schedule_v2_coach_workspace", {
         target_branch_id: branchId,
         target_from: syncRange.startDate,
@@ -266,6 +266,9 @@ async function syncCoachScheduleV2(options = {}) {
         target_from: syncRange.startDate,
         target_to: syncRange.endDate,
       }).catch(() => null),
+      client.rpc("tn_coach_changes759", {
+        target_branch: branchId, target_from: syncRange.startDate, target_to: syncRange.endDate,
+      }, { requireCurrentSession:true, retryAuth:false, requireFresh:true }).catch(() => null),
       window.TennisNoteScheduleLanes?.readOriginRows?.(readOrigins, () =>
         requestId === coachScheduleV2RequestSequence && activeScheduleWeek().startDate === week.startDate && sameOriginActor()),
     ]);
@@ -306,6 +309,9 @@ async function syncCoachScheduleV2(options = {}) {
     workspace.closedHistoryRows = verifiedPastScope ? await coachLoadClosedAbsenceHistory(client, workspace, pastAbsenceScope) : null;
     if (requestId !== coachScheduleV2RequestSequence) return false;
     workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
+    workspace.changes759 = changes759?.actor === moveProfile && changes759?.coach === moveRole && changes759?.branch === branchId
+      && workspace.actor?.userId === moveProfile && workspace.actor?.coachRoleId === moveRole && workspace.branchId === branchId
+      && Array.isArray(changes759.rows) ? {...changes759,week:week.startDate} : null;
     workspace.adminMoves = Array.isArray(adminMoves) ? adminMoves : [];
     workspace.memberMoves = Array.isArray(memberMoves) ? memberMoves : null;
     if (!Array.isArray(originRows) && Array.isArray(memberMoves) && memberMoves.length && workspace.branchId === branchId && coachRoleId

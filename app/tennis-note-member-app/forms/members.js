@@ -159,10 +159,7 @@ function setIdentityPhoneStatus(message, tone = "", surface = "signup") {
   target.classList.toggle("is-error", tone === "error");
 }
 
-function syncIdentityPhoneCapabilityControl() {
-  syncPhoneVerificationControl("signup");
-  syncPhoneVerificationControl("profile");
-}
+function syncIdentityPhoneCapabilityControl() {}
 
 function syncAuthProviderCapabilityControls() {
   const providerSelectors = {
@@ -214,7 +211,7 @@ function syncAuthProviderCapabilityControls() {
   syncIdentityPhoneCapabilityControl();
 }
 
-function resetIdentityPhoneVerification(message = "휴대전화 인증이 필요합니다.", surface = "signup") {
+function resetIdentityPhoneVerification(message = "가입 후 내 정보에서 지점 관리자에게 연결을 요청하세요.", surface = "signup") {
   const verification = { phone: "", status: "unverified", source: "" };
   if (surface === "profile") profilePhoneVerification = verification;
   else identityPhoneVerification = verification;
@@ -241,8 +238,8 @@ function markIdentityPhoneVerified(phone, source = "sms", surface = "signup") {
   if (controls.send) controls.send.disabled = true;
   setIdentityPhoneStatus(
     surface === "profile" ? "휴대전화 인증이 완료되었습니다. 저장하면 본인 프로필에 반영됩니다." : source === "provider"
-      ? "로그인 제공자가 확인한 번호입니다. 기존 회원 DB 연결에 사용합니다."
-      : "휴대전화 인증이 완료되었습니다. 기존 회원 DB 연결에 사용합니다.",
+      ? "가입 후 내 정보에서 지점 관리자에게 연결을 요청하세요."
+      : "가입 후 내 정보에서 지점 관리자에게 연결을 요청하세요.",
     "verified", surface,
   );
 }
@@ -275,8 +272,8 @@ function populateIdentitySetup(user = null) {
   setNicknameStatus("identityNicknameStatus", "닉네임은 모든 회원 사이에서 중복될 수 없습니다.");
   if (providerPhone) markIdentityPhoneVerified(providerPhone, "provider");
   else if (authUserHasProvider(user || {}, "custom:naver")) {
-    resetIdentityPhoneVerification("네이버 번호를 다시 받거나 문자 인증 후 기존 회원 DB와 연결합니다.");
-  } else resetIdentityPhoneVerification("휴대전화 인증 후 기존 회원 DB와 안전하게 연결합니다.");
+    resetIdentityPhoneVerification("가입 후 내 정보에서 지점 관리자에게 연결을 요청하세요.");
+  } else resetIdentityPhoneVerification("가입 후 내 정보에서 지점 관리자에게 연결을 요청하세요.");
   syncIdentityPhoneCapabilityControl();
   if ($("#identitySetupMessage")) $("#identitySetupMessage").textContent = "";
 }
@@ -369,45 +366,7 @@ function phoneVerificationRequestCurrent(owner, phone, surface) {
 
 function syncPhoneVerificationControl(surface) {
   const controls = phoneVerificationControls(surface);
-  if (!signupSmsEnabled) {
-    controls.block?.setAttribute("hidden", "");
-    if (controls.send) controls.send.disabled = true;
-    if (controls.verify) controls.verify.disabled = true;
-    if (surface === "signup" && $("#identityNaverPhoneButton")) $("#identityNaverPhoneButton").disabled = true;
-    return;
-  }
-  controls.block?.removeAttribute("hidden");
-  const button = controls.send;
-  const verification = phoneVerificationState(surface);
-  if (!button) return;
-  const exactVerified = verification.status === "verified" && phoneVerificationOwnerCurrent(verification.owner)
-    && verification.phone === normalizeIdentityPhone(controls.input?.value || "");
-  button.textContent = verification.status === "pending" ? "인증번호 다시 받기" : "인증번호 받기";
-  button.disabled = exactVerified || identityPhoneRequestInFlight || identityPhoneConfirmInFlight;
-  if (controls.verify) controls.verify.disabled = identityPhoneConfirmInFlight || identityPhoneRequestInFlight;
-  if (exactVerified) return;
-  if (identityAuthCapabilities.status === "checking") {
-    button.disabled = true;
-    setIdentityPhoneStatus("문자 인증 가능 여부를 확인하고 있습니다.", "", surface);
-    return;
-  }
-  if (identityAuthCapabilities.providers.phone === false || identityAuthCapabilities.status === "unavailable") {
-    button.disabled = true;
-    controls.row?.setAttribute("hidden", "");
-    setIdentityPhoneStatus(phoneAuthUnavailableMessage(), "error", surface);
-    return;
-  }
-  button.disabled = identityPhoneRequestInFlight || identityPhoneConfirmInFlight;
-  if (identityAuthCapabilities.status === "ready" && identityAuthCapabilities.providers.phone === true) {
-    const currentStatus = controls.status?.textContent || "";
-    if (currentStatus.includes("가능 여부") || currentStatus.includes("설정을 확인하지 못했습니다") || currentStatus.includes("문자 인증을 준비 중")) {
-      const naverRepromptAvailable = !$("#identityNaverPhoneButton")?.hidden;
-      setIdentityPhoneStatus(surface === "profile" ? "새 번호를 인증한 후 본인 프로필에 저장하세요." : naverRepromptAvailable
-        ? "네이버 번호를 다시 받거나 문자 인증 후 기존 회원 DB와 연결합니다."
-        : "휴대전화 인증 후 기존 회원 DB와 안전하게 연결합니다.", "", surface);
-    }
-  }
-  if (identityAuthCapabilities.status === "unknown" && identityAuthCapabilities.errorCode) {
-    setIdentityPhoneStatus("문자 인증 설정을 확인하지 못했습니다. 입력은 유지되며 다시 시도할 수 있습니다.", "error", surface);
-  }
+  if (controls.input) controls.input.readOnly = true;
+  controls.block?.setAttribute('hidden','');
+  if (surface === "profile" && controls.status) controls.status.textContent = "연락처 변경은 지점 관리자에게 문의하세요. 기존 회원권은 내 정보에서 지점에 연결을 요청하세요.";
 }

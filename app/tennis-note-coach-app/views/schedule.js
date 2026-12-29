@@ -188,10 +188,11 @@ function renderScheduleEditPanel() {
       ${lesson.scheduleChange ? `<p class="permission-note wide">${escapeHtml([lesson.scheduleChange.label, lesson.scheduleChange.previous ? `${lesson.scheduleChange.previous} → ${lesson.lessonDate} ${lesson.time}` : ""].filter(Boolean).join(" · "))}</p>` : ""}
       ${lesson.validationMessage || needsStateRefresh ? `<div class="wide"><p class="validation-text">${escapeHtml(lesson.validationMessage || "피드백 기록과 회원권 차감 결과가 일치하지 않습니다.")}</p><button class="small-button" type="button" data-refresh-lesson-completion="${escapeHtml(lesson.id)}">최신 상태 다시 확인</button></div>` : ""}
       <fieldset class="lesson-detail-tab-panel wide" data-lesson-tab-panel="processing" ${activeLessonTab === "processing" ? "" : "hidden disabled"}>
-      ${!finalized && (canReschedule || (canProcess && lesson.serverLessonId))
+      ${!finalized && (canReschedule || coachCarryEligible(lesson) || (canProcess && lesson.serverLessonId))
         ? `<section class="lesson-secondary-panel lesson-other-actions wide">
             ${selectedLessonAction ? "" : `<div class="lesson-action-choice-list" role="list" aria-label="수업 처리 선택">
               ${canReschedule ? `<button class="small-button" type="button" data-select-lesson-action="schedule" data-lesson-id="${escapeHtml(lesson.id)}">일정 변경</button>` : ""}
+              ${coachCarryEligible(lesson) ? `<button type="button" class="small-button" style="min-height:44px" data-coach-carry759="${escapeHtml(lesson.id)}">코치 취소 · 수업 이월</button><small class="wide" data-carry-notice role="status">마지막 수업 다음 주부터 같은 요일·시간의 첫 빈자리를 확인합니다. 회원권은 취소한 주마다 한 번, 7일 연장합니다.</small>` : ""}
               ${canProcess && lesson.serverLessonId ? `<button class="small-button" type="button" data-select-lesson-action="attendance" data-lesson-id="${escapeHtml(lesson.id)}">불참·노쇼</button>` : ""}
             </div>`}
             ${selectedLessonAction === "schedule" && canReschedule ? `

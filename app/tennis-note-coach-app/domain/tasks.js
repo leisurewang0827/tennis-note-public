@@ -6,7 +6,8 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function todayTaskTab() {
-  return ["lessons", "makeup", "records"].includes(state.todayTaskTab) ? state.todayTaskTab : "lessons";
+  if (state.todayTaskTab === "makeup") return "changes";
+  return ["lessons", "changes", "records"].includes(state.todayTaskTab) ? state.todayTaskTab : "lessons";
 }
 
 function isTodayTaskExpanded(tab) {

@@ -123,7 +123,8 @@ async function toggleNativeCoachPush() {
 }
 
 function openTodayTaskTab(tab, shouldScroll = true) {
-  state.todayTaskTab = ["lessons", "makeup", "records"].includes(tab) ? tab : "lessons";
+  if (tab === "makeup") tab = "changes";
+  state.todayTaskTab = ["lessons", "changes", "records"].includes(tab === "makeup" ? "changes" : tab) ? (tab === "makeup" ? "changes" : tab) : "lessons";
   setView("todayView");
   renderAll();
   if (shouldScroll) {

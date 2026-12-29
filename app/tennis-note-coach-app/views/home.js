@@ -41,11 +41,11 @@ function renderCoachModeList() {
   }
 }
 
-function renderTodayTaskTabs({ lessonCount, makeupCount, recordCount }) {
+function renderTodayTaskTabs({ lessonCount, changeCount, recordCount }) {
   const active = todayTaskTab();
   const tabs = [
     { id: "lessons", label: "오늘 수업", count: lessonCount },
-    { id: "makeup", label: "보강·확인", count: makeupCount },
+    { id: "changes", label: "수업 변경", count: changeCount },
     { id: "records", label: "기록할 수업", count: recordCount },
   ];
   return `
@@ -67,19 +67,16 @@ function renderTodayLessons() {
   const ownLessons = coachDisplayLessons([...ownTodayLessons()]).sort(compareTodayLessonsByNearest);
   const transferredLessons = transferredTodayLessons();
   const ownMakeups = ownPendingMakeupRequests();
-  const ownAbsenceMakeups = ownOpenMakeupEntitlements();
-  const ownMakeupTasks = [
-    ...ownMakeups.map((request) => ({ ...request, taskKind: "approval" })),
-    ...ownAbsenceMakeups.map((item) => ({ ...item, taskKind: coachMakeupDisplayState(item).canChoose ? "absence" : "review", requested: coachMakeupDisplayState(item).label })),
-  ];
+  const changes759 = renderCoachChanges759();
   const pendingRecordCount = ownPendingLessonLogs().length + ownPendingFeedbackRequests().length;
   const lessonTimes = [...new Set(ownLessons.map((lesson) => lesson.time))].sort((a, b) => a.localeCompare(b));
   const activeTab = todayTaskTab();
   if ($("#recordRequiredNote")) $("#recordRequiredNote").hidden = activeTab !== "records";
   const visibleLessonTimes = todayTaskVisibleItems(lessonTimes, "lessons");
-  const visibleMakeups = todayTaskVisibleItems(ownMakeupTasks, "makeup");
+  const visibleChanges = todayTaskVisibleItems(changes759, "changes");
   $("#todayLessons").innerHTML = `
-    ${renderTodayTaskTabs({ lessonCount: ownLessons.length, makeupCount: ownMakeupTasks.length, recordCount: pendingRecordCount })}
+    ${ownMakeups.length ? '<details class="today-task-section"><summary>시간 변경 승인 요청 '+ownMakeups.length+'건</summary><div class="makeup-alert-list">'+ownMakeups.map(r => '<button class="makeup-alert-card" type="button" data-open-makeup-detail="'+escapeHtml(r.id)+'"><strong>'+escapeHtml(r.member || "회원")+'</strong><span>'+escapeHtml(r.original || "기존 수업")+' → '+escapeHtml(r.requested)+'</span></button>').join("")+'</div></details>' : ""}
+    ${renderTodayTaskTabs({ lessonCount: ownLessons.length, changeCount: changes759.length, recordCount: pendingRecordCount })}
     ${
       activeTab === "lessons"
         ? `<section class="today-task-section" aria-label="오늘 레슨 스케줄 확인">
@@ -127,36 +124,17 @@ function renderTodayLessons() {
         : ""
     }
     ${
-      activeTab === "makeup"
-        ? `<section class="today-task-section" aria-label="보강신청 확인">
-            <div class="today-task-title"><strong>보강·변경 요청</strong></div>
-            <div class="makeup-alert-list">
-              ${ownMakeupTasks.length
-                ? visibleMakeups
-                    .map(
-                      (request) => request.taskKind === "review"
-                        ? `<article class="makeup-alert-card makeup-awaiting-slot"><b>${escapeHtml(request.member)}</b><span>${escapeHtml(request.original)} 불참 기록</span><small>보강 확인 필요 · ${escapeHtml(coachMakeupDisplayState(request).label)}</small></article>`
-                        : request.taskKind === "absence"
-                        ? `<article class="makeup-alert-card makeup-awaiting-slot">
-                            <b>${request.member}</b>
-                            <span>${request.original} 불참 처리</span>
-                            <small>회원 시간 선택 대기</small>
-                          </article>`
-                        : `<button class="makeup-alert-card" type="button" data-open-makeup-detail="${request.id}">
-                            <b>${request.member}</b>
-                            <span>${request.original} → ${request.requested}</span>
-                            <small>승인 대기</small>
-                          </button>`,
-                    )
-                    .join("")
-                : coachEmptyState({
-                    title: "확인할 보강·변경 요청이 없습니다",
-                    reason: "새 요청이 접수되면 회원과 요청 시간이 여기에 표시됩니다.",
-                    action: { label: "전체 레슨표 보기", view: "fullScheduleView", primary: false },
-                    compact: true,
-                  })}
+      activeTab === "changes"
+        ? `<section class="today-task-section" aria-label="수업 변경 내역">
+            <div class="today-task-title"><strong>수업 변경 내역</strong></div>
+            <div class="makeup-alert-list" aria-live="polite">
+              ${visibleChanges.join("") || (state.carryReadError ? "" : coachEmptyState({
+                title: "수업 변경 내역이 없습니다", reason: "변경이 생기면 이전 시간과 새 시간을 함께 보여드려요.",
+                action: {label:"전체 레슨표 보기",view:"fullScheduleView",primary:false}, compact:true,
+              }))}
+              ${state.carryReadError ? '<p role="status">이월 내역을 불러오지 못했습니다. 시간표를 새로고침하세요.</p>' : ""}
             </div>
-            ${todayTaskToggleButton(ownMakeupTasks, "makeup")}
+            ${todayTaskToggleButton(changes759, "changes")}
           </section>`
         : ""
     }`;

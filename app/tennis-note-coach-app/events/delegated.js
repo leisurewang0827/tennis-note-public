@@ -529,6 +529,12 @@ function bindDelegatedEvents() {
       return;
     }
 
+    const carryButton = event.target.closest("[data-coach-carry759]");
+    if (carryButton) {
+      event.preventDefault();
+      void coachCarryLesson(carryButton.dataset.coachCarry759, carryButton);
+      return;
+    }
     const lessonActionButton = event.target.closest("[data-select-lesson-action]");
     if (lessonActionButton) {
       const lesson = ensureCoachLessonRecord(lessonActionButton.dataset.lessonId);

@@ -294,6 +294,12 @@ function applyScheduleV2CoachWorkspace(workspace = {}, oneDayRows = [], roster =
   const coachesById = new Map((workspace.coaches || []).map((coach) => [coach.roleId, coach]));
   state.memberScheduleMoveOrigins = workspace.memberMoves || [];
   applyCoachScheduleChangeLabels(state.liveLessons, workspace.memberMoves ?? legacyChangeRequests, workspace.adminMoves);
+  state.coachMoves759 = workspace.changes759 || null;
+  state.carryReadError = Boolean(workspace.actor?.coachRoleId && !workspace.changes759);
+  for (const event of coachChangeRows()) {
+    const slot = mappedLessons.find(row => row.serverLessonId === event.lesson && row.lessonDate === event.moved && row.time === event.time);
+    if (slot && event.current && slot.serverRevision===event.revision+1) slot.scheduleChange = {carried:true,label:"코치 취소 이월",previous:event.original+" "+event.time};
+  }
   const scheduleV2Requests = (workspace.requests || []).map((request) => {
     const participant = Array.isArray(request.participants) ? request.participants[0] : null;
     const member = membersById.get(participant?.userId || request.requester_user_id) || {};
@@ -710,3 +716,94 @@ function captureLessonTabInputs(lesson) {
   }
   if ($("#coachAttendanceReason")) lesson.attendanceChoice = { ...(lesson.attendanceChoice || {}), reason: $("#coachAttendanceReason").value };
 }
+
+// Only this instructor's original, future occurrence. Preview and confirm share the same revision.
+function coachCarryEligible(lesson) {
+  const p = lesson?.v2Permissions;
+  return !!(state.dataMode === "live" && lesson?.serverLessonId && lesson.serverRevision > 0
+    && p?.isOwnLane && !p.isSubstitute && p.canEdit && !lesson.isSubstitute
+    && lesson.serverStatus === "scheduled" && lesson.lessonSource === "regular"
+    && !lesson.hasAttendanceRecord && lesson.sourceDuration > 0 && !lesson.scheduleEditInFlight && !lesson.scheduleCarryUncertain
+    && !lesson.memberSameDayAbsences?.length && !lesson.memberSameDayAbsencesV2?.length
+    && lesson.coachRoleId === currentCoachRoleId() && canRescheduleLesson(lesson)
+    && Date.parse(lesson.lessonDate+"T"+lesson.time+":00+09:00")>Date.now());
+}
+function coachCarryContext(id) {
+  const x = state.liveLessons.find(l => l.id === id);
+  if (state.editingLessonId !== id || !coachCarryEligible(x) || !state.liveProfileId
+      || !state.coach?.branchId || !window.TennisNoteDataClient?.getSession?.()?.access_token) return null;
+  return {client: window.TennisNoteDataClient, actor: state.coach, user: state.liveProfileId,
+    server: x.serverLessonId, revision: x.serverRevision, date: x.lessonDate, time: x.time,
+    staff: x.coachRoleId, site: state.coach.branchId, member: x.member, length: x.sourceDuration};
+}
+let coachCarryBusy = false;
+async function coachCarryLesson(id, button) {
+  const ctx = coachCarryContext(id);
+  if (!ctx || coachCarryBusy || !button.isConnected || button.disabled) return;
+  const current = () => {
+    const next = coachCarryContext(id);
+    return next && Object.keys(ctx).every(k => ctx[k] === next[k]);
+  };
+  const payload = {target_lesson:ctx.server,source_day:ctx.date,source_time:ctx.time,source_revision:ctx.revision};
+  const options = {requireCurrentSession:true,retryAuth:false,requireFresh:true};
+  const day = value => /^\d{4}-\d\d-\d\d$/.test(value || "") && Number.isFinite(Date.parse(value+"T00:00:00Z"));
+  let saving = false;
+  coachCarryBusy = true;
+  button.disabled = true;
+  try {
+    const plan = await ctx.client.rpc("tn_coach_carry759",payload,options);
+    if (!current() || !button.isConnected || document.hidden) return;
+    const gap = (Date.parse(plan?.day)-Date.parse(ctx.date))/86400000;
+    if (!plan?.ok || plan.id!==ctx.server || plan.moved!==false || !day(plan.day) || !day(plan.before)
+      || !day(plan.expires) || gap<7 || gap%7!==0 || plan.expires<plan.before || plan.expires<plan.day) throw new Error("carry_review");
+    const details = [ctx.member,ctx.date+" "+ctx.time+" → "+plan.day+" "+ctx.time,
+      "회원권 만료일 "+plan.before+" → "+plan.expires,
+      "기존 수업 1회만 옮기며 횟수를 차감하지 않습니다. 회원에게 변경 알림을 보냅니다."].join("\n");
+    if (!window.confirm("코치 사정으로 이 수업을 취소하고 이월할까요?\n\n"+details) || !current() || document.hidden) return;
+    saving = true;
+    const done = await ctx.client.rpc("tn_coach_carry759", {...payload,expected_day:plan.day,expected_expiry:plan.expires,expected_previous:plan.before},options);
+    if (state.coach!==ctx.actor || state.liveProfileId!==ctx.user) return;
+    if (!done?.ok || !done.moved || done.id!==ctx.server || done.day!==plan.day || done.expires!==plan.expires) throw new Error("carry_review");
+    if (state.editingLessonId===id) closeLessonEditor();
+    coachScheduleV2WorkspaceCache=null;
+    const refreshed=await refreshCoachLiveSchedule({force:true}).catch(()=>false);
+    if (state.coach===ctx.actor && state.liveProfileId===ctx.user)
+      showToast(plan.day+" "+ctx.time+" 이월 완료"+(refreshed?"":" · 시간표를 새로고침하세요."));
+  } catch (e) {
+    if (state.coach!==ctx.actor || state.liveProfileId!==ctx.user) return;
+    const code=String(e?.payload?.message||e.message||"");
+    const msg=code.includes("carry_unavailable")?"같은 시간에 빈자리가 없습니다. 지점에 일정을 문의하세요."
+      :code.includes("carry_ticket_review")?"회원권 잔여 횟수와 예약을 지점에서 확인해 주세요."
+      :saving?"저장 결과를 확인하지 못했습니다. 다시 누르기 전에 시간표를 새로고침하세요."
+      :"담당 권한, 수업 상태와 회원권 기간을 다시 확인해 주세요.";
+    if (saving) {
+      coachScheduleV2WorkspaceCache=null;
+      const stale = state.liveLessons.find(item => item.id === id);
+      if(stale) stale.scheduleCarryUncertain=true;
+    }
+    if (button.isConnected) button.closest(".lesson-action-choice-list")?.querySelector("[data-carry-notice]")?.replaceChildren(msg);
+    showToast(msg);
+  } finally {
+    coachCarryBusy=false;
+    if (button.isConnected && !saving) button.disabled=false;
+  }
+}
+function coachChangeRows() {
+  const coach=currentCoachRoleId();
+  const events=state.coachMoves759;
+  if (!coach || !state.liveProfileId || events?.coach!==coach || events.actor!==state.liveProfileId || events.branch!==state.coach?.branchId || !Array.isArray(events.rows)) return [];
+  return events.rows;
+}
+function renderCoachChanges759() {
+  const rows=coachChangeRows();
+  const scope=activeScheduleWeek();
+  const inRange = d => d>=scope.startDate && d<=scope.endDate;
+  const items=rows.filter(r=>inRange(r.original)||inRange(r.moved)||state.coachMoves759?.week===scope.startDate).map(r => ({from:r.original, at:r.time, to:r.moved, kind:"코치 취소 · 이월", expiry:r.expires, member:state.liveLessons?.find(x=>x.serverLessonId===r.lesson && x.coachRoleId===currentCoachRoleId())?.member}));
+  for(const lesson of state.liveLessons || []) {
+    if (lesson.serverStatus==="cancelled" || !lessonAssignedToCurrentCoachForTasks(lesson) || !lesson.scheduleChange || lesson.scheduleChange.carried || lesson.lessonDate<scope.startDate || lesson.lessonDate>scope.endDate) continue;
+    const previous=String(lesson.scheduleChange.previous||"").split(" ");
+    items.push({from:previous[0],at:previous[1],to:lesson.lessonDate,time:lesson.time,kind:lesson.scheduleChange.label,member:lesson.member});
+  }
+  return items.map(x=>'<article class="makeup-alert-card"><b>'+escapeHtml(x.kind)+'</b><span>'+escapeHtml([x.member,x.from,x.at].filter(Boolean).join(" "))+' → '+escapeHtml([x.to,x.time||x.at].join(" "))+'</span>'+(x.expiry?'<small>이월 당시 만료일 '+escapeHtml(x.expiry)+'</small>':'')+'</article>');
+}
+

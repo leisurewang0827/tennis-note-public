@@ -6965,3 +6965,12 @@ html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-details {
 html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status { background: var(--soft-green); color: var(--ink); }
 html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status[data-tone="danger"] { background: var(--soft-red); color: #ffe5df; }
 }
+
+/* Allow a full-width confirmation line without crowding the two short actions. */
+.coach-shell .lesson-action-choice-list [data-coach-carry759], .coach-shell .lesson-action-choice-list [data-carry-notice] {grid-column:1 / -1;flex:1 0 100%;white-space:normal;overflow-wrap:anywhere}
+.coach-shell .lesson-action-choice-list [data-carry-notice]{color:var(--muted);font-size:13px;line-height:1.55}
+.coach-shell .today-task-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.coach-shell .today-task-tabs .today-task-tab{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;min-height:44px;min-width:0;gap:4px;line-height:1.35;padding:7px 3px}
+.coach-shell .today-task-tabs .today-task-tab span{white-space:nowrap}
+.coach-shell .today-task-section[aria-label="수업 변경 내역"] .makeup-alert-card {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;text-align:left;line-height:1.55}
+.coach-shell .today-task-section[aria-label="수업 변경 내역"] .makeup-alert-card span{white-space:normal;overflow-wrap:anywhere}

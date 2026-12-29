@@ -138,130 +138,6 @@ function applyConsentPreferences(preferences = {}) {
   state.profile.marketingEmailConsent = preferences.marketingEmail === true;
 }
 
-async function requestIdentityPhoneVerification(surface = "signup") {
-  if (!signupSmsEnabled) return false;
-  const controls = phoneVerificationControls(surface);
-  const button = controls.send;
-  if (!button || identityPhoneRequestInFlight || identityPhoneConfirmInFlight) return false;
-  const phone = normalizeIdentityPhone(controls.input?.value || "");
-  const e164Phone = identityPhoneE164(phone);
-  if (!/^01[0-9]{8,9}$/u.test(phone) || !e164Phone) {
-    setIdentityPhoneStatus("휴대전화 번호를 010부터 정확히 입력해 주세요.", "error", surface);
-    controls.input?.focus();
-    return false;
-  }
-  const client = window.TennisNoteDataClient;
-  if (!hasLiveMemberSession() || !client?.requestPhoneChangeVerification) {
-    setIdentityPhoneStatus("로그인 상태를 다시 확인해 주세요.", "error", surface);
-    return false;
-  }
-  identityPhoneRequestInFlight = true;
-  button.disabled = true;
-  const owner = phoneVerificationOwner();
-  try {
-    const currentUser = await client.getAuthUser?.();
-    if (!phoneVerificationRequestCurrent(owner, phone, surface)
-      || (owner.authId && currentUser?.id && currentUser.id !== owner.authId)) return false;
-    if (verifiedPhoneFromAuthUser(currentUser || {}, surface === "profile") === phone) {
-      markIdentityPhoneVerified(phone, "provider", surface);
-      return true;
-    }
-    const capabilities = await refreshAuthProviderCapabilities({ force: true });
-    if (!phoneVerificationRequestCurrent(owner, phone, surface)) return false;
-    if (capabilities.providers.phone === false || capabilities.status === "unavailable") {
-      setIdentityPhoneStatus(phoneAuthUnavailableMessage(), "error", surface);
-      return false;
-    }
-    if (capabilities.status !== "ready") {
-      setIdentityPhoneStatus("문자 인증 설정을 확인하지 못했습니다. 입력은 유지되며 다시 시도할 수 있습니다.", "error", surface);
-      return false;
-    }
-    setIdentityPhoneStatus("인증번호를 보내고 있습니다.", "", surface);
-    await client.requestPhoneChangeVerification(e164Phone);
-    if (!phoneVerificationRequestCurrent(owner, phone, surface)) return false;
-    const verification = { phone, status: "pending", source: "sms", owner };
-    if (surface === "profile") profilePhoneVerification = verification;
-    else identityPhoneVerification = verification;
-    if (controls.code) controls.code.value = "";
-    if (controls.row) controls.row.hidden = false;
-    setIdentityPhoneStatus("문자로 받은 인증번호 6자리를 입력해 주세요.", "", surface);
-    window.setTimeout(() => { if (phoneVerificationRequestCurrent(owner, phone, surface)) controls.code?.focus(); }, 40);
-    return true;
-  } catch (error) {
-    if (phoneVerificationRequestCurrent(owner, phone, surface)) {
-      resetIdentityPhoneVerification(identityErrorMessage(error), surface);
-      setIdentityPhoneStatus(identityErrorMessage(error), "error", surface);
-    }
-    return false;
-  } finally {
-    identityPhoneRequestInFlight = false;
-    syncIdentityPhoneCapabilityControl();
-  }
-}
-
-async function requestNaverPhoneConsent() {
-  const button = $("#identityNaverPhoneButton");
-  const client = window.TennisNoteDataClient;
-  if (!button || !hasLiveMemberSession() || !client?.signInWithOAuth) {
-    setIdentityPhoneStatus("로그인 상태를 다시 확인해 주세요.", "error");
-    return false;
-  }
-  button.disabled = true;
-  setIdentityPhoneStatus("네이버에서 휴대전화번호 제공 동의 화면을 여는 중입니다.");
-  try {
-    await client.signInWithOAuth("Naver", { authType: "reprompt" });
-    return true;
-  } catch (error) {
-    button.disabled = false;
-    setIdentityPhoneStatus(oauthLoginErrorMessage(error, "네이버"), "error");
-    return false;
-  }
-}
-
-async function confirmIdentityPhoneVerification(surface = "signup") {
-  if (!signupSmsEnabled) return false;
-  const controls = phoneVerificationControls(surface);
-  const button = controls.verify;
-  if (!button || identityPhoneConfirmInFlight || identityPhoneRequestInFlight) return false;
-  const phone = normalizeIdentityPhone(controls.input?.value || "");
-  const code = normalizeIdentityPhone(controls.code?.value || "");
-  const verification = phoneVerificationState(surface);
-  if (verification.status !== "pending" || verification.phone !== phone || !phoneVerificationOwnerCurrent(verification.owner)) {
-    setIdentityPhoneStatus("휴대전화 번호가 바뀌었습니다. 인증번호를 다시 받아 주세요.", "error", surface);
-    return false;
-  }
-  if (!/^[0-9]{6}$/u.test(code)) {
-    setIdentityPhoneStatus("인증번호 6자리를 입력해 주세요.", "error", surface);
-    controls.code?.focus();
-    return false;
-  }
-  const client = window.TennisNoteDataClient;
-  const owner = phoneVerificationOwner();
-  identityPhoneConfirmInFlight = true;
-  button.disabled = true;
-  setIdentityPhoneStatus("인증번호를 확인하고 있습니다.", "", surface);
-  try {
-    await client.verifyPhoneChange(identityPhoneE164(phone), code);
-    if (!phoneVerificationRequestCurrent(owner, phone, surface)) return false;
-    const authUser = await client.getAuthUser?.();
-    if (!phoneVerificationRequestCurrent(owner, phone, surface)
-      || (owner.authId && authUser?.id && authUser.id !== owner.authId)) return false;
-    const verifiedPhone = verifiedPhoneFromAuthUser(authUser || {}, surface === "profile");
-    if (verifiedPhone !== phone) throw new Error("phone_verification_not_confirmed");
-    markIdentityPhoneVerified(phone, "sms", surface);
-    return true;
-  } catch (error) {
-    if (phoneVerificationRequestCurrent(owner, phone, surface)) {
-      if (normalizedIdentityErrorCode(error).includes("otp_expired")) resetIdentityPhoneVerification(identityErrorMessage(error), surface);
-      setIdentityPhoneStatus(identityErrorMessage(error), "error", surface);
-    }
-    return false;
-  } finally {
-    identityPhoneConfirmInFlight = false;
-    syncIdentityPhoneCapabilityControl();
-  }
-}
-
 function branchLinkAuthCurrent(owner) {
   return memberOwnsSessionProfile(owner);
 }
@@ -273,17 +149,14 @@ let branchLinkSelectionRevision = 0;
 function clearBranchLinkVerification() {
   branchLinkRequest = null;
   const phone = $("#branchLinkPhone");
-  const code = $("#branchLinkCode");
+
   if (phone) {
     phone.value = "";
     phone.readOnly = false;
   }
-  if (code) code.value = "";
+  
   $("#branchReviewRequest").disabled = false;
   $("#branchLinkVerification").hidden = true;
-  $("#branchLinkSend").disabled = false;
-  $("#branchLinkConfirm").disabled = false;
-  $("#branchLinkCodeRow").hidden = true;
 }
 
 function clearBranchLinkRecords() {
@@ -346,12 +219,18 @@ function showBranchReviewState(status) {
   const labels = {
     checking: "검토 상태를 확인하고 있습니다.",
     pending: "검토 대기 중 · 지점에서 확인하고 있습니다. 나중에 상태를 다시 확인해 주세요.",
-    approved: "연결 승인 · ‘기존 회원 기록 연결’을 눌러 회원권과 수업 기록을 확인하세요.",
+    approved: "연결 승인 · ‘연결 상태 확인’을 눌러 회원권과 수업 기록을 확인하세요.",
     rejected: "연결 거절 · 지점에 등록된 이름과 번호를 확인한 뒤 다시 요청해 주세요.",
     unavailable: "연결 상태를 확인할 수 없습니다. 선택한 지점에 문의해 주세요.",
     unconfirmed: "접수된 요청을 확인할 수 없습니다. 다시 요청하기 전에 선택한 지점에 문의해 주세요.",
     unknown: "검토 결과를 불러오지 못했습니다. 상태를 다시 확인해 주세요.",
   };
+  if (status === "pending" || status === "approved") {
+    clearBranchLinkVerification();
+    $("#branchLinkStatus").textContent = "";
+  } else if (status === "rejected" && $("#branchLinkSelection").value) {
+    $("#branchLinkVerification").hidden = false;
+  }
   target.textContent = Object.hasOwn(labels, status) ? labels[status] : "";
   $("#branchReviewStateBox").hidden = !target.textContent;
   $("#branchReviewRefresh").disabled = status === "checking";
@@ -391,6 +270,10 @@ function selectBranchForMemberLink() {
   $("#branchLinkTitle").textContent = choice.value ? choice.selectedOptions[0].textContent : "이용 지점";
   $("#branchLinkAction").disabled = !choice.value;
   $("#branchLinkStatus").textContent = "";
+  if (choice.value) {
+    $("#branchLinkVerification").hidden = false;
+    $("#branchLinkStatus").textContent = "기존 회원은 지점에 등록한 번호로 확인을 요청하세요. 이미 승인됐다면 연결 상태 확인을 누르세요.";
+  }
   void readBranchReviewState();
 }
 
@@ -426,25 +309,17 @@ async function connectSelectedBranchMember() {
   try {
     const client = context.owner.client;
     const args = { target_branch_id: context.branchId };
-    const result = await client.rpc("tn_link_my_verified_branch_member", args, { requireCurrentSession: true, retryAuth: false });
-    if (!branchLinkContextCurrent(context)) return;
-    if (result?.branchId !== context.branchId) throw new Error("branch_link_readback_unconfirmed");
-    if (result.status === "verification_required") {
-      $("#branchLinkVerification").hidden = false;
-      status.textContent = "이 지점에 등록된 휴대전화 번호를 확인해 주세요.";
-      return;
-    }
-    if (result.status !== "linked") {
-      clearBranchLinkVerification();
-      $("#branchLinkVerification").hidden = false;
-      status.textContent = "기존 기록을 바로 연결하지 못했습니다. 선택한 지점에 확인을 요청해 주세요.";
-      return;
-    }
+    // Only an already authorized link may return records. Reading never creates a link.
     const records = await client.rpc("tn_read_my_linked_branch_records", args, { requireCurrentSession: true, retryAuth: false });
     if (!branchLinkContextCurrent(context)) return;
-    if (records?.status !== "linked" || records.branchId !== context.branchId) {
-      throw new Error("branch_link_readback_unconfirmed");
+    if (records?.branchId !== context.branchId) throw new Error("branch_link_readback_unconfirmed");
+    if (records.status === "not_linked") {
+      $("#branchLinkVerification").hidden = false;
+      status.textContent = "지점에 등록한 번호로 확인을 요청하세요. 승인 후 연결 상태를 확인할 수 있습니다.";
+      void readBranchReviewState();
+      return;
     }
+    if (records.status !== "linked") throw new Error("branch_link_readback_unconfirmed");
     clearBranchLinkVerification();
     branchReviewReadSequence += 1;
     showBranchReviewState("none");
@@ -454,55 +329,6 @@ async function connectSelectedBranchMember() {
     if (branchLinkContextCurrent(context)) status.textContent = "연결 상태를 확인하지 못했습니다. 다시 시도해 주세요.";
   } finally {
     if (branchLinkContextCurrent(context)) action.disabled = false;
-  }
-}
-
-async function sendBranchLinkCode() {
-  const context = branchLinkContext();
-  const phone = identityPhoneE164($("#branchLinkPhone").value);
-  const button = $("#branchLinkSend");
-  const status = $("#branchLinkStatus");
-  if (!context.branchId || !context.owner.authId || !branchLinkContextCurrent(context) || button.disabled) return;
-  if (!phone || !/^\+821[0-9]{8,9}$/u.test(phone)) {
-    status.textContent = "휴대전화 번호를 010부터 정확히 입력해 주세요.";
-    return;
-  }
-  button.disabled = true;
-  branchLinkRequest = null;
-  $("#branchLinkCodeRow").hidden = true;
-  try {
-    await context.owner.client.requestPhoneChangeVerification(phone);
-    if (!branchLinkContextCurrent(context) || phone !== identityPhoneE164($("#branchLinkPhone").value)) return;
-    branchLinkRequest = { ...context, phone };
-    $("#branchLinkCodeRow").hidden = false;
-    $("#branchLinkCode").value = "";
-    status.textContent = "발송 요청이 접수되었습니다. 받은 인증번호를 입력해 주세요.";
-  } catch (error) {
-    if (branchLinkContextCurrent(context)) status.textContent = identityErrorMessage(error);
-  } finally {
-    if (branchLinkContextCurrent(context)) button.disabled = false;
-  }
-}
-
-async function confirmBranchLinkCode() {
-  const request = branchLinkRequest;
-  const button = $("#branchLinkConfirm");
-  const status = $("#branchLinkStatus");
-  if (!request || !branchLinkContextCurrent(request) || button.disabled
-    || request.phone !== identityPhoneE164($("#branchLinkPhone").value)) return;
-  const code = normalizeIdentityPhone($("#branchLinkCode").value);
-  if (!/^[0-9]{6}$/u.test(code)) {
-    status.textContent = "받은 인증번호 6자리를 입력해 주세요.";
-    return;
-  }
-  button.disabled = true;
-  try {
-    await request.owner.client.verifyPhoneChange(request.phone, code);
-    if (branchLinkRequest === request && branchLinkContextCurrent(request)) await connectSelectedBranchMember();
-  } catch (error) {
-    if (branchLinkContextCurrent(request)) status.textContent = identityErrorMessage(error);
-  } finally {
-    if (branchLinkContextCurrent(request)) button.disabled = false;
   }
 }
 
@@ -521,8 +347,6 @@ async function requestBranchLinkReview() {
   showBranchReviewState("none");
   button.disabled = true;
   $("#branchLinkAction").disabled = true;
-  $("#branchLinkSend").disabled = true;
-  $("#branchLinkConfirm").disabled = true;
   $("#branchLinkPhone").readOnly = true;
   status.textContent = "선택한 지점에 검토를 요청하고 있습니다.";
   try {
@@ -544,8 +368,6 @@ async function requestBranchLinkReview() {
     if (branchLinkContextCurrent(context)) {
       button.disabled = false;
       $("#branchLinkAction").disabled = false;
-      $("#branchLinkSend").disabled = false;
-      $("#branchLinkConfirm").disabled = false;
       $("#branchLinkPhone").readOnly = false;
     }
   }
@@ -557,11 +379,8 @@ function bindBranchLinkEvents() {
   $("#branchLinkAction")?.addEventListener("click", connectSelectedBranchMember);
   $("#branchReviewRefresh")?.addEventListener("click", readBranchReviewState);
   $("#branchReviewRequest")?.addEventListener("click", requestBranchLinkReview);
-  $("#branchLinkSend")?.addEventListener("click", sendBranchLinkCode);
-  $("#branchLinkConfirm")?.addEventListener("click", confirmBranchLinkCode);
   $("#branchLinkPhone")?.addEventListener("input", () => {
     branchLinkRequest = null;
-    $("#branchLinkCodeRow").hidden = true;
   });
   $("#closeBranchLinkButton")?.addEventListener("click", () => {
     branchLinkSelectionRevision += 1;
