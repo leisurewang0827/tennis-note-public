@@ -117,6 +117,36 @@ function bindDelegatedEvents() {
       coachName: selectedOption.dataset.purchaseSlotCoachName || "",
     });
   });
+  // WebView can hit-test the delayed click at a new position after a viewport shift.
+  // Handle only a stationary touch that began on this sheet's header close.
+  const productClose = document.querySelector("#purchaseProductSheet button.small-button[data-close-purchase-product]");
+  if (productClose) {
+    let contact = null;
+    const clearContact = () => { contact = null; };
+    const sheet = productClose.closest("#purchaseProductSheet");
+    sheet.addEventListener("tennisnote:sheet-before-close", clearContact);
+    sheet.addEventListener("tennisnote:sheet-opened", clearContact);
+    productClose.addEventListener("touchstart", (event) => {
+      const point = event.touches[0];
+      contact = event.touches.length === 1 && !productClose.disabled
+        ? { id: point.identifier, x: point.clientX, y: point.clientY } : null;
+    }, { passive: true });
+    const isTap = (point) => contact && point && contact.id === point.identifier
+      && Math.hypot(point.clientX - contact.x, point.clientY - contact.y) <= 10;
+    productClose.addEventListener("touchmove", (event) => {
+      if (event.touches.length !== 1 || !isTap(event.touches[0])) clearContact();
+    }, { passive: true });
+    productClose.addEventListener("touchcancel", clearContact);
+    productClose.addEventListener("touchend", (event) => {
+      const tap = !event.touches.length && isTap(event.changedTouches[0]);
+      clearContact();
+      if (!tap || !event.cancelable || event.defaultPrevented || productClose.disabled
+        || sheet.hidden || activeAppSheetId !== sheet.id || sheet.dataset.tnSheetState === "closing") return;
+      event.preventDefault();
+      closeAppSheet(sheet.id);
+    }, { passive: false });
+  }
+
   document.addEventListener("click", (event) => {
     const oneDayPurchaseButton = event.target.closest("[data-start-one-day-purchase]");
     if (oneDayPurchaseButton) {
