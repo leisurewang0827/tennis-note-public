@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-member-pwa-v743-feedback-ux-1";
+const CACHE_NAME = "tennis-note-member-pwa-v749-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
   "../shared/tennisnote-payment-activity.js?v=payment-policy-1",
@@ -31,7 +31,7 @@ const APP_SHELL = [
   "./views/profile.js?v=6497954d7031dc42",
   "./views/tickets.js?v=56d7207f52b1b92c",
   "./actions/refunds.js?v=c8de1e686d4d1f4e",
-  "./views/products.js?v=1.0.634",
+  "./views/products.js?v=598471efbcdb4371",
   "./views/journal.js?v=1.0.634",
   "./views/curriculum.js?v=1.0.634",
   "./views/requests.js?v=1.0.634",
@@ -89,7 +89,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.743&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.749&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",

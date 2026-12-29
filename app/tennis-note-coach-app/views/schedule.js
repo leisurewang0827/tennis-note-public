@@ -184,6 +184,7 @@ function renderScheduleEditPanel() {
       ${participantTabs}
       <div class="lesson-participant-completion-list wide">${participantCompletionFields}</div>
       </fieldset>
+      ${coachPastReviewHint(lesson) ? `<p class="permission-note wide" role="status"><strong>${escapeHtml(coachPastReviewHint(lesson))}</strong> · 출석부와 기존 사용 횟수를 대조해 주세요.</p>` : ""}
       ${lesson.scheduleChange ? `<p class="permission-note wide">${escapeHtml([lesson.scheduleChange.label, lesson.scheduleChange.previous ? `${lesson.scheduleChange.previous} → ${lesson.lessonDate} ${lesson.time}` : ""].filter(Boolean).join(" · "))}</p>` : ""}
       ${lesson.validationMessage || needsStateRefresh ? `<div class="wide"><p class="validation-text">${escapeHtml(lesson.validationMessage || "피드백 기록과 회원권 차감 결과가 일치하지 않습니다.")}</p><button class="small-button" type="button" data-refresh-lesson-completion="${escapeHtml(lesson.id)}">최신 상태 다시 확인</button></div>` : ""}
       <fieldset class="lesson-detail-tab-panel wide" data-lesson-tab-panel="processing" ${activeLessonTab === "processing" ? "" : "hidden disabled"}>
@@ -262,6 +263,24 @@ function renderCoachMobileLockedTimeControl(day, policy) {
       </label>
       <button class="small-button" type="button" data-coach-add-locked-time data-date="${coachWeekDateForDay(day)}" data-day="${day}" data-coach-role-id="${escapeHtml(currentRoleId)}">+ 수동 등록</button>
     </div>`;
+}
+
+function coachPastReviewHint(lesson, now = Date.now()) {
+  if (!lesson?.serverLessonId || lesson.releasedMakeupSlot || lesson.pastReadOnlyHistory || lesson.historicalReleasedSlot
+    || lesson.pastAbsenceGroup || lesson.completedAt || lesson.hasAttendanceRecord || Number(lesson.deductedSessions) > 0
+    || !["scheduled", "pending_change"].includes(lesson.serverStatus)
+    || !/^\d{4}-\d{2}-\d{2}$/.test(lesson.lessonDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(lesson.time)) return "";
+  const start = Date.parse(lesson.lessonDate + "T" + lesson.time + ":00+09:00");
+  const minutes = lesson.sourceDuration;
+  if (!Number.isInteger(minutes) || minutes <= 0 || minutes > 1440 || !Number.isFinite(start)
+    || new Date(start + 32400000).toISOString().slice(0, 10) !== lesson.lessonDate
+    || !Number.isFinite(now) || start + minutes * 60000 > now) return "";
+  const day = lesson.usedThrough;
+  const status = lesson.serverStatus === "pending_change" ? "변경 승인 확인" : "출결 확인 대기";
+  if (lesson.hasImportedUsage && (!day || lesson.lessonDate <= day)) {
+    return status + (day ? " · 사용 기준일 이내" : " · 기준일 미상") + " · 중복 차감 주의";
+  }
+  return status;
 }
 
 function coachScheduleMemberCardMarkup(lesson, fallbackName) {
@@ -362,7 +381,8 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                 const cardNote = lesson.releasedMakeupSlot
                   ? (lesson.historicalReleasedSlot ? (lesson.pastAbsenceOnly ? "" : "차감 없음") : "보강·원데이 가능")
                   : note;
-                const caption = compact ? "불참" : [lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · ");
+                const pendingLabel = coachPastReviewHint(lesson);
+                const caption = pendingLabel ? (compact ? "출결 대기" : [lesson.displayTimeRange, pendingLabel].filter(Boolean).join(" · ")) : compact ? "불참" : [lesson.displayTimeRange, roundOrState].filter(Boolean).join(" · ");
                 const noteText = compact && !lesson.historicalReleasedSlot ? "보강 가능" : cardNote;
                 const card = `<button class="coach-mobile-lesson lesson-source ${lesson.pastReadOnlyHistory || lesson.pastAbsenceGroup ? "is-origin-history" : ""} lesson-kind-${coachLessonVisualKind(lesson)} ${lesson.releasedMakeupSlot ? "released-makeup-slot" : ""} ${coachColorClass(laneCoach.name)} ${coachLessonStateClass(lesson)}" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="${coachLessonColorStyle(lesson, policy)};grid-row:${startIndex + 1} / span ${span};"><strong>${primaryMarkup}</strong><span>${escapeHtml(caption)}</span><small class="schedule-card-note ${noteText ? "" : "is-empty"}">${escapeHtml(noteText || "-")}</small></button>`;
                 return history?.length ? lanes.originSlot(history, `grid-row:${startIndex + 1} / span ${span}`, card, escapeHtml, true, lesson.pastAbsenceGroup || lesson.v2Participants?.length > 1) : card;
@@ -416,7 +436,7 @@ function renderCoachMobileOutsideLessons(day, segments, scheduleLessons, policy)
         : coachScheduleMemberCardMarkup(lesson, member);
       const detail = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : `${member} 불참으로 발생`) : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
       const note = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : "보강·원데이 가능") : coachScheduleExceptionLabel(lesson);
-      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${memberMarkup}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, detail, note].filter(Boolean).join(" · "))}</span></button>`;
+      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${memberMarkup}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, coachPastReviewHint(lesson), detail, note].filter(Boolean).join(" · "))}</span></button>`;
     }).join("")}</section>`;
 }
 
@@ -678,6 +698,7 @@ function coachAttendanceChoiceMarkup(lesson) {
   const ready = draft.contractReady === true && coachAttendancePreviewMatches(lesson) && !draft.loading;
   const options = (field, values) => `<div class="lesson-attendance-options" role="group" aria-label="${field === "outcome" ? "출결 상태" : "횟수 차감"}">${values.map(([value, label]) => `<button class="small-button" type="button" aria-pressed="${draft[field] === value}" data-attendance-choice="${field}" data-choice-value="${value}" data-lesson-id="${escapeHtml(lesson.id)}" ${busy || draft.contractReady !== true ? "disabled" : ""}>${label}</button>`).join("")}</div>`;
   return `<div class="lesson-edit-mini" data-lesson-action-form="attendance">
+    ${coachPastReviewHint(lesson) ? `<p class="permission-note wide">${escapeHtml(coachPastReviewHint(lesson))} · 이미 포함한 수업은 추가로 차감하지 마세요.</p>` : ""}
     <strong>불참·노쇼</strong>
     <span>출결 상태</span>${options("outcome", [["absence", "불참"], ["no_show", "노쇼"]])}
     <span>횟수 차감</span>${options("deduct", [[true, "차감함"], [false, "차감 안 함"]])}

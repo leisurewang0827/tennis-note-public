@@ -152,10 +152,16 @@ function renderMembershipPurchaseFlow() {
   if (paymentActivityPanel) paymentActivityPanel.hidden = flow.open;
   if (supportDetails) supportDetails.hidden = flow.open || supportDetails.dataset.hasContent !== "true";
   if (!flow.open) return;
-  const sourceTicket = purchaseFlowSourceTicket();
-  if ($("#membershipPurchaseFlowEyebrow")) $("#membershipPurchaseFlowEyebrow").textContent = flow.purchasePurpose === "renew_same"
-    ? "회원권 연장"
-    : sourceTicket && memberPurchaseLifecycle() === "returning" ? "회원권 재등록" : "회원권 등록";
+  const eyebrow = $("#membershipPurchaseFlowEyebrow");
+  if (eyebrow) {
+    switch (flow.purchasePurpose) {
+      case "renew_same": eyebrow.textContent = "회원권 연장"; break;
+      case "new_purchase": eyebrow.textContent = "새 회원권 구매"; break;
+      case "add_coach": eyebrow.textContent = "다른 코치·이용권 추가"; break;
+      case "one_day": eyebrow.textContent = "원데이 구매"; break;
+      default: eyebrow.textContent = "회원권 등록";
+    }
+  }
   if ($("#membershipPurchaseFlowTitle")) $("#membershipPurchaseFlowTitle").textContent = flow.step === 4 ? "신청이 접수되었습니다" : "선택 내용을 확인하세요";
   if ($("#membershipPurchaseProgress")) {
     $("#membershipPurchaseProgress").hidden = true;
