@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>테니스노트 체험</title>
+<link href="ui.css" rel="stylesheet">
+<script defer src="app.js"></script>
+</head>
+<body>
+<div id="wrap">
+<header>
+  <div class="bar"><strong>TENNIS NOTE</strong><a href="../index.html" id="exit">체험 종료</a></div>
+  <p class="notice">연습용 지점입니다. 실제 예약·결제는 없으며 나가면 기록이 지워집니다.</p>
+  <div id="modes" role="group" aria-label="화면 전환">
+    <button type="button" data-role="member" aria-pressed="true">회원</button>
+    <button type="button" data-role="coach" aria-pressed="false">코치</button>
+  </div>
+</header>
+<p role="status" id="feedback"></p>
+<main tabindex="-1" id="main"></main>
+<footer><button type="button" id="clear">처음부터 체험</button></footer>
+<nav aria-label="주요 메뉴"></nav>
+</div>
+</body></html>
