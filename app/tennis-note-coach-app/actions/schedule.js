@@ -534,7 +534,16 @@ async function saveCoachQuickAdd() {
     renderLessonEditModal();
     return;
   }
-  const duration = Number(draft.durationMinutes) || 20;
+  const duration = Number(draft.durationMinutes);
+  const policy = loadCoachSchedulePolicy();
+  const coach = policy.coaches.find(item => item.roleId === draft.coachRoleId);
+  if (!coach || ![20, 30, 40, 60].includes(duration) || draft.date !== coachWeekDateForDay(draft.day)
+    || !draft.branchId || draft.branchId !== workspace?.branchId
+    || !coachSlotAccess(coach, draft.day, draft.time, duration, policy).allowed) {
+    draft.validationMessage = "근무 시간과 빈자리를 다시 확인해 주세요.";
+    renderLessonEditModal();
+    return;
+  }
   const ticketUnit = Number(ticket.lessonMinutes) || 20;
   if (duration % ticketUnit !== 0) {
     draft.validationMessage = `${ticketUnit}분 회원권은 ${ticketUnit}분 단위로 선택해 주세요.`;

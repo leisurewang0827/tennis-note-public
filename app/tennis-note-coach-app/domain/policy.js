@@ -131,24 +131,49 @@ function coachSlotAccess(coach, day, time, durationMinutes = scheduleBlockMinute
   const currentRoleId = currentCoachRoleId();
   const laneRoleId = String(coach.roleId || coach.id || "");
   if (!currentRoleId || laneRoleId !== currentRoleId) return { allowed: false, reason: "other_coach" };
+  const workspace = scheduleV2CoachWorkspace();
+  const date = coachWeekDateForDay(day);
+  if (!workspace?.branchId || workspace.branchId !== state.coach?.branchId
+    || workspace.actor?.coachRoleId !== currentRoleId || workspace.actor?.userId !== state.liveProfileId
+    || !workspace.coaches?.some(item => item.roleId === currentRoleId)
+    || state.scheduleV2SyncError || workspace.coachOperationReadFailed
+    || coachScheduleV2WorkspaceCache?.originWeek !== activeScheduleWeek().startDate
+    || policy.coachSingleAddMode === "blocked") return { allowed: false, reason: "schedule_unavailable" };
+  if (!isPolicyCoachWorking(coach, day, time, durationMinutes, date)) return { allowed: false, reason: "outside_working_hours" };
   const closure = coachClosureForSlot(day, time, durationMinutes);
-  if (closure && policy.allowCoachHolidayOverride !== true) return { allowed: false, reason: "holiday_locked", closure };
-  const breakRule = breakRuleForSlot(policy, day, time, durationMinutes);
-  const blockedRule = coachBlockedRuleForSlot(coach, day, time, durationMinutes);
-  const working = isPolicyCoachWorking(coach, day, time, durationMinutes);
-  const lockedRule = blockedRule || breakRule;
-  if (lockedRule && policy.allowCoachLockedTimeOverride !== false) {
-    return { allowed: true, reason: "locked_time_override", lockedRule, closure, working };
-  }
-  if (!working || lockedRule) return { allowed: false, reason: working ? "blocked_time" : "outside_working_hours", lockedRule, closure, working };
-  return { allowed: true, reason: closure ? "holiday_override" : "available", closure, working };
+  if (closure) return { allowed: false, reason: "holiday_locked", closure };
+  const lockedRule = coachBlockedRuleForSlot(coach, day, time, durationMinutes)
+    || breakRuleForSlot(policy, day, time, durationMinutes);
+  if (lockedRule) return { allowed: false, reason: "blocked_time", lockedRule };
+  if ((state.liveLessons || []).some(lesson => lesson.lessonDate === date
+    && (lesson.coachRoleId === currentRoleId || lesson.originalCoachRoleId === currentRoleId || lesson.substituteCoachRoleId === currentRoleId)
+    && !lesson.releasedMakeupSlot && !lesson.pastReadOnlyHistory
+    && coachLessonOccupiesSlot(lesson, time, durationMinutes))) return { allowed: false, reason: "occupied" };
+  return { allowed: true, reason: "available" };
 }
 
-function isPolicyCoachWorking(coach, day, time, durationMinutes = scheduleBlockMinutes) {
+function coachShiftDatesKnown(coach) {
+  const valid = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  // Explicitly empty bounds mean open-ended. An omitted field is unverified.
+  const start = coach.employmentStartedOn;
+  const end = coach.employmentEndedOn;
+  const open = value => value === null || value === "";
+  return !coach.shiftDataMissing && (open(start) || valid(start))
+    && (open(end) || (valid(end) && (open(start) || end >= start)));
+}
+
+function isPolicyCoachWorking(coach, day, time, durationMinutes = scheduleBlockMinutes, date = coachWeekDateForDay(day)) {
+  if (!coachShiftDatesKnown(coach) || !date || (coach.employmentStartedOn && date < coach.employmentStartedOn)
+    || (coach.employmentEndedOn && date > coach.employmentEndedOn)
+    || !["active", "approved"].includes(coach.status) || (coach.employmentStatus || "active") !== "active"
+    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !Number.isSafeInteger(durationMinutes) || durationMinutes <= 0) return false;
   const start = minutesFromTime(time);
   const end = start + durationMinutes;
-  return (coach.workBlocks || []).some((block) => {
-    if (!block.days.includes(day)) return false;
-    return start >= minutesFromTime(block.start) && end <= minutesFromTime(block.end);
-  });
+  const operation = coachScheduleOperationDay(day);
+  if (end > 1440 || operation?.mode === "closed") return false;
+  if (operation?.mode === "shortened" && !(start >= minutesFromTime(operation.startTime || "")
+    && end <= minutesFromTime(operation.endTime || ""))) return false;
+  return mergeCoachScheduleWindows((coach.workBlocks || []).filter(block => block.days.includes(day)))
+    .some(block => start >= block.startMinutes && end <= block.endMinutes);
 }

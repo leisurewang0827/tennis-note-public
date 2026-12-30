@@ -1,11 +1,12 @@
 (function (root) {
   "use strict";
+  const coachShell = document.currentScript?.hasAttribute("data-coach-attendance") === true;
   let scopeReader = null;
   let cached = null;
   let pending = null;
   let opening = false;
   let generation = 0;
-  const buttons = () => [...document.querySelectorAll("[data-open-admin-attendance-portal], [data-open-admin-deposit]")];
+  const buttons = () => [...document.querySelectorAll(coachShell ? "[data-open-admin-attendance-portal], [data-open-admin-deposit]" : "[data-open-admin-deposit]")];
   function hide() { buttons().forEach(button => { button.hidden = true; }); }
   function scope() {
     const client = root.TennisNoteDataClient;
@@ -94,15 +95,15 @@
       }
     };
     return Object.freeze({
-      valid, fail,
+      valid, fail, deposit:item.deposit,
       async authorize() {
         if (!valid()) return null;
         const actor = await verify(true);
         if (!actor || !valid() || !same(actor)) { fail(); return null; }
-        return { user: { id: actor.subject }, site: actor.branchId, profile: { id: actor.profileId, role: "admin", status: "active" } };
+        return { user: { id: actor.subject }, site: actor.branchId || item.actor.chosenBranch || "", profile: { id: actor.profileId, role: "admin", status: "active" } };
       },
       ready(branch) {
-        if (!valid() || !branch || (item.actor.branchId && String(branch) !== item.actor.branchId)) return fail();
+        if (!valid() || !branch || ((item.actor.branchId || item.actor.chosenBranch) && String(branch) !== (item.actor.branchId || item.actor.chosenBranch))) return fail();
         clearTimeout(item.timer);
         item.frame.style.visibility = "visible";
         item.status.hidden = true;
@@ -110,10 +111,10 @@
       exit() { if (panel === item) leavePortal(); },
     });
   }
-  function mount(actor) {
+  function mount(actor, deposit=false) {
     if (panel || !same(actor) || root !== root.top) return false;
     const dialog = document.createElement("dialog");
-    dialog.setAttribute("aria-label", "관리자 웹 출결 관리");
+    dialog.setAttribute("aria-label", deposit ? "관리자 수납" : "관리자 웹 출결 관리");
     dialog.style.cssText = "position:fixed;inset:0;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);width:100%;height:100%;max-width:none;max-height:none;border:0;background:var(--paper,#fff);color:var(--ink,#19302a);box-sizing:border-box;overflow:hidden";
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 12px;height:52px;box-sizing:border-box;border-bottom:1px solid var(--line,#ddd)";
@@ -122,17 +123,17 @@
     back.textContent = "‹ 앱으로 돌아가기";
     back.style.cssText = "background:transparent;color:inherit;border:0;font-weight:700;min-height:44px;padding:0 6px";
     const label = document.createElement("strong");
-    label.textContent = "관리자 출결 관리";
+    label.textContent = deposit ? "입금 확인" : "관리자 출결 관리";
     bar.append(back, label);
     const status = document.createElement("p");
     status.setAttribute("role", "status");
-    status.textContent = "출결 시간표를 불러오고 있습니다.";
+    status.textContent = deposit ? "입금 내역을 불러오고 있습니다." : "출결 시간표를 불러오고 있습니다.";
     status.style.textAlign = "center";
     const frame = document.createElement("iframe");
-    frame.title = "관리자 레슨시간표";
+    frame.title = deposit ? "관리자 입금 확인" : "관리자 레슨시간표";
     frame.referrerPolicy = "no-referrer";
     frame.style.cssText = "display:block;border:0;width:100%;height:calc(100% - 52px);visibility:hidden";
-    const item = { actor, frame, dialog, status, trigger: document.activeElement, paused: false, loaded: false };
+    const item = { deposit, actor, frame, dialog, status, trigger: document.activeElement, paused: false, loaded: false };
     frame.addEventListener("load", () => {
       if (panel !== item) return;
       try {
@@ -153,14 +154,14 @@
       item.timer = setTimeout(() => {
         if (panel !== item) return;
         leavePortal();
-        root.showToast?.("출결 시간표 연결을 확인하지 못했습니다. 기존 로그인은 유지됩니다.");
+        root.showToast?.("관리자 화면 연결을 확인하지 못했습니다. 기존 로그인은 유지됩니다.");
       }, 32000);
       return true;
     } catch { leavePortal(); return false; }
   }
   const scriptBase = document.currentScript?.src;
   async function open() {
-    if (opening || panel) return false;
+    if (!coachShell || opening || panel) return false;
     opening = true;
     try {
       const anchor = root.TennisNoteRuntimeEnvironment?.resolvePortal?.("admin");
@@ -179,9 +180,15 @@
     const platform = root.Capacitor?.getPlatform?.();
     const local = location.host === "localhost" && ((platform === "android" && location.protocol === "https:")
       || (platform === "ios" && location.protocol === "capacitor:"));
-    if (!local || root !== root.top || runtime?.environment !== "production") return "";
-    const target = runtime.resolvePortal?.("admin");
-    return target?.ok && target.url === "https://tennisnote-admin.pages.dev/" ? target.url : "";
+    if (root !== root.top || !runtime || !scriptBase) return "";
+    const src = new URL(scriptBase);
+    if (src.protocol!==location.protocol || src.host!==location.host || src.pathname!=="/shared/tennisnote-admin-attendance-portal.js") return "";
+    const dev = runtime.environment==="development";
+    if (!dev && runtime.environment!=="production") return "";
+    const suffix = dev ? "-dev" : "";
+    if (!(local && !dev) && location.origin!=="https://tennisnote-app"+suffix+".pages.dev") return "";
+    const portal=runtime.resolvePortal?.("admin");
+    return portal?.ok && portal.url==="https://tennisnote-admin"+suffix+".pages.dev/" ? portal.url : "";
   }
   async function openDeposit(button) {
     const view = button.closest("#profileView, #coachProfileView");
@@ -196,11 +203,38 @@
         if (!document.hidden) root.alert("관리자 권한과 로그인 상태를 다시 확인해 주세요.");
         return;
       }
-      const browser = root.Capacitor?.Plugins?.Browser;
-      if (typeof browser?.open !== "function") throw new Error("admin_browser_unavailable");
-      await browser.open({ url });
+      if (!actor.branchId) {
+        const sites = await actor.client.selectRows("tn_branches", {
+          filters:{status:"active"},select:"id,name,status",limit:100,
+          requireFresh:true,requireCurrentSession:true,retryAuth:false
+        });
+        if (!current() || !same(actor)) return;
+        const choices=sites.filter(b=>b.id && b.name && b.status==="active");
+        if (!choices.length) return root.alert("수납할 지점을 먼저 확인해 주세요.");
+        const picker=document.createElement("dialog");
+        picker.setAttribute("aria-label","수납할 지점 선택");
+        const heading=document.createElement("p");
+        heading.textContent="수납할 지점을 확인해 주세요.";
+        picker.append(heading);
+        const chosen=await new Promise(resolve=>{
+          const done=value=>{ clearInterval(timer);picker.remove();resolve(value); };
+          const timer=setInterval(()=>{if(!current() || !same(actor))done("");},300);
+          for(const site of [...choices,{id:"",name:"취소"}]){
+            const choice=document.createElement("button");
+            choice.type="button";choice.textContent=site.name;
+            choice.style.cssText="display:block;min-height:44px;width:100%;margin:6px auto";
+            choice.onclick=e=>{if(e.isTrusted)done(site.id);};
+            picker.append(choice);
+          }
+          picker.oncancel=()=>done("");
+          document.body.append(picker);picker.showModal();
+        });
+        if (!chosen || !same(actor) || !current() || !await verify(true) || !same(actor) || !current()) return;
+        actor.chosenBranch=chosen;
+      }
+      if (!mount(actor,true)) throw new Error("deposit_unavailable");
     } catch {
-      if (!document.hidden) root.alert("관리자 웹을 열 수 없습니다. 관리자 웹에 직접 로그인해 수납할 지점을 확인해 주세요.");
+      if (!document.hidden) root.alert("수납을 열 수 없습니다. 현재 지점과 관리자 권한을 확인해 주세요.");
     } finally { opening = false; }
   }
   document.addEventListener("click", event => {
@@ -224,6 +258,7 @@
       .catch(() => root.showToast?.("관리자 화면을 열지 못했습니다. 기존 로그인은 유지됩니다."));
   });
   document.addEventListener("visibilitychange", () => {
+    if (panel?.deposit && document.hidden) return leavePortal();
     if (panel) {
       const item = panel;
       item.paused = true;

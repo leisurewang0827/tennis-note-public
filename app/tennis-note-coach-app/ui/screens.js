@@ -266,7 +266,7 @@ function coachReleasedAbsenceStatus(entitlementId, now = Date.now()) {
   if (occupied) return { message:"같은 시간에 이미 다른 수업이 있습니다." };
   const policy = loadCoachSchedulePolicy();
   const coach = policy.coaches.find(c => String(c.roleId || c.id) === String(slot.coachRoleId));
-  const canAdd = coach && coachSlotAccess(coach, slot.day, time, duration, policy).allowed;
+  const canAdd = coach && date === coachWeekDateForDay(slot.day) && coachSlotAccess(coach, slot.day, time, Math.max(20, duration), policy).allowed;
   const canMove = slot.futureLegacyAbsence === true && entitlement.individualMoveProven === true
     && entitlement.status === "open" && !entitlement.bookedLessonId;
   return { slot, entitlement, canAdd, canMove, date, time, duration };
@@ -366,11 +366,12 @@ function openCoachPastAbsenceDetail(id, trigger) {
 function openCoachQuickAdd(button) {
   const policy = loadCoachSchedulePolicy();
   const coach = policy.coaches.find((item) => String(item.roleId || item.id) === String(button.dataset.coachRoleId || ""));
-  const access = coach ? coachSlotAccess(coach, button.dataset.day, button.dataset.time, scheduleBlockMinutes, policy) : { allowed: false };
+  const access = coach && button.dataset.date === coachWeekDateForDay(button.dataset.day)
+    ? coachSlotAccess(coach, button.dataset.day, button.dataset.time, 20, policy) : { allowed: false };
   if (!coach || !access.allowed) {
     showToast(access.reason === "holiday_locked"
       ? "휴무일에는 관리자만 수업을 등록할 수 있습니다."
-      : "본인 수업 시간 또는 허용된 브레이크·상담 시간만 등록할 수 있습니다.");
+      : "현재 근무 시간과 빈자리를 다시 확인해 주세요.");
     return;
   }
   state.editingLessonId = null;
@@ -378,6 +379,7 @@ function openCoachQuickAdd(button) {
   state.writingLessonId = null;
   state.viewingCurriculumId = null;
   state.coachQuickAdd = {
+    branchId: state.coach.branchId,
     date: button.dataset.date,
     day: button.dataset.day,
     time: button.dataset.time,

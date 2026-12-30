@@ -167,6 +167,35 @@ async function coachLoadClosedAbsenceHistory(client, workspace, scope) {
   } catch (_) { return null; }
 }
 
+// Some workspace projections omit the employment period. Only resolve roles
+// already returned for this branch. Never match a name or use another snapshot.
+async function coachLoadShiftDates(client, workspace) {
+  const coaches = Array.isArray(workspace.coaches) ? workspace.coaches : [];
+  const missing = coaches.filter(coach => coach.roleId && (
+    (coach.employmentStartedOn === undefined && coach.employment_started_on === undefined)
+    || (coach.employmentEndedOn === undefined && coach.employment_ended_on === undefined)
+  ));
+  for (let i = 0; i < missing.length; i += 40) {
+    const batch = missing.slice(i, i + 40);
+    try {
+      const rows = await client.selectRows("tn_coach_roles", {
+        select: "id,branch_id,employment_started_on,employment_ended_on",
+        filters: { branch_id: workspace.branchId, id: { in: batch.map(coach => coach.roleId) } },
+        limit: batch.length, requireFresh: true, requireCurrentSession: true, retryAuth: false,
+      });
+      for (const coach of batch) {
+        const row = rows.find(item => item.branch_id === workspace.branchId && item.id === coach.roleId);
+        if (!row) continue;
+        coach.employmentStartedOn = row.employment_started_on;
+        coach.employmentEndedOn = row.employment_ended_on;
+      }
+    } catch {
+      // Keep lessons visible. Missing dates must not grant permission to add.
+      break;
+    }
+  }
+}
+
 async function syncCoachScheduleV2(options = {}) {
   const client = window.TennisNoteDataClient;
   const requestId = ++coachScheduleV2RequestSequence;
@@ -317,7 +346,10 @@ async function syncCoachScheduleV2(options = {}) {
         || state.coach?.branchId !== branchId || state.coach?.coachRoleId !== moveRole
         || workspace.branchId !== branchId || workspace.actor?.userId !== moveProfile
         || workspace.actor?.coachRoleId !== moveRole) return false;
+    await coachLoadShiftDates(client, workspace);
+    if (requestId !== coachScheduleV2RequestSequence || !sameOriginActor() || state.coach !== moveActor) return false;
     const incompleteDays = !Array.isArray(operationDays);
+    workspace.coachOperationReadFailed = incompleteDays;
     if (!incompleteDays) workspace.operationDays = operationDays;
     else {
       if (!Array.isArray(workspace.operationDays)) workspace.operationDays = [];

@@ -94,14 +94,18 @@ function loadCoachSchedulePolicy() {
     localStorage.removeItem(adminStorageKey);
   }
   const workspace = scheduleV2CoachWorkspace();
-  if (!workspace?.coaches?.length) return resolved;
+  if (!workspace) return resolved;
+  if (!Array.isArray(workspace.coaches) || !workspace.coaches.length) {
+    return { ...resolved, coaches: [], shiftDataMissing: true };
+  }
   const serverCoaches = workspace.coaches.map((coach, coachIndex) => {
     const serverLaneOrder = Number(coach.laneOrder);
     const laneOrder = Number.isFinite(serverLaneOrder) && serverLaneOrder !== 1000
       ? serverLaneOrder
       : 1000 + coachIndex;
-    const workBlocks = (coach.availability || [])
-      .filter((block) => block.type === "available")
+    const availability = Array.isArray(coach.availability) ? coach.availability : [];
+    const workBlocks = availability
+      .filter((block) => block?.type === "available")
       .map((block, blockIndex) => ({
         id: `${coach.roleId}-server-${blockIndex}`,
         days: [scheduleDays[Number(block.dayOfWeek) === 0 ? 6 : Number(block.dayOfWeek) - 1]].filter(Boolean),
@@ -110,8 +114,8 @@ function loadCoachSchedulePolicy() {
         label: "근무",
       }))
       .filter((block) => block.days.length && minutesFromTime(block.start) < minutesFromTime(block.end));
-    const blockedBlocks = (coach.availability || [])
-      .filter((block) => block.type === "blocked")
+    const blockedBlocks = availability
+      .filter((block) => block?.type === "blocked")
       .map((block, blockIndex) => ({
         id: `${coach.roleId}-server-blocked-${blockIndex}`,
         days: [scheduleDays[Number(block.dayOfWeek) === 0 ? 6 : Number(block.dayOfWeek) - 1]].filter(Boolean),
@@ -124,7 +128,17 @@ function loadCoachSchedulePolicy() {
       id: coach.roleId,
       roleId: coach.roleId,
       name: coach.name || "이름 없음",
-      status: "active",
+      status: coach.status || "active",
+      employmentStatus: coach.employmentStatus ?? coach.employment_status,
+      employmentStartedOn: coach.employmentStartedOn !== undefined ? coach.employmentStartedOn : coach.employment_started_on,
+      employmentEndedOn: coach.employmentEndedOn !== undefined ? coach.employmentEndedOn : coach.employment_ended_on,
+      shiftDataMissing: !Array.isArray(coach.availability)
+        || Boolean(coach.branchId && coach.branchId !== workspace.branchId)
+        || availability.some(block => !block || block.dayOfWeek == null || block.dayOfWeek === ""
+          || !Number.isInteger(Number(block.dayOfWeek)) || Number(block.dayOfWeek) < 0 || Number(block.dayOfWeek) > 6
+          || !/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(block.startTime)
+          || !/^(([01]\d|2[0-3]):[0-5]\d|24:00)(:00)?$/.test(block.endTime)
+          || block.startTime.slice(0, 5) >= block.endTime.slice(0, 5)),
       laneOrder,
       sortIndex: laneOrder,
       workBlocks,
@@ -137,6 +151,7 @@ function loadCoachSchedulePolicy() {
     allowCoachHolidayOverride: workspace.policy?.allow_coach_holiday_override === true,
     allowCrossCoachMemberEdit: workspace.policy?.allow_cross_coach_member_edit === true,
     coachSingleAddMode: workspace.policy?.coach_single_add_mode || "approval",
+    shiftDataMissing: workspace.coachOperationReadFailed || serverCoaches.some(coach => !coachShiftDatesKnown(coach)),
     coaches: serverCoaches,
   };
 }

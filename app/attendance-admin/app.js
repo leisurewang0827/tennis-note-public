@@ -1383,6 +1383,7 @@ async function bootAttendanceWorkspace() {
   activeOperationProfileId = "";
   ensureOperationProfiles();
   if (activeOperationBranchId() !== branch.id || !operationsAccessReady()) return entry.fail();
+  if (entry.deposit) return entry.start(identity,branch);
   resetScheduleEntryState();
   state.view = "schedule";
   renderOperationsLoginGate();

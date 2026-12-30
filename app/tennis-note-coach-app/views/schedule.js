@@ -301,15 +301,48 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   const lanes = window.TennisNoteScheduleLanes;
   const originDay = coachWeekDateForDay(day);
   const dayLessons = scheduleLessons.filter((lesson) => lesson.day === day);
-  const coaches = dayCoachesForSchedule(day, policy, dayLessons).filter((coach) => {
-    const worksHere = (coach.workBlocks || []).some((block) => block.days.includes(day)
-      && minutesFromTime(block.start) < segment.endMinutes
-      && minutesFromTime(block.end) > segment.startMinutes);
-    const hasLesson = dayLessons.some((lesson) => coachFromLesson(lesson, policy).id === coach.id
-      && minutesFromTime(lesson.time) < segment.endMinutes
-      && minutesFromTime(lesson.time) + lessonDuration(lesson) > segment.startMinutes);
-    return worksHere || hasLesson;
-  });
+  const candidates = dayCoachesForSchedule(day, policy, dayLessons);
+  // Keep a single card across a roster change. Group the ten-minute rows
+  // covered by that card first, then merge adjacent identical rosters.
+  const groups = [];
+  const cards = dayLessons.map(lesson => ({
+    coach: coachFromLesson(lesson, policy).id,
+    start: minutesFromTime(lesson.time),
+    end: minutesFromTime(lesson.time) + lessonDuration(lesson),
+  }));
+  for (let i = 0; i < times.length;) {
+    const start = i;
+    const visible = new Set();
+    do {
+      const time = times[i++];
+      const minute = minutesFromTime(time);
+      for (const coach of candidates) {
+        const role = String(coach.roleId || coach.id);
+        if (cards.some(card => card.coach === coach.id && card.start <= minute && minute < card.end)
+          || lanes?.originsAt?.(originDay, time, role)?.length
+          || (state.memberScheduleMoveOrigins || []).some(row => row.coach_role_id === role
+            && row.original_lesson_date === originDay && row.original_start_time?.slice(0, 5) === time)
+          || (isPolicyCoachWorking(coach, day, time, scheduleBlockMinutes, originDay)
+            && !coachClosureForSlot(day, time))) visible.add(coach);
+      }
+    } while (i < times.length && cards.some(card => card.start < minutesFromTime(times[i]) && minutesFromTime(times[i]) < card.end));
+    const previous = groups[groups.length - 1];
+    if (previous && previous.coaches.length === visible.size && previous.coaches.every(coach => visible.has(coach))) {
+      previous.end = i;
+    } else {
+      groups.push({ start, end: i, coaches: candidates.filter(coach => visible.has(coach)) });
+    }
+  }
+  return groups.map(group => {
+    const start = times[group.start];
+    const end = times[group.end] || segment.end;
+    const range = { start, end, startMinutes: minutesFromTime(start), endMinutes: minutesFromTime(end) };
+    return renderCoachShiftRows(day, range, policy, dayLessons, group.coaches, times.slice(group.start, group.end), lanes, originDay);
+  }).join("");
+}
+
+function renderCoachShiftRows(day, segment, policy, dayLessons, coaches, times, lanes, originDay) {
+  const count = dayLessons.filter(lesson => lesson.time >= segment.start && lesson.time < segment.end).length;
   const tracks = lanes?.originTracks?.(times, [originDay], "38px", row => {
     const lane = coaches.find(coach => String(coach.roleId || coach.id) === row.coach_role_id);
     return lane && !dayLessons.some(lesson => coachFromLesson(lesson, policy).id === lane.id
@@ -319,7 +352,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   if (!times.length || !coaches.length) return `<p class="coach-mobile-empty">이 시간대에 운영하는 코치가 없습니다.</p>`;
   return `
     <section class="coach-mobile-segment">
-      <div class="coach-mobile-segment-title"><strong>${segment.start}~${segment.end}</strong><span>${coaches.length}명 · 레슨 ${dayLessons.length}개</span></div>
+      <div class="coach-mobile-segment-title"><strong>${segment.start}~${segment.end}</strong><span>${coaches.length}명 · 레슨 ${count}개</span></div>
       <div class="coach-mobile-lane-board${tracks ? " has-origins" : ""}" style="--coach-count:${coaches.length}; --slot-count:${times.length};${tracks ? "--origin-tracks:" + tracks : ""}">
         <div class="coach-mobile-lane-head time">시간</div>
         ${coaches.map((coach) => `<div class="coach-mobile-lane-head ${coachColorClass(coach.name)}">${escapeHtml(shortCoachName(coach.name))}</div>`).join("")}
@@ -358,7 +391,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
                   time,
                   policy,
                   className: `coach-mobile-slot ${closure || lockedRule ? "blocked" : working ? "available" : "off"}`,
-                  label: closure?.label || lockedRule?.label || (working ? "빈 시간" : "근무 외"),
+                  label: closure?.label || lockedRule?.label || (working ? "빈 시간" : ""),
                   style: `grid-row:${index + 1} / span ${canSpan ? 2 : 1};`,
                 });
               }).join("")}
@@ -452,7 +485,7 @@ function renderCoachMobileSchedule(policy, scheduleLessons) {
         ${scheduleDays.map((day) => `<button class="coach-mobile-day ${day === selectedDay ? "is-active" : ""}" type="button" aria-pressed="${day === selectedDay}" data-coach-schedule-day="${day}"><strong>${day}</strong><span>${coachScheduleDateLabel(day)}</span></button>`).join("")}
       </div>
       ${renderCoachScheduleOperationNotice(selectedDay)}
-      ${renderCoachMobileLockedTimeControl(selectedDay, policy)}
+      ${policy.shiftDataMissing || state.scheduleV2SyncError ? '<p class="coach-operation-notice" role="status">근무 정보를 확인할 수 없습니다. 시간표를 새로고침해 주세요.</p>' : ""}
       ${mineEmptyState || (segments.length
         ? segments.map((segment, index) => `${index > 0 ? `<div class="coach-mobile-break"><strong>${segments[index - 1].end}~${segment.start}</strong><span>수업 없음</span></div>` : ""}${renderCoachMobileSegment(selectedDay, segment, policy, scheduleLessons)}`).join("")
         : outsideLessons ? "" : `<p class="coach-mobile-empty">${selectedDay}요일은 현재 등록된 운영시간이 없습니다.</p>`)}
@@ -654,8 +687,11 @@ function renderCoachQuickAddPanel() {
   if (!draft) return "";
   const policy = loadCoachSchedulePolicy();
   const coach = policy.coaches.find((item) => String(item.roleId || item.id) === String(draft.coachRoleId || ""));
-  const access = coach ? coachSlotAccess(coach, draft.day, draft.time, scheduleBlockMinutes, policy) : { reason: "available" };
-  const lockedOverride = access.reason === "locked_time_override";
+  const canChoose = minutes => Boolean(coach && draft.date === coachWeekDateForDay(draft.day)
+    && draft.branchId === scheduleV2CoachWorkspace()?.branchId
+    && coachSlotAccess(coach, draft.day, draft.time, minutes, policy).allowed);
+  const canSave = canChoose(Number(draft.durationMinutes));
+
   const workspace = scheduleV2CoachWorkspace();
   const tickets = coachQuickAddTickets(workspace);
   const writeModeLabel = policy.coachSingleAddMode === "immediate"
@@ -663,12 +699,12 @@ function renderCoachQuickAddPanel() {
     : policy.coachSingleAddMode === "blocked"
       ? "현재 운영 설정에서 코치 수업 추가가 꺼져 있습니다."
       : "저장하면 관리자 승인 대기로 접수됩니다.";
-  const durationOptions = [20, 30, 40, 60].map((minutes) => `<button type="button" class="${Number(draft.durationMinutes) === minutes ? "is-active" : ""}" data-coach-add-duration="${minutes}">${minutes}분</button>`).join("");
+  const durationOptions = [20, 30, 40, 60].map((minutes) => `<button type="button" class="${Number(draft.durationMinutes) === minutes ? "is-active" : ""}" data-coach-add-duration="${minutes}" ${canChoose(minutes) ? "" : "disabled"}>${minutes}분</button>`).join("");
   return `
     <form class="schedule-edit-panel coach-quick-add-panel" data-coach-quick-add-form>
       <div class="wide lesson-modal-head">
         <div><strong>수업 추가</strong><span>${draft.date} · ${draft.time} · ${escapeHtml(shortCoachName(draft.coachName))}</span></div>
-        <b class="can-process">${lockedOverride ? "브레이크·상담 수동 등록" : "빈 시간"}</b>
+        <b class="can-process">${canSave ? "빈 시간" : "등록 불가"}</b>
       </div>
       <div class="wide coach-quick-kind" role="group" aria-label="수업 종류">
         <button type="button" class="${draft.kind === "regular" ? "is-active" : ""}" data-coach-add-kind="regular">정규</button>
@@ -685,9 +721,9 @@ function renderCoachQuickAddPanel() {
         <input id="coachQuickAddNote" type="text" maxlength="200" value="${escapeHtml(draft.note || "")}" placeholder="예: 브레이크 시간 협의 등록" />
       </label>
       ${draft.validationMessage ? `<p class="validation-text wide">${escapeHtml(draft.validationMessage)}</p>` : ""}
-      <p class="permission-note wide">회원에게는 브레이크 시간이 열리지 않습니다. ${writeModeLabel}</p>
+      <p class="permission-note wide">${canSave ? writeModeLabel : "근무 시간과 수업 길이를 다시 확인해 주세요."}</p>
       <div class="actions wide">
-        <button class="approve-button" type="button" data-save-coach-quick-add ${!draft.saving && tickets.some((ticket) => ticket.id === draft.ticketId) ? "" : "disabled"}>시간표에 등록</button>
+        <button class="approve-button" type="button" data-save-coach-quick-add ${canSave && !draft.saving && tickets.some((ticket) => ticket.id === draft.ticketId) ? "" : "disabled"}>시간표에 등록</button>
         <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
       </div>
     </form>`;

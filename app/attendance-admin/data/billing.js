@@ -217,6 +217,7 @@ function memberRefundRequestForBilling(item = {}) {
 
 
 async function loadServerPaymentsIntoBilling(options = {}) {
+  if (window.attendanceEntry?.deposit) return window.attendanceEntry.reload(options);
   const bankInboxActor = window.TennisNoteBankInbox?.capture();
   const inboxOwns = options.inboxOwns;
   if (inboxOwns && (!bankInboxActor || !inboxOwns() || serverPaymentSyncState.loading)) return false;
@@ -471,7 +472,7 @@ async function verifyBillingPaymentItem(item) {
   if (!item?.providerPaymentId) {
     billingLogs.unshift(`${item?.member || "회원"} ${item?.item || "결제"} 서버검증 실패: paymentId 없음`);
     reportAdminPaymentGuard("reconcile_validation", "missing_payment_id");
-    renderAll();
+    if (!window.attendanceEntry?.deposit) renderAll();
     showToast("서버 결제번호가 없어 다시 처리할 수 없습니다.");
     return;
   }
@@ -479,7 +480,7 @@ async function verifyBillingPaymentItem(item) {
   if (!client?.invokeFunction || !client.readiness?.().ready) {
     billingLogs.unshift(`${item.member} ${item.item} 서버검증 실패: Supabase 연결값 없음`);
     reportAdminPaymentGuard("reconcile_validation", "data_client_not_ready");
-    renderAll();
+    if (!window.attendanceEntry?.deposit) renderAll();
     showToast("서버 연결 상태를 확인해 주세요.");
     return;
   }
@@ -511,7 +512,7 @@ async function verifyBillingPaymentItem(item) {
   item.approvalPending = true;
   item.statusLabel = "승인처리중";
   billingLogs.unshift(`${item.member} ${item.item} 결제 확인·승인 실행: ${item.providerPaymentId}`);
-  renderAll();
+  if (!window.attendanceEntry?.deposit) renderAll();
 
   try {
     const result = await client.invokeFunction("portone-payment/admin-approve", {
@@ -584,10 +585,10 @@ async function verifyBillingPaymentItem(item) {
     item.approvalPending = false;
     if (bankTransfer && owns795()) {
       if(item.statusLabel==="승인처리중") item.statusLabel="수납 결과 재조회 필요";
-      renderAll();
+      if (!window.attendanceEntry?.deposit) renderAll();
     }
   }
-  renderAll();
+  if (!window.attendanceEntry?.deposit) renderAll();
 }
 
 async function ensureAdminPaymentCancelReady(item = {}) {

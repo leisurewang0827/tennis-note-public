@@ -165,5 +165,6 @@
   function loop(){void tick();timer=root.setTimeout(loop,60000);}
   function boot(){loop();document.addEventListener('visibilitychange',()=>{queue=[];serial++;wipe();reportRun++;reportCache=null;if(!document.hidden){lastRead=0;void tick();}});document.addEventListener('focusout',()=>root.setTimeout(show,0));new MutationObserver(()=>{const a=actor();if(scope&&!current(scope)){sync();}if(queue.length)show();}).observe(document.body,{attributes:true,subtree:true,attributeFilter:['hidden','class']});}
   root.TennisNoteBankInbox={capture:actor,feed,tick,current,reported};
+  if(root.attendanceEntry?.deposit)return;
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else root.setTimeout(boot,0);
 })(window);

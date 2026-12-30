@@ -463,7 +463,8 @@ function bindDelegatedEvents() {
       $("#coachQuickAddResults").querySelectorAll("[data-coach-add-ticket]").forEach((button) => {
         button.setAttribute("aria-pressed", String(button === quickAddTicket));
       });
-      $("[data-save-coach-quick-add]").disabled = false;
+      state.coachQuickAdd.note = $("#coachQuickAddNote")?.value.trim() || "";
+      renderLessonEditModal();
       return;
     }
 

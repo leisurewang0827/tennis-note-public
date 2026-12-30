@@ -1400,6 +1400,8 @@
         return clearUnauthorizedWorkspace();
       }
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
+      state.payload.scheduleDates = dates;
+      state.payload.operationDaysUnavailable = !Array.isArray(operationDays);
       if (Array.isArray(operationDays)) state.payload.operationDays = operationDays;
       state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
       scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), {
@@ -1424,8 +1426,11 @@
         void state.revisionWatcher?.check?.();
       }
       markV2Availability(true);
-      if (!Array.isArray(operationDays) || !Array.isArray(memberMoves)) {
+      const missingSchedule = !Array.isArray((Array.isArray(response) ? response[0] : response)?.coaches)
+        || state.payload.coaches.some(coach => !Array.isArray(coach.availability) || !scheduleRole(coach));
+      if (missingSchedule || !Array.isArray(operationDays) || !Array.isArray(memberMoves)) {
         const missing = [];
+        if (missingSchedule) missing.push("코치 근무표");
         if (!Array.isArray(operationDays)) missing.push("운영일");
         if (!Array.isArray(memberMoves)) missing.push("회원 수업 이동");
         if (moveActor && !Array.isArray(originRows)) missing.push("변경 이력");
@@ -1500,8 +1505,40 @@
     return Array.isArray(coach.availability) ? coach.availability : [];
   }
 
-  function intervalContains(row, minute) {
-    return minute >= timeMinutes(row.startTime || row.start_time) && minute < timeMinutes(row.endTime || row.end_time);
+  // The legacy bridge projects workBlocks but omits employment dates.
+  // Join only an exact branch role, never a coach name or an account id.
+  function scheduleRole(coach) {
+    if (!coach?.roleId || coach.missingRole) return null;
+    const branch = state.payload?.branchId || state.payload?.branch?.id;
+    const owner = coach.branchId || coach.branch_id;
+    if (owner && owner !== branch) return null;
+    if (localDemoMode) return coach;
+    if (branch && typeof operationBranchCoaches === "function") {
+      const role = operationBranchCoaches().find(item => item.branchId === branch && item.serverRoleId === coach.roleId);
+      if (role) return role;
+    }
+    // An explicit null date means no bound. A missing role projection is unknown.
+    return ("employmentStartedOn" in coach || "employment_started_on" in coach) ? coach : null;
+  }
+
+  function validScheduleDate(date) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && localDateKey(date) === date;
+  }
+
+  function employedOn(coach, date) {
+    const role = scheduleRole(coach);
+    if (!role || !validScheduleDate(date)) return false;
+    return [role, coach].every(source => {
+      const from = source.employmentStartedOn ?? source.employment_started_on;
+      const to = source.employmentEndedOn ?? source.employment_ended_on;
+      return (!from || (validScheduleDate(from) && from <= date))
+        && (!to || (validScheduleDate(to) && date <= to));
+    });
+  }
+
+  function scheduleMinute(time) {
+    return /^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(time) ? timeMinutes(time)
+      : /^24:00(?::00)?$/.test(time) ? 1440 : NaN;
   }
 
   function closuresForDate(date) {
@@ -1540,18 +1577,59 @@
     return closureAtDate(state.selectedDate, time, durationMinutes);
   }
 
-  function coachBaseAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability) {
-    const rows = availabilityRows(coach).filter((row) => Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek);
-    const available = rows.filter((row) => (row.type || row.availability_type) === "available");
-    return available.length ? available.some((row) => intervalContains(row, minute)) : !hasAnyAvailability;
+  function coachAvailableForLesson(coach, date, startTime, durationMinutes) {
+    const payload = state.payload;
+    if (!payload || payload.operationDaysUnavailable || !employedOn(coach, date)) return false;
+    const start = scheduleMinute(startTime);
+    const duration = Number(durationMinutes);
+    const end = start + duration;
+    const branch = payload.branch;
+    if (!Number.isInteger(duration) || duration <= 0
+      || !(start >= scheduleMinute(branch?.openStart || branch?.open_start)
+        && end <= scheduleMinute(branch?.openEnd || branch?.open_end))) return false;
+    if (closureAtDate(date, startTime, duration)) return false;
+    for (const operation of operationDaysForDate(date)) {
+      if (operation.mode === "normal") continue;
+      const from = scheduleMinute(operation.startTime || operation.start_time);
+      const to = scheduleMinute(operation.endTime || operation.end_time);
+      if (!(from < to)) return false;
+      if (operation.mode === "shortened") {
+        if (start < from || end > to) return false;
+      } else if (operation.mode !== "closed" || (operation.allDay ?? operation.all_day) !== false
+        || (start < to && end > from)) return false;
+    }
+
+    const weekday = new Date(date + "T12:00:00").getDay();
+    const shifts = [];
+    for (const row of availabilityRows(coach)) {
+      if (Number(row.dayOfWeek ?? row.day_of_week) !== weekday) continue;
+      const from = scheduleMinute(row.startTime || row.start_time);
+      const to = scheduleMinute(row.endTime || row.end_time);
+      if (!(from < to)) return false;
+      if ((row.type || row.availability_type) === "available") shifts.push({ from, to });
+      else if (start < to && end > from) return false;
+    }
+    // Adjacent shifts can cover a lesson. Even a short gap or break blocks it.
+    let covered = start;
+    for (const shift of shifts.sort((a, b) => a.from - b.from)) {
+      if (shift.from > covered) break;
+      covered = Math.max(covered, shift.to);
+      if (covered >= end) return true;
+    }
+    return false;
   }
 
-  function coachAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability) {
-    const rows = availabilityRows(coach).filter((row) => Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek);
-    const blocked = rows.filter((row) => (row.type || row.availability_type) === "blocked");
-    return coachBaseAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability)
-      && !blocked.some((row) => intervalContains(row, minute));
+  function coachesWithHistory(coaches, lessons) {
+    const byId = new Map(coaches.filter(coach => coach.roleId).map(coach => [String(coach.roleId), coach]));
+    for (const lesson of lessons) {
+      const id = String(lesson.coachRoleId || "");
+      if (id && !byId.has(id)) byId.set(id, {
+        roleId: id, name: lesson.coachName || "코치 확인 필요", color: "#6f7d78", availability: [], missingRole: true,
+      });
+    }
+    return [...byId.values()];
   }
+
 
   function lessonOverlaps(lesson, time) {
     const start = timeMinutes(lesson.startTime);
@@ -1560,22 +1638,21 @@
     return slot < end && slot + 10 > start;
   }
 
-  function selectedDayPeriods() {
+  function selectedDayPeriods(filterId = state.dailyCoachRoleId) {
     const payload = state.payload;
     if (!payload) return [];
     const date = new Date(`${state.selectedDate}T12:00:00`);
     const dayOfWeek = date.getDay();
     const lessons = timetableLessons(payload).filter((lesson) => (
       lesson.lessonDate === state.selectedDate && lessonVisibleOnTimetable(lesson)
-      && (!state.dailyCoachRoleId || String(lesson.coachRoleId) === state.dailyCoachRoleId)
+      && (!filterId || String(lesson.coachRoleId) === filterId)
     ));
-    const coaches = payload.coaches.filter((coach) => coach.roleId
-      && (!state.dailyCoachRoleId || String(coach.roleId) === state.dailyCoachRoleId));
+    const coaches = coachesWithHistory(payload.coaches, lessons)
+      .filter(coach => !filterId || String(coach.roleId) === filterId);
     const availableRows = coaches.flatMap((coach) => availabilityRows(coach).filter((row) => (
       Number(row.dayOfWeek ?? row.day_of_week) === dayOfWeek
       && (row.type || row.availability_type) === "available"
     )));
-    const hasAnyAvailability = availableRows.length > 0;
     const branchStart = payload.branch?.openStart || payload.branch?.open_start || "06:40";
     const branchEnd = payload.branch?.openEnd || payload.branch?.open_end || "22:00";
     const starts = availableRows.map((row) => timeMinutes(row.startTime || row.start_time));
@@ -1596,9 +1673,8 @@
       }
     });
     const candidateGroups = times.map((time) => {
-      const minute = timeMinutes(time);
       return coaches.filter((coach) => (
-        coachBaseAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability)
+        coachAvailableForLesson(coach, state.selectedDate, time, 10)
         || laneOccupancy.has(`${coach.roleId}|${time}`)
       ));
     });
@@ -1736,7 +1812,7 @@
     const hasActiveAbsenceEntitlement = context.type === "absence"
       && ["open", "booked"].includes(String(context.entitlement?.status || ""));
     if (lessonAbsenceCanBeRestored(lesson)) {
-      return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-absence="${escapeHtml(lesson.id)}">원래 수업 복원</button><button type="button" class="schedule-v2-history-add" data-absence-name="${escapeHtml(lessonParticipantLabel(lesson))}" aria-label="${escapeHtml(lessonParticipantLabel(lesson) + " 불참 자리 · 보강 또는 원데이 등록")}" data-v2-add data-v2-kind="makeup" data-date="${escapeHtml(lesson.lessonDate)}" data-time="${escapeHtml(lesson.startTime)}" data-coach-role-id="${escapeHtml(lesson.coachRoleId)}"><span class="full-action">+ 보강·원데이</span><span class="compact-action">불참<br>+ 등록</span></button></div>`;
+      return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-absence="${escapeHtml(lesson.id)}">원래 수업 복원</button>${canStartLessonAt({ date: lesson.lessonDate, startTime: lesson.startTime, coachRoleId: lesson.coachRoleId }) ? `<button type="button" class="schedule-v2-history-add" data-absence-name="${escapeHtml(lessonParticipantLabel(lesson))}" aria-label="${escapeHtml(lessonParticipantLabel(lesson) + " 불참 자리 · 보강 또는 원데이 등록")}" data-v2-add data-v2-kind="makeup" data-date="${escapeHtml(lesson.lessonDate)}" data-time="${escapeHtml(lesson.startTime)}" data-coach-role-id="${escapeHtml(lesson.coachRoleId)}"><span class="full-action">+ 보강·원데이</span><span class="compact-action">불참<br>+ 등록</span></button>` : ""}</div>`;
     }
     if (lessonStaffCancellationCanBeRestored(lesson)) {
       return `<div class="schedule-v2-history-actions"><button type="button" class="schedule-v2-history-restore" data-v2-restore-cancelled="${escapeHtml(lesson.id)}">취소 복구</button></div>`;
@@ -1770,37 +1846,35 @@
     }) || null;
   }
 
-  function coachAvailableForLesson(coach, date, startTime, durationMinutes, hasAnyAvailability, allowLockedTimeOverride = false) {
-    if (!coach) return false;
-    const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
-    const start = timeMinutes(startTime);
-    const end = start + (Number(durationMinutes) || defaultAddDurationMinutes);
-    const branchStart = timeMinutes(state.payload?.branch?.openStart || state.payload?.branch?.open_start || "06:40");
-    const branchEnd = timeMinutes(state.payload?.branch?.openEnd || state.payload?.branch?.open_end || "22:00");
-    if (start < branchStart || end > branchEnd) return false;
-    for (let minute = start; minute < end; minute += 10) {
-      const available = allowLockedTimeOverride
-        ? coachBaseAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability)
-        : coachAvailableAt(coach, dayOfWeek, minute, hasAnyAvailability);
-      if (!available) return false;
-    }
-    return true;
+  function canStartLessonAt({ date, startTime, coachRoleId, durationMinutes = defaultAddDurationMinutes, ignoredLessonId = null }) {
+    if (!coachRoleId || !state.payload || state.payload.scheduleDates && !state.payload.scheduleDates.includes(date)) return false;
+    const coach = state.payload.coaches.find(item => String(item.roleId) === String(coachRoleId));
+    return coachAvailableForLesson(coach, date, startTime, durationMinutes)
+      && !lessonPlacementConflict({ date, startTime, coachRoleId, durationMinutes, ignoredLessonId });
   }
 
-  function canStartLessonAt({ date, startTime, coachRoleId, durationMinutes = defaultAddDurationMinutes, ignoredLessonId = null, requireAvailability = true, allowLockedTimeOverride = false }) {
-    if (!date || !startTime || !coachRoleId) return false;
-    if (lessonPlacementConflict({ date, startTime, coachRoleId, durationMinutes, ignoredLessonId })) return false;
-    if (!requireAvailability) return true;
-    const coaches = state.payload?.coaches || [];
-    const coach = coaches.find((item) => String(item.roleId) === String(coachRoleId));
-    const hasAnyAvailability = coaches.some((item) => availabilityRows(item)
-      .some((row) => (row.type || row.availability_type) === "available"));
-    return coachAvailableForLesson(coach, date, startTime, durationMinutes, hasAnyAvailability, allowLockedTimeOverride);
+  function scheduleChanging() {
+    return state.loading || state.deferredRefresh || state.refreshTimer || (!localDemoMode && !state.serverReady);
   }
+
+  function canAssignSubstitute(lesson, coachRoleId) {
+    return String(coachRoleId) !== String(lesson.coachRoleId) && canStartLessonAt({
+      date: lesson.lessonDate, startTime: lesson.startTime, durationMinutes: lesson.durationMinutes,
+      coachRoleId, ignoredLessonId: lesson.id,
+    });
+  }
+
 
   function placementConflictMessage({ date, startTime, coachRoleId, durationMinutes, ignoredLessonId = null }) {
     const conflict = lessonPlacementConflict({ date, startTime, coachRoleId, durationMinutes, ignoredLessonId });
-    if (!conflict) return "";
+    if (!conflict) {
+      if (scheduleChanging()) return "시간표를 다시 불러온 뒤 수업을 등록해 주세요.";
+      if (state.payload?.scheduleDates && !state.payload.scheduleDates.includes(date)) {
+        return "해당 주의 시간표에서 날짜와 근무시간을 확인해 주세요.";
+      }
+      return canStartLessonAt({ date, startTime, coachRoleId, durationMinutes, ignoredLessonId })
+        ? "" : "코치 근무일과 근무시간, 휴게시간 또는 지점 운영시간을 확인해 주세요.";
+    }
     const coach = (state.payload?.coaches || []).find((item) => String(item.roleId) === String(coachRoleId));
     const conflictEnd = minutesTime(timeMinutes(conflict.startTime) + Number(conflict.durationMinutes || 20));
     return `${coach?.name || "선택한 코치"}의 ${String(conflict.startTime).slice(0, 5)}~${conflictEnd} 수업과 겹칩니다. 다른 시작 시간이나 수업 길이를 선택해 주세요.`;
@@ -1837,29 +1911,13 @@
     const lessons = timetableLessons(payload).filter((lesson) => (
       lesson.lessonDate === date && lessonVisibleOnTimetable(lesson)
     ));
-    const coaches = (payload.coaches || []).filter((coach) => coach.roleId);
-    const coachById = new Map(coaches.map((coach) => [String(coach.roleId), coach]));
-    lessons.forEach((lesson) => {
-      const roleId = String(lesson.coachRoleId || "");
-      if (!roleId || coachById.has(roleId)) return;
-      const coach = {
-        roleId,
-        name: lesson.coachName || "코치 확인 필요",
-        color: "#6f7d78",
-        availability: [],
-        missingRole: true,
-      };
-      coaches.push(coach);
-      coachById.set(roleId, coach);
-    });
-    const hasConfiguredAvailability = (payload.coaches || []).some((coach) => availabilityRows(coach)
-      .some((row) => (row.type || row.availability_type) === "available"));
+    const coaches = coachesWithHistory(payload.coaches || [], lessons);
+    const coachById = new Map(coaches.map(coach => [String(coach.roleId), coach]));
     const assignments = new Map();
     const activeGroups = times.map((time) => {
-      const minute = timeMinutes(time);
       const activeById = new Map();
       coaches.forEach((coach) => {
-        if (coachBaseAvailableAt(coach, dayOfWeek, minute, hasConfiguredAvailability)) {
+        if (coachAvailableForLesson(coach, date, time, 10)) {
           activeById.set(String(coach.roleId), coach);
         }
       });
@@ -1904,7 +1962,7 @@
       });
       if (segment?.roleId) segmentsByLane[lane].push(segment);
     }
-    return { date, dayOfWeek, lessons, coachById, hasConfiguredAvailability, assignments, laneCount, segmentsByLane };
+    return { date, dayOfWeek, lessons, coachById, assignments, laneCount, segmentsByLane };
   }
 
   function isCheckedInOneDayBooking(lesson) {
@@ -2002,8 +2060,7 @@
           const occupied = Boolean(coach && collections.occupiedSlots.has(slotKey));
           const history = Boolean(coach && collections.historySlots.has(slotKey));
           const closure = coach ? closureAtDate(plan.date, time) : null;
-          const locked = Boolean(coach && !coachAvailableAt(coach, plan.dayOfWeek, timeMinutes(time), plan.hasConfiguredAvailability));
-          const stateName = !coach ? "unavailable" : occupied ? "occupied" : history ? "history" : locked ? "manual_override" : "available";
+          const stateName = !coach ? "unavailable" : occupied ? "occupied" : history ? "history" : "available";
           const closureLabel = closure?.label || "";
           const runKey = [roleId, stateName, closureLabel].join("|");
           const previousRun = runs[runs.length - 1];
@@ -2038,11 +2095,10 @@
             return;
           }
           const closureText = run.closureLabel ? ` · ${run.closureLabel}` : "";
-          if (!["available", "manual_override"].includes(run.stateName)) {
+          if (run.stateName !== "available") {
             bodyCells.push(`<div class="schedule-v2-week-slot ${classes}" style="${styleFor(0, run.slotCount)}" title="${escapeHtml(`${run.coach.name} ${startTime}-${endTime}${closureText}`)}"></div>`);
             return;
           }
-          const lockedOverride = run.stateName === "manual_override";
           const startSegments = [];
           for (let offset = 0; offset < run.slotCount; offset += 1) {
             const candidateTime = minutesTime(timeMinutes(startTime) + offset * 10);
@@ -2051,7 +2107,6 @@
               startTime: candidateTime,
               coachRoleId: run.roleId,
               durationMinutes: defaultAddDurationMinutes,
-              allowLockedTimeOverride: true,
             });
             const moved = valid && memberMoveFromSlot(plan.date, candidateTime, run.roleId);
             if (scheduleLaneTools?.originsAt?.(plan.date, candidateTime, run.roleId)?.length) {
@@ -2070,7 +2125,7 @@
           startSegments.forEach((segment) => {
             const segmentStart = minutesTime(timeMinutes(startTime) + segment.startOffset * 10);
             const segmentEnd = minutesTime(timeMinutes(segmentStart) + segment.slotCount * 10);
-            const segmentClasses = ["schedule-v2-week-run", dayClass, segment.startOffset === 0 ? shiftClass : "", closureClass, lockedOverride ? "is-locked-override" : ""].filter(Boolean).join(" ");
+            const segmentClasses = ["schedule-v2-week-run", dayClass, segment.startOffset === 0 ? shiftClass : "", closureClass].filter(Boolean).join(" ");
             const origins = scheduleLaneTools?.originsAt?.(plan.date, segmentStart, run.roleId);
             if (origins?.length) {
               const add = segment.valid ? originAdd(run.roleId, plan.date, segmentStart) : "";
@@ -2081,9 +2136,8 @@
               bodyCells.push(`<div class="schedule-v2-week-slot ${segmentClasses} is-duration-unavailable" style="${styleFor(segment.startOffset, segment.slotCount)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}부터 ${defaultAddDurationMinutes}분 수업 공간 부족`)}"></div>`);
               return;
             }
-            const overrideLabel = lockedOverride ? " · 브레이크 · 관리자 수동 등록 가능" : run.closureLabel ? ` · ${run.closureLabel} 관리자 등록 가능` : "";
             const moveDetail = segment.moved ? ` · ${segment.moved.originLabel || "회원 변경"} · ${memberMoveDescription(segment.moved)}` : "";
-            bodyCells.push(`<button class="schedule-v2-week-slot schedule-v2-week-add schedule-v2-week-add-run ${segmentClasses}" type="button" style="${styleFor(segment.startOffset, segment.slotCount)}" data-v2-add data-v2-add-run data-date="${plan.date}" data-time="${segmentStart}" data-start-time="${segmentStart}" data-slot-count="${segment.slotCount}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(run.roleId)}" aria-label="${escapeHtml(`${run.coach.name} ${dateLabel(plan.date)} ${segmentStart}-${segmentEnd} ${defaultAddDurationMinutes}분 수업 시작 가능${lockedOverride ? " 브레이크 관리자 수동 등록" : ""}${moveDetail}`)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}-${segmentEnd}${overrideLabel}${moveDetail}`)}">${moveOriginMarkup(segment.moved)}</button>`);
+            bodyCells.push(`<button class="schedule-v2-week-slot schedule-v2-week-add schedule-v2-week-add-run ${segmentClasses}" type="button" style="${styleFor(segment.startOffset, segment.slotCount)}" data-v2-add data-v2-add-run data-date="${plan.date}" data-time="${segmentStart}" data-start-time="${segmentStart}" data-slot-count="${segment.slotCount}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(run.roleId)}" aria-label="${escapeHtml(`${run.coach.name} ${dateLabel(plan.date)} ${segmentStart}-${segmentEnd} ${defaultAddDurationMinutes}분 수업 시작 가능${moveDetail}`)}" title="${escapeHtml(`${run.coach.name} · ${segmentStart}-${segmentEnd}${moveDetail}`)}">${moveOriginMarkup(segment.moved)}</button>`);
           });
         });
       }
@@ -2103,7 +2157,7 @@
         ));
         const historyLabel = relatedHistory.map(lessonHistoryLabel).join(" / ");
         const coach = plan.coachById.get(String(lesson.coachRoleId));
-        const scheduledAvailable = coach ? coachAvailableAt(coach, plan.dayOfWeek, timeMinutes(startTime), plan.hasConfiguredAvailability) : false;
+        const scheduledAvailable = coachAvailableForLesson(coach, plan.date, startTime, lesson.durationMinutes || 20);
         const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
         lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${(reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search)) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
       });
@@ -2166,10 +2220,6 @@
       const closure = closureAt(time);
       const closureClass = closure ? "is-closure" : "";
       const closureLabel = closure?.label || "휴무";
-      const dayOfWeek = new Date(`${state.selectedDate}T12:00:00`).getDay();
-      const hasConfiguredAvailability = (state.payload?.coaches || []).some((item) => availabilityRows(item)
-        .some((row) => (row.type || row.availability_type) === "available"));
-      const lockedOverride = !coachAvailableAt(coach, dayOfWeek, timeMinutes(time), hasConfiguredAvailability);
       if (occupied || history) {
         return `<div class="schedule-v2-slot ${occupied ? "is-occupied" : ""} ${history ? "has-history" : ""} ${closureClass}" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" ${closure ? `title="${escapeHtml(closureLabel)}"` : ""}></div>`;
       }
@@ -2178,7 +2228,6 @@
         startTime: time,
         coachRoleId: coach.roleId,
         durationMinutes: defaultAddDurationMinutes,
-        allowLockedTimeOverride: true,
       });
       const origins = scheduleLaneTools?.originsAt?.(state.selectedDate, time, coach.roleId);
       if (origins?.length) {
@@ -2195,11 +2244,9 @@
       if (!canStart) {
         return `<div class="schedule-v2-slot is-duration-unavailable ${closureClass}" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" title="${escapeHtml(`${coach.name} · ${time}부터 ${defaultAddDurationMinutes}분 수업 공간 부족`)}"></div>`;
       }
-      const overrideClass = lockedOverride ? "is-locked-override" : "";
-      const overrideText = lockedOverride ? "브레이크 · 관리자 수동 등록" : closure ? `${closureLabel} 관리자 수업 추가` : "수업 추가";
       const moved = memberMoveFromSlot(state.selectedDate, time, coach.roleId);
-      const titleText = [lockedOverride || closure ? `${overrideText} 가능` : "", moved ? memberMoveDescription(moved) : ""].filter(Boolean).join(" · ");
-      return `<button class="schedule-v2-slot schedule-v2-add ${closureClass} ${overrideClass}" type="button" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" data-v2-add data-date="${state.selectedDate}" data-time="${time}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(coach.roleId)}" aria-label="${escapeHtml(`${coach.name} ${time} ${defaultAddDurationMinutes}분 ${overrideText}${moved ? " · " + (moved.originLabel || "회원 변경") : ""}`)}" ${titleText ? `title="${escapeHtml(titleText)}"` : ""}>${moveOriginMarkup(moved)}</button>`;
+      const titleText = moved ? memberMoveDescription(moved) : "";
+      return `<button class="schedule-v2-slot schedule-v2-add ${closureClass}" type="button" style="grid-row:${timeIndex + 2};grid-column:${laneIndex + 2}" data-v2-add data-date="${state.selectedDate}" data-time="${time}" data-duration-minutes="${defaultAddDurationMinutes}" data-coach-role-id="${escapeHtml(coach.roleId)}" aria-label="${escapeHtml(`${coach.name} ${time} ${defaultAddDurationMinutes}분 수업 추가${moved ? " · " + (moved.originLabel || "회원 변경") : ""}`)}" ${titleText ? `title="${escapeHtml(titleText)}"` : ""}>${moveOriginMarkup(moved)}</button>`;
     })).join("");
     const lessonCards = activeLessons.map((lesson) => {
       const rowIndex = startIndex.get(String(lesson.startTime).slice(0, 5));
@@ -2216,7 +2263,8 @@
         && lessonsOverlapEachOther(lesson, history)
       ));
       const historyLabel = relatedHistory.map(lessonHistoryLabel).join(" / ");
-      const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel });
+      const scheduledAvailable = coachAvailableForLesson(period.coaches[laneIndex], lesson.lessonDate, lesson.startTime, lesson.durationMinutes || 20);
+      const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
       const filtered = reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search);
       return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
     }).join("");
@@ -2333,8 +2381,10 @@
     const coachSelector = $("#scheduleV2DailyCoach");
     const coachField = $("#scheduleV2DailyCoachField");
     coachField.hidden = desktopWeekly;
+    const allPeriods = desktopWeekly ? [] : selectedDayPeriods("");
     if (!desktopWeekly) {
-      const coaches = (state.payload.coaches || []).filter((coach) => coach.roleId);
+      const coaches = [...new Map(allPeriods.flatMap(period => period.coaches)
+        .map(coach => [String(coach.roleId), coach])).values()];
       if (!coaches.some((coach) => String(coach.roleId) === state.dailyCoachRoleId)) state.dailyCoachRoleId = "";
       coachSelector.innerHTML = '<option value="">전체 코치</option>' + coaches.map((coach) =>
         `<option value="${escapeHtml(coach.roleId)}">${escapeHtml(coach.name)}</option>`).join("");
@@ -2343,11 +2393,11 @@
     if (desktopWeekly) {
       $("#scheduleV2Grid").innerHTML = renderWeeklySheet();
     } else {
-      const periods = selectedDayPeriods();
+      const periods = state.dailyCoachRoleId ? selectedDayPeriods() : allPeriods;
       const closures = selectedDateClosures();
       const closureLabels = [...new Set(closures.map((closure) => closure.label || "휴무"))];
       const closureNotice = closures.length
-        ? `<div class="schedule-v2-closure-notice"><strong>${escapeHtml(closureLabels.join(" · "))}</strong><span>자동 미래수업은 건너뜁니다. 관리자는 필요할 때 직접 추가할 수 있습니다.</span></div>`
+        ? `<div class="schedule-v2-closure-notice"><strong>${escapeHtml(closureLabels.join(" · "))}</strong><span>휴무 시간에는 수업을 추가할 수 없습니다.</span></div>`
         : "";
       $("#scheduleV2Grid").innerHTML = closureNotice + (periods.length
         ? periods.map(renderPeriod).join("")
@@ -2478,14 +2528,6 @@
   }
 
   function canRegisterOrigin(role, date, time) {
-    if (closureAtDate(date, time, defaultAddDurationMinutes)) return false;
-    const start = timeMinutes(time);
-    const end = start + defaultAddDurationMinutes;
-    if (operationDaysForDate(date).some(day => {
-      if (day.mode === "shortened") return start < timeMinutes(day.startTime) || end > timeMinutes(day.endTime);
-      return day.mode === "closed" && (day.allDay !== false || !day.startTime || !day.endTime
-        || (start < timeMinutes(day.endTime) && end > timeMinutes(day.startTime)));
-    })) return false;
     return canStartLessonAt({ date, startTime: time, coachRoleId: role });
   }
 
@@ -2979,11 +3021,18 @@
       .sort()[0] || localDateKey(addDays(selectedDate, 370));
     const effectiveStart = latestStart > selectedDate ? latestStart : selectedDate;
     if (!selectedDate || effectiveStart > earliestEnd) return { error: "회원권 사용기간 안의 날짜를 선택해 주세요." };
+    const coach = (state.payload?.coaches || []).find(item => String(item.roleId) === form.elements.coachRoleId.value);
+    const weekday = new Date(selectedDate + "T12:00:00").getDay();
+    const endDay = new Date(earliestEnd + "T12:00:00").getDay();
+    const lastDate = localDateKey(addDays(earliestEnd, -((endDay - weekday + 7) % 7)));
+    if (lastDate < effectiveStart || !employedOn(coach, lastDate)) {
+      return { error: "정규 일정의 적용 기간과 코치 근무 종료일을 확인해 주세요." };
+    }
     return {
       selectedTickets,
       rule: {
         coachRoleId: form.elements.coachRoleId.value,
-        dayOfWeek: new Date(`${selectedDate}T12:00:00`).getDay(),
+        dayOfWeek: weekday,
         startTime: form.elements.startTime.value,
         durationMinutes: duration,
         effectiveStartOn: effectiveStart,
@@ -3252,7 +3301,7 @@
     if (!times.includes(slot.time)) times.push(slot.time);
     times.sort((left, right) => timeMinutes(left) - timeMinutes(right));
     form.elements.startTime.innerHTML = times.map((time) => `<option value="${time}" ${time === slot.time ? "selected" : ""}>${time}</option>`).join("");
-    form.elements.coachRoleId.innerHTML = (state.payload?.coaches || []).map((coach) => `<option value="${escapeHtml(coach.roleId)}" ${String(coach.roleId) === String(slot.coachRoleId) ? "selected" : ""}>${escapeHtml(coach.name)}</option>`).join("");
+    form.elements.coachRoleId.innerHTML = coachesWithHistory(state.payload?.coaches || [], state.editingLesson ? [state.editingLesson] : []).map((coach) => `<option value="${escapeHtml(coach.roleId)}" ${String(coach.roleId) === String(slot.coachRoleId) ? "selected" : ""}>${escapeHtml(coach.name)}</option>`).join("");
     syncSlotAdjustmentSummary();
   }
 
@@ -3300,16 +3349,21 @@
   function syncEditorPlacementAvailability() {
     if (!state.editorOpen) return;
     const form = $("#scheduleV2EditorForm");
+    const fields = form.elements;
+    const slot = {
+      date: fields.lessonDate.value, startTime: fields.startTime.value,
+      durationMinutes: Number(fields.durationMinutes.value) || defaultAddDurationMinutes,
+      ignoredLessonId: state.editingLesson?.id || null,
+    };
+    for (const option of fields.coachRoleId.options) {
+      const eligible = canStartLessonAt({ ...slot, coachRoleId: option.value });
+      option.disabled = !eligible;
+      option.hidden = !eligible && !option.selected;
+    }
     syncSlotAdjustmentSummary();
     const saveButton = $("#scheduleV2SaveButton");
     const messageTarget = $("#scheduleV2EditorMessage");
-    const message = placementConflictMessage({
-      date: form.elements.lessonDate.value,
-      startTime: form.elements.startTime.value,
-      coachRoleId: form.elements.coachRoleId.value,
-      durationMinutes: Number(form.elements.durationMinutes.value) || defaultAddDurationMinutes,
-      ignoredLessonId: state.editingLesson?.id || null,
-    });
+    const message = placementConflictMessage({ ...slot, coachRoleId: fields.coachRoleId.value });
     saveButton.disabled = Boolean(message);
     if (message) {
       messageTarget.dataset.placementConflict = "true";
@@ -3329,7 +3383,7 @@
 
     const current = lesson.substitute || null;
     const availableCoaches = (state.payload?.coaches || []).filter((coach) => (
-      String(coach.roleId) !== String(lesson.coachRoleId)
+      canAssignSubstitute(lesson, coach.roleId)
     ));
     form.elements.substituteCoachRoleId.innerHTML = [
       '<option value="">대타 코치 선택</option>',
@@ -3998,6 +4052,11 @@
 
   let editorGeneration = 0;
   function openEditor({ date, time, coachRoleId, lesson = null, kind: preferredKind = null }) {
+    if ((!lesson || lesson.status === "cancelled")
+      && (scheduleChanging() || !canStartLessonAt({ date, startTime: time, coachRoleId }))) {
+      setStatus("현재 수업을 추가할 수 없습니다. 근무시간과 최신 시간표를 확인해 주세요.", "warning", { retry: true });
+      return;
+    }
     editorGeneration++;
     const form = $("#scheduleV2EditorForm");
     form.reset();
@@ -4752,6 +4811,10 @@
       setEditorMessage("이 수업의 최신 변경번호를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.");
       return;
     }
+    if (snapshot.branchId !== state.payload?.branchId) {
+      setEditorMessage("지점이 변경되었습니다. 시간표를 다시 열어 주세요.");
+      return;
+    }
     if (!snapshot.branchId || (nativeOneDay ? !api?.saveOneDayBooking : !api?.rpc)) {
       setEditorMessage("관리자 로그인과 운영 지점을 확인해 주세요.");
       return;
@@ -5201,6 +5264,11 @@
     const hourlyAmount = Number(form.elements.substituteHourlyAmount.value) || null;
     if (!substituteCoachRoleId) {
       setEditorMessage("대타 코치를 선택해 주세요.");
+      return;
+    }
+    if (scheduleChanging() || api.snapshot?.()?.branchId !== state.payload?.branchId
+      || !canAssignSubstitute(lesson, substituteCoachRoleId)) {
+      setEditorMessage("대타 코치의 근무시간과 최신 시간표를 확인해 주세요.");
       return;
     }
     if (settlementMode === "hourly" && !hourlyAmount) {
@@ -6106,7 +6174,12 @@
     window.addEventListener("tennisnote:admin-live-data", () => {
       if (state.engine !== "v2" || state.loading) return;
       if (state.postSaveRefreshPending) return;
-      if (!scheduleWorkspaceIsActive() || state.payload) return;
+      if (!scheduleWorkspaceIsActive()) return;
+      if (state.payload) {
+        if (state.editorOpen) syncEditorPlacementAvailability();
+        else renderWorkspacePreservingView();
+        return;
+      }
       void loadWorkspace({ quiet: true });
     });
     let resizeTimer = null;

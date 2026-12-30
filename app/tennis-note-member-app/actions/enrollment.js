@@ -596,7 +596,9 @@ function clearJoinPanels769() {
 
 function resetJoin769() {
   selectedBranch06 = null;
+  lastLinkedViewM03=null;
   joinRevision769++;
+  refreshLinkedViewsM03();
   joinRequest769 = null;
   joinPaint769 = null;
   eraseCheck08($("#joinOffer769"));
@@ -644,7 +646,7 @@ function joinButton769(label, css, callback) {
 
 function joinViewer769(owner) {
   return memberOwnsSessionProfile(owner) && !$("#appScreen").hidden &&
-    $("#identitySetupModal").hidden && identityProfileComplete() && state.member?.role !== "coach";
+    $("#identitySetupModal").hidden && identityProfileComplete() && state.member?.role === "member" && state.member?.status === "active";
 }
 
 async function joinChoices769(owner) {
@@ -712,6 +714,27 @@ function presentJoin769(el, entry, owner, current, modal = false) {
 }
 
 let selectedBranch06 = null;
+// Only retain the already rendered read-only details. No live ticket or booking authority.
+let lastLinkedViewM03=null;
+function transientReadM03(error) {
+  if (error?.status || error?.payload?.code) return false;
+  return ["server_request_timeout","server_connection_failed"].includes(error?.code);
+}
+function restoreLinkedViewM03(owner,branch,current) {
+  const saved=lastLinkedViewM03;
+  if (!saved || !current() || document.hidden || saved.member!==state.member ||
+      saved.branch!==branch || saved.id!==selectedBranch06?.id ||
+      (branch && branch!==saved.id) || selectedBranch06.owner!==owner.profileId ||
+      !memberOwnsSessionProfile(saved.owner)) {
+    lastLinkedViewM03=null;
+    return;
+  }
+  for (const [panel,details] of saved.panels) {
+    if (!panel.isConnected || !details) continue;
+    panel.append(joinElement769("p","이전 조회 기록입니다. 최신 내용은 다시 확인해 주세요.","join-note769"),details);
+    panel.hidden=false;
+  }
+}
 
 function linkedRows06(entry, rows) {
   return entry.status === "approved" && rows?.branchId === entry.branchId && rows.status === "linked"
@@ -725,6 +748,11 @@ function presentBranch06(packages, owner, current) {
     || packages[0];
   selectedBranch06 = active ? {owner:owner.profileId, id:active.branchId} : null;
   renderApproved769(active ? [active] : []);
+  lastLinkedViewM03=active && active.branchId ? {
+    owner,member:state.member,branch:state.member?.branchId,id:active.branchId,
+    panels:Array.from(document.querySelectorAll("[data-joined-panel]"),
+      panel=>[panel,panel.querySelector("details.join-records769")])
+  } : null;
   if (packages.length < 2) return;
   for (const node of document.querySelectorAll("[data-joined-panel]")) {
     const label = joinElement769("label","이용 지점 ");
@@ -738,6 +766,7 @@ function presentBranch06(packages, owner, current) {
       if (!next) return;
       selectedBranch06 = {owner:owner.profileId,id:next.branchId};
       presentBranch06(packages,owner,current);
+      refreshLinkedViewsM03();
     });
     label.append(picker);
     node.prepend(label);
@@ -756,7 +785,7 @@ function renderApproved769(packages) {
       const tickets=entry.records.tickets, lessons=entry.records.lessons;
       const status={scheduled:"예정",completed:"완료",cancelled:"취소",no_show:"불참",pending_change:"변경 대기"};
       if (node.dataset.joinedPanel !== "schedule") for(const ticket of tickets) {
-        list.append(joinElement769("li","회원권 · 잔여 "+String(ticket.remaining ?? "확인 필요")+"회 · "+(ticket.startsOn||"")+" ~ "+(ticket.expiresOn||"")));
+        list.append(joinElement769("li",linkedTicketText769(ticket)));
       }
       if (node.dataset.joinedPanel !== "tickets") {
         const rows=lessons.slice().sort((a,b)=>String(a.date+" "+a.time).localeCompare(String(b.date+" "+b.time)));
@@ -774,49 +803,175 @@ function renderApproved769(packages) {
   }
 }
 
+// Linked records are separate from the signed-in branch's live membership.
+function memberLinkedRecordStateM03() {
+  const view=joinPaint769;
+  if (!view || view.stamp!==joinRevision769 || view.branch!==state.member?.branchId ||
+      !joinViewer769(view.owner)) return "unconfirmed";
+  if (navigator.onLine===false || view.failure) return "error";
+  if (view.loading) return "loading";
+  if (view.approved) return "linked";
+  if (view.pending) return "pending";
+  return view.empty===true ? "empty" : "unconfirmed";
+}
+
+let linkedRenderQueuedM03=false;
+function refreshLinkedViewsM03() {
+  if (linkedRenderQueuedM03) return;
+  linkedRenderQueuedM03=true;
+  queueMicrotask(()=>{
+    try {
+      if (document.hidden || $("#appScreen")?.hidden) return;
+      if (typeof renderMemberHomeOverview==="function") renderMemberHomeOverview();
+      if (typeof renderDynamicMemberSchedule==="function" && $("#scheduleGrid")) renderDynamicMemberSchedule();
+      if (typeof renderCurrentTicketPanel==="function") renderCurrentTicketPanel();
+    } finally { linkedRenderQueuedM03=false; }
+  });
+}
+
+function linkedTicketText769(ticket) {
+  const state = window.TennisNoteTicketState?.classify?.(ticket)?.state;
+  const label = ({ expired:"만료", exhausted:"모두 사용", cancelled:"취소", refunded:"환불",
+    pending_payment:"결제 대기", voided:"무효", upcoming:"사용 예정", current:"이용 중",
+    held:"이용 보류", paused:"휴회", unknown:"상태 확인 필요" })[state];
+  const dates = [ticket.startsOn,ticket.expiresOn].filter(Boolean).join(" ~ ");
+  return ["회원권", label, "잔여 "+String(ticket.remaining ?? "확인 필요")+"회", dates].filter(Boolean).join(" · ");
+}
+
+function joinedNotice769(message,current,retry=false) {
+  for (const box of document.querySelectorAll("[data-joined-panel]")) {
+    const note=joinElement769("p",message,"join-note769");
+    note.setAttribute("role","status");
+    box.append(note);
+    if (retry) box.append(joinButton769("다시 확인","small-button",()=>{
+      if (current() && box.isConnected && !box.hidden) void refreshJoin769();
+    }));
+    box.hidden=false;
+  }
+}
+
 async function refreshJoin769() {
   const owner=phoneVerificationOwner();
   const stamp=++joinRevision769;
-  const current=()=>stamp===joinRevision769 && joinViewer769(owner);
+  const branch=state.member?.branchId;
+  const current=()=>stamp===joinRevision769 && state.member?.branchId===branch && joinViewer769(owner);
   const root=$("#joinOffer769");
   clearJoinPanels769();
   root.replaceChildren();root.hidden=true;
-  if (!current() || navigator.onLine===false) return;
+  joinPaint769=null;
+  refreshLinkedViewsM03();
+  if (!current() || document.hidden) { lastLinkedViewM03=null; return; }
+  if (navigator.onLine===false) {
+    lastLinkedViewM03=null;
+    joinPaint769={owner,branch,stamp,failure:"offline"};
+    joinedNotice769("인터넷 연결 후 기존 회원권을 다시 확인해 주세요.",current,true);
+    return;
+  }
+  joinPaint769={owner,branch,stamp,loading:true};
+  restoreLinkedViewM03(owner,branch,current);
+  joinedNotice769("기존 회원권을 확인하고 있습니다.",current);
   const approved=[];
+  const failed=[];
+  let stage="options";
   try {
     const info=await joinChoices769(owner);
     if(!current())return;
+    stage="display";
+    if (lastLinkedViewM03 && !info.choices.some(row=>row.branchId===lastLinkedViewM03.id && row.status==="approved")) {
+      lastLinkedViewM03=null;
+      clearJoinPanels769();
+    }
     for(const entry of info.choices) {
       if (entry.status==="approved") {
-        const rows=await owner.client.rpc("tn_read_my_linked_branch_records",{target_branch_id:entry.branchId},
-          {requireCurrentSession:true,retryAuth:false});
-        if(!current())return;
-        if(linkedRows06(entry,rows)) {
-          approved.push({...entry,records:rows});
+        let rows;
+        try {
+          rows=await owner.client.rpc("tn_read_my_linked_branch_records",{target_branch_id:entry.branchId},
+            {requireCurrentSession:true,retryAuth:false});
+        } catch (error) {
+          if(!current())return;
+          const retryable=transientReadM03(error);
+          if (!retryable && lastLinkedViewM03?.id===entry.branchId) {
+            lastLinkedViewM03=null;
+            clearJoinPanels769();
+          }
+          failed.push({id:entry.branchId,reason:"records",retryable});
+          continue;
         }
-      } else if (entry.status==="none" || entry.status==="offer" || entry.status==="pending" || entry.status==="rejected") {
+        if(!current())return;
+        if(!linkedRows06(entry,rows)) {
+          if (lastLinkedViewM03?.id===entry.branchId) {
+            lastLinkedViewM03=null;
+            clearJoinPanels769();
+          }
+          const gone=rows?.branchId===entry.branchId && rows?.status==="not_linked";
+          failed.push({id:entry.branchId,reason:gone ? "stale-link" : "invalid-records"});
+          continue;
+        }
+        approved.push({...entry,records:rows});
+      } else if (entry.status==="unavailable") {
+        failed.push({id:entry.branchId,reason:"unavailable"});
+      } else {
         const card=joinElement769("article","","join-card769");
         root.append(card);root.hidden=false;
         presentJoin769(card,entry,owner,()=>current()&&card.isConnected&&!card.hidden);
       }
     }
     if (!current()) return;
-    presentBranch06(approved,owner,current);
-    joinPaint769={owner,approved:approved.length>0,pending:info.choices.some(x=>x.status==="pending")};
-  } catch {
+    clearJoinPanels769();
+    const selected=selectedBranch06?.owner===owner.profileId ? selectedBranch06.id : null;
+    const selectedFailure=failed.find(item=>item.id===selected);
+    // Never replace a failed selected branch with another branch's records.
+    if (!selectedFailure) presentBranch06(approved,owner,current);
+    else if (selectedFailure.retryable) restoreLinkedViewM03(owner,branch,current);
+    else lastLinkedViewM03=null;
+    const failure=(selectedFailure || failed[0])?.reason;
+    const pending=info.choices.some(x=>x.status==="pending");
+    // "none" can still start a separate identity review, so it cannot certify absence.
+    const empty=!failure && !approved.length && !pending && info.choices.length===0;
+    joinPaint769={owner,branch,stamp,approved:!selectedFailure && approved.length>0,pending,failure,empty};
+    if (failure) {
+      const scope=selectedFailure ? "선택한 지점의 " : approved.length ? "일부 지점의 " : "";
+      const reason=failure==="stale-link" ? "회원권 연결이 변경됐습니다. 연결 상태를 확인해 주세요."
+        : failure==="unavailable" ? "회원권 연결을 확인할 수 없습니다. 지점에 문의해 주세요."
+        : "기존 회원권을 불러오지 못했습니다.";
+      joinedNotice769(scope+reason,current,true);
+    } else if (pending && !approved.length) {
+      for(const box of document.querySelectorAll("[data-joined-panel]")) {
+        if (box.dataset.joinedPanel==="home") continue;
+        box.replaceChildren(joinElement769("p","기존 회원권 연결은 지점 승인 대기 중입니다.","join-note769"));
+        box.hidden=false;
+      }
+    }
+  } catch (error) {
     if(!current())return;
-    root.hidden=false;
-    root.replaceChildren(joinElement769("p","기존 기록을 확인하지 못했습니다. 가입 상태와 별개로 다시 조회할 수 있습니다."),
-      joinButton769("다시 확인","small-button",()=>void refreshJoin769()));
+    clearJoinPanels769();
+    if (stage==="options" && transientReadM03(error)) restoreLinkedViewM03(owner,branch,current);
+    else lastLinkedViewM03=null;
+    root.replaceChildren();root.hidden=true;
+    joinPaint769={owner,branch,stamp,approved:false,pending:false,failure:stage};
+    joinedNotice769("기존 회원권을 불러오지 못했습니다.",current,true);
+  } finally {
+    if (stamp===joinRevision769) {
+      if (!current() || document.hidden) {
+        lastLinkedViewM03=null;
+        clearJoinPanels769();
+        root.replaceChildren();root.hidden=true;
+      }
+      refreshLinkedViewsM03();
+    }
   }
 }
+
 
 function attachJoin769() {
   const update=()=>{if (state.profile?.profileCompletedAt && hasLiveMemberSession()) void refreshJoin769();};
   const modal=$("#branchLinkModal");
   const clear08=()=>{
     ++joinRevision769;
+    lastLinkedViewM03=null;
+    joinPaint769=null;
     ++checkEpoch08;
+    refreshLinkedViewsM03();
     clearJoinPanels769();
     clearBranchLinkRecords();
     eraseCheck08($("#joinOffer769"));

@@ -1,3 +1,30 @@
+// Read-only presentation of current lookup state; linked history never creates live rights.
+function memberHomeRecordNoticeM03() {
+  if (state.dataMode !== "live") return null;
+  const lookup = typeof memberLinkedRecordStateM03 === "function" ? memberLinkedRecordStateM03() : "unconfirmed";
+  const phase = state.ticketSyncStatus?.tone === "alert" ? "error"
+    : /확인 중/.test(state.ticketSyncStatus?.text || "") ? "loading" : lookup;
+  const labels = {
+    loading: ["확인 중", "회원권과 기존 기록을 확인하고 있습니다."],
+    error: ["조회 실패", "기록을 불러오지 못했습니다. 회원권 화면에서 다시 확인해 주세요."],
+    pending: ["연결 대기", "지점 승인 후 기존 회원권과 수업 기록을 확인할 수 있습니다."],
+    linked: ["기존 기록", "연결된 이전 기록과 현재 이용 가능한 회원권은 구분됩니다. 회원권 화면에서 확인해 주세요."],
+    unconfirmed: ["확인 필요", "기존 회원권 조회가 아직 확인되지 않았습니다. 구매 전에 기록을 확인해 주세요."],
+  };
+  if (!["empty", "linked"].includes(phase)) {
+    const [title, reason] = labels[phase] || labels.unconfirmed;
+    return { title, reason };
+  }
+  const history = typeof historicalLiveTickets === "function" ? historicalLiveTickets() : [];
+  if (history.length) {
+    const kinds = history.map(ticket => window.TennisNoteTicketState?.classify?.(ticket)?.state);
+    const title = kinds.every(kind => kind === "expired") ? "이전 회원권 만료"
+      : kinds.every(kind => kind === "exhausted") ? "이전 회원권 모두 사용" : "이전 회원권 기록";
+    return { title, reason: "이전 기록이 있습니다. 현재 이용 가능 여부는 회원권 화면에서 확인해 주세요." };
+  }
+  return phase === "linked" ? { title: labels.linked[0], reason: labels.linked[1] } : null;
+}
+
 // 홈 화면과 앱 전체를 다시 그리는 함수들.
 //
 // 전역과 DOM 을 참조한다. app.js 보다 먼저 로드되지만 호출은 그 뒤에
@@ -39,7 +66,9 @@ function renderMemberHomeOverview() {
   const refreshing = Boolean(ticketRefreshing || lessonRefreshing);
   const ticketSyncFailed = state.ticketSyncStatus?.tone === "alert";
   const syncFailed = ticketSyncFailed || lessonSyncFailed;
-  const empty = !refreshing && !syncFailed && !paymentPending && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
+  const recordNotice = memberHomeRecordNoticeM03();
+  const ticketReadBlocked = state.dataMode === "live" && (ticketRefreshing || ticketSyncFailed);
+  const empty = !recordNotice && !refreshing && !syncFailed && !paymentPending && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
 
   grid.hidden = empty;
   onboarding.hidden = !empty;
@@ -51,7 +80,7 @@ function renderMemberHomeOverview() {
   const lessonCard = $("#homeNextLessonCard");
   const ticketCard = $("#homeTicketCard");
   const feedbackCard = $("#homeFeedbackCard");
-  const showLessonCard = refreshing || lessonSyncFailed || paymentPending || Boolean(ticket) || upcoming.length > 0;
+  const showLessonCard = Boolean(recordNotice) || refreshing || lessonSyncFailed || paymentPending || Boolean(ticket) || upcoming.length > 0;
   const showFeedbackCard = hasNewFeedback || Boolean(pendingFeedback);
 
   lessonCard.hidden = !showLessonCard;
@@ -59,7 +88,11 @@ function renderMemberHomeOverview() {
   feedbackCard.hidden = !showFeedbackCard;
   grid.dataset.cardCount = String([lessonCard, ticketCard, feedbackCard].filter((card) => !card.hidden).length);
 
-  if (lessonRefreshing) {
+  if (!ticket && recordNotice && !paymentPending && !upcoming.length) {
+    $("#nextLessonDate").textContent = recordNotice.title;
+    $("#followingLessonDate").textContent = recordNotice.reason;
+    $("#homeScheduleAction").textContent = "시간표";
+  } else if (lessonRefreshing) {
     $("#nextLessonDate").textContent = "일정 확인 중";
     $("#followingLessonDate").textContent = "서버에서 최신 수업을 불러오고 있습니다.";
     $("#homeScheduleAction").textContent = "시간표";
@@ -80,14 +113,20 @@ function renderMemberHomeOverview() {
     $("#homeScheduleAction").textContent = paymentPending ? "결제 확인" : "예약하기";
   }
   const upcomingTarget = $("#homeUpcomingLessons");
-  if (upcomingTarget) upcomingTarget.innerHTML = refreshing ? "" : memberHomeUpcomingLessonsMarkup(upcoming);
+  if (upcomingTarget) upcomingTarget.innerHTML = refreshing || lessonSyncFailed || (!ticket && recordNotice && !upcoming.length) ? "" : memberHomeUpcomingLessonsMarkup(upcoming);
   if ($("#homeScheduleAction")) {
     $("#homeScheduleAction").dataset.summaryAction = paymentPending ? "shop" : "schedule";
   }
 
   const ticketAction = $("#homeTicketAction");
   ticketAction.dataset.renewalTicketId = "";
-  if (ticket) {
+  ticketAction.dataset.summaryAction = "shop";
+  if (ticketReadBlocked || (!ticket && recordNotice)) {
+    $("#remainingCount").textContent = recordNotice?.title || "확인 필요";
+    $("#ticketStatus").textContent = recordNotice?.reason || "회원권 정보를 다시 확인해 주세요.";
+    ticketAction.textContent = "회원권 확인";
+    ticketCard.classList.toggle("alert", Boolean(ticketSyncFailed));
+  } else if (ticket) {
     const showTicketCount = currentTickets.length > 1 && !lowTickets.length;
     const renewalState = ticket.renewalNoticeState === "pending" ? "결제 확인 중"
       : ticket.renewalNoticeState === "confirmed" ? "연장 완료" : "";
@@ -114,9 +153,9 @@ function renderMemberHomeOverview() {
     $("#homeTicketAction").textContent = "다시 확인";
     ticketCard.classList.add("alert");
   } else {
-    $("#remainingCount").textContent = "구매 필요";
-    $("#ticketStatus").textContent = "수업 시작 전 회원권이 필요합니다.";
-    $("#homeTicketAction").textContent = "회원권 구매";
+    $("#remainingCount").textContent = "이용권 없음";
+    $("#ticketStatus").textContent = "현재 이용 가능한 회원권이 없습니다. 기존 기록은 회원권 화면에서 확인해 주세요.";
+    $("#homeTicketAction").textContent = "회원권 보기";
     ticketCard.classList.add("alert");
   }
 

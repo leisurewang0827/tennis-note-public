@@ -335,7 +335,7 @@ function coachCanAddToSlot(coach, day, time, durationMinutes = scheduleBlockMinu
 }
 
 function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "", renderedLessons = [], policy = loadCoachSchedulePolicy() }) {
-  const access = coachSlotAccess(coach, day, time, scheduleBlockMinutes, policy);
+  const access = coachSlotAccess(coach, day, time, 20, policy);
   const canAdd = access.allowed;
   const lockedOverride = access.reason === "locked_time_override";
   const date = coachWeekDateForDay(day);
@@ -356,6 +356,7 @@ function coachQuickAddSlotMarkup({ coach, day, time, className, label, style = "
     ? `<span aria-hidden="true">+</span><small>${escapeHtml(movedLabel || (lockedOverride ? "수동" : ""))}</small>`
     : (movedLabel || label) ? `<span>${escapeHtml(movedLabel || label)}</span>` : "";
   const styleAttr = style ? ` style="${style}"` : "";
+  if (!canAdd && !origins.length && !movedLabel && !label) return `<div class="${className}"${styleAttr} aria-hidden="true"></div>`;
   const slotLabel = `${day}요일 ${time} ${shortCoachName(coach.name)}`;
   if (origins.length) {
     const add = canAdd ? `<button class="coach-add-slot${overrideClass}" type="button" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(coach.roleId || coach.id)}" aria-label="${escapeHtml(slotLabel + " 수업 추가")}">${"+ 등록"}</button>` : "";
