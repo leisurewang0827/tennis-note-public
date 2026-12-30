@@ -11240,3 +11240,14 @@ body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
 .join-phone769 input { width:100%; max-width:100%; min-width:0; }
 .join-phone769:focus-within small {color:var(--ink);}
 .join-card769 > strong { color:var(--ink); font-size:16px; }
+
+/* Append to member styles.css */
+@media (max-width: 768px) {
+  .app-shell .tabbar .tab,
+  .app-shell .tabbar .tab.is-active {
+    font-size: max(14px, 0.875rem);
+    line-height: 1.25;
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+}

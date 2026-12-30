@@ -883,7 +883,8 @@ function setupBranchReviewQueue() {
         addSummary("처리 결과를 확인하지 못했습니다. 다시 처리하기 전에 목록을 새로 확인해 주세요.", "error");
       }
     }
-    addSummary(pending.length ? "검토 대기 " + pending.length + "건" : "검토 대기 중인 요청이 없습니다.", "count");
+    void showChecks08(queue,client,branch,branches,()=>current(sequence),()=>refresh(null,true));
+    addSummary(pending.length ? "연결 승인 대기 " + pending.length + "건" : "연결 승인 대기 0건", "count");
     for (const entry of pending) {
       if (entry.id === decision?.id) continue;
       renderRequest(entry);
@@ -1379,4 +1380,110 @@ function renderCurrentLessonMembers(lesson = null) {
   target.innerHTML = participantNames.length
     ? `<span class="lesson-participant-heading">${participantNames.length === 2 ? "2대1 참가자" : "수업 참가자"}</span><span class="lesson-participant-list">${participantNames.map((name, index) => `<span class="lesson-participant-row"><small>참가자 ${index + 1}</small><strong>${escapeHtml(name)}</strong></span>`).join("")}</span>`
     : "";
+}
+
+async function showChecks08(queue, client, branch, branches, current, refresh) {
+  const section = document.createElement("section");
+  section.setAttribute("role","status");
+  section.textContent = "지점 확인 요청 조회 중";
+  queue.append(section);
+  const controller = new AbortController();
+  const options = {signal:controller.signal};
+  const observer = new MutationObserver(check);
+  const timer = window.setInterval(check,300);
+  function discard() {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    observer.disconnect();
+    window.clearInterval(timer);
+    for (const input of section.querySelectorAll("input")) input.value = "";
+    section.replaceChildren();
+    section.remove();
+  }
+  function live() {
+    if (controller.signal.aborted || !section.isConnected || document.hidden ||
+        navigator.onLine === false || !current() ||
+        section.closest('[hidden],[inert],[aria-hidden="true"]')) return false;
+    for (let el=section; el; el=el.parentElement) {
+      const style=getComputedStyle(el);
+      if (style.display==="none" || style.visibility==="hidden") return false;
+    }
+    return true;
+  }
+  function check() {
+    if (!live()) discard();
+  }
+  document.addEventListener("visibilitychange",check,options);
+  window.addEventListener("offline",discard,options);
+  window.addEventListener("pagehide",discard,options);
+  window.addEventListener("storage",check,options);
+  for (let el=section; el; el=el.parentElement) {
+    observer.observe(el,{childList:true,attributes:true,attributeFilter:["hidden","inert","aria-hidden","class","style"]});
+  }
+  if (!live()) return discard();
+  try {
+    const rows = await client.rpc("tn_check08_admin",{target_branch_id:branch || null},
+      {requireCurrentSession:true,retryAuth:false});
+    if (!live()) return discard();
+    if (!Array.isArray(rows) || !branches || !rows.every(row =>
+      branches.some(b=>b.id===row.branchId) && (!branch || branch===row.branchId) &&
+      /^[a-f0-9-]{36}$/.test(row.id))) throw Error();
+    section.textContent = "지점 확인 대기 " + rows.length + "건";
+    for (const row of rows) {
+      const item = document.createElement("p");
+      item.className = "branch-check08";
+      item.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;overflow-wrap:anywhere";
+      item.textContent = row.label + " · 접수 " + row.id.slice(0,8) + " · " + row.masked + " · 끝 " + row.last4 +
+        " · " + new Date(row.created).toLocaleDateString("ko-KR") + " · 본인과 원장을 대면 대조한 후 입력하세요. 가입 번호만 정정되며 연결 승인은 별도입니다.";
+      const field = (label,type) => {
+        const input = document.createElement("input");
+        input.placeholder = label;
+        input.setAttribute("aria-label",label);
+        input.autocomplete = "off";
+        input.setAttribute("data-tn-draft-ignore","");
+        input.type = type;
+        input.className = type === "tel" ? "branch-check08-phone" : "branch-check08-code";
+        input.style.cssText = "min-height:44px;width:min(100%,22rem);min-width:0;box-sizing:border-box";
+        input.maxLength = type === "tel" ? 13 : 8;
+        item.append(input);
+        return input;
+      };
+      const code = field("회원 화면 확인 코드","text");
+      const phone = field("원장에 등록된 휴대전화 번호","tel");
+      const note = document.createElement("span");
+      item.append(note);
+      let busy = false;
+      function action(label, sendBack) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "small-button branch-check08-action";
+        button.style.cssText = "min-height:44px;width:min(100%,22rem);min-width:0;box-sizing:border-box;white-space:normal";
+        button.textContent = label;
+        button.onclick = async () => {
+          if (!live() || busy) return;
+          const digits = phone.value.replace(/[ -]/g,"");
+          if (!sendBack && (!/^[0-9a-f]{8}$/.test(code.value) || !/^01[0-9]{8,9}$/.test(digits))) {
+            note.textContent = "코드 8자리와 등록 번호를 확인하세요.";
+            return;
+          }
+          busy = true;
+          const args = {target_branch_id:row.branchId,finish_id:row.id,return_request:sendBack,
+            check_code:sendBack?null:code.value, registered_phone:sendBack?null:digits};
+          phone.value = code.value = "";
+          try {
+            await client.rpc("tn_check08_admin",args,{requireCurrentSession:true,retryAuth:false});
+            if (live()) await refresh();
+          } catch {
+            if (live()) note.textContent = "처리 결과를 확인하지 못했습니다. 새로 조회한 뒤 등록 정보와 코드를 확인해 주세요.";
+          } finally {busy = false;}
+        };
+        item.append(button);
+      }
+      action("본인 확인 후 번호 반영",false);
+      action("재확인 요청",true);
+      section.append(item);
+    }
+  } catch {
+    if (live()) section.textContent = "지점 확인 요청을 불러오지 못했습니다. 다시 조회해 주세요.";
+  }
 }

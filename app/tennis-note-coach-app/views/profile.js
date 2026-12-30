@@ -24,6 +24,7 @@ function renderCoachPushNotificationSettings() {
 }
 
 function renderCoachProfile() {
+  mountCoachOffers09();
   window.TennisNoteAdminAttendancePortal?.refresh(() => ({ profileId: state.liveProfileId || "", branchId: state.coach?.branchId || "" }));
   const name = currentCoachName();
   const profile = currentCoachProfile();
@@ -42,4 +43,145 @@ function renderCoachProfile() {
     if ($("#coachMemberMessage")) $("#coachMemberMessage").value = profile.memberMessage || "";
   }
   renderCoachSettlement();
+}
+
+let coachInbox09 = null;
+let coachInboxWatch09 = null;
+
+function coachInboxVisible09(screen, view) {
+  return !document.hidden && screen?.isConnected && !screen.hidden && view?.isConnected
+    && !view.hidden && view.classList.contains("is-active")
+    && document.body.dataset.activeView === "coachProfileView";
+}
+
+function mountCoachOffers09() {
+  const form = document.getElementById("coachProfileFormCard");
+  const screen = document.getElementById("coachAppScreen");
+  const view = document.getElementById("coachProfileView");
+  if (screen && view && coachInboxWatch09?.view !== view) {
+    coachInboxWatch09?.observer.disconnect();
+    const observer = new MutationObserver(() => {
+      if (!coachInboxVisible09(screen, view)) coachInbox09?.dispose();
+      else if (!coachInbox09) mountCoachOffers09();
+    });
+    observer.observe(screen, { attributes: true, attributeFilter: ["hidden"] });
+    observer.observe(view, { attributes: true, attributeFilter: ["class","hidden"] });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["data-active-view"] });
+    coachInboxWatch09 = { view, observer };
+  }
+  if (coachInbox09?.current() && coachInbox09.panel.nextElementSibling === form) return;
+  coachInbox09?.dispose();
+  document.getElementById("coachOffers09")?.remove();
+  if (!form || !coachInboxVisible09(screen, view) || !view.contains(form) || state.dataMode !== "live") return;
+
+  const client = window.TennisNoteDataClient;
+  const coach = state.coach;
+  const profile = state.liveProfileId;
+  const branch = coach?.branchId;
+  const role = coach?.coachRoleId;
+  const actor = coach?.authUserId;
+  if (!client?.rpc || !profile || !branch || !role || !actor || coach.coachRoleUserId !== profile) return;
+
+  function sessionKey() {
+    try {
+      const session = client.getSession?.();
+      return session?.access_token && client.sessionSubject?.(session) === actor ? session.access_token : null;
+    } catch {
+      return null;
+    }
+  }
+  const session = sessionKey();
+  if (!session) return;
+  const owner = { client, branch, actor, role, profile, session };
+  const panel = document.createElement("section");
+  panel.id = "coachOffers09";
+  panel.className = "form-card";
+  form.before(panel);
+  let busy = false;
+  let timer;
+  const listeners = new AbortController();
+  const observer = new MutationObserver(() => current());
+
+  function dispose() {
+    clearInterval(timer);
+    observer.disconnect();
+    listeners.abort();
+    panel.replaceChildren();
+    panel.remove();
+    if (coachInbox09?.panel === panel) coachInbox09 = null;
+  }
+
+  function current() {
+    const live = state.coach;
+    if (coachInbox09?.panel === panel && panel.isConnected && form.isConnected && !document.hidden
+        && !screen.hidden && !view.hidden && view.classList.contains("is-active")
+        && document.body.dataset.activeView === "coachProfileView" && view.contains(panel) && view.contains(form)
+        && state.dataMode === "live" && window.TennisNoteDataClient === owner.client
+        && state.liveProfileId === owner.profile && live?.coachRoleUserId === owner.profile
+        && live?.branchId === owner.branch && live?.coachRoleId === owner.role
+        && live?.authUserId === owner.actor && sessionKey() === owner.session) return true;
+    dispose();
+    return false;
+  }
+
+  coachInbox09 = { panel, current, dispose };
+  const options = { signal: listeners.signal };
+  window.addEventListener("pagehide", dispose, options);
+  window.addEventListener("storage", current, options);
+  window.addEventListener("focus", current, options);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    dispose();
+    document.addEventListener("visibilitychange", () => {
+      if (coachInboxVisible09(screen, view) && !coachInbox09 && form.isConnected) mountCoachOffers09();
+    }, { once: true });
+  }, options);
+  observer.observe(form.parentElement, { childList: true });
+
+  function button(label, version = null) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "small-button";
+    el.style.minHeight = "44px";
+    el.textContent = label;
+    el.onclick = event => {
+      if (!event.isTrusted || busy || !panel.contains(el) || !current()) return;
+      if (version && !window.confirm(el.previousElementSibling.textContent + "\n이 인계 요청을 수락하시겠습니까?")) return;
+      void refresh(version);
+    };
+    panel.append(el);
+  }
+
+  async function refresh(version) {
+    if (busy || !current()) return;
+    busy = true;
+    panel.textContent = "인계 요청 확인 중";
+    // Same-window sign-out does not fire storage events. Watch only while results are visible or pending.
+    timer ??= window.setInterval(current, 500);
+    try {
+      const rows = await owner.client.rpc("tn_receive09", {
+        offer_version: version, offer_branch: owner.branch
+      }, { requireCurrentSession: true, retryAuth: false });
+      if (!current()) return;
+      if (!Array.isArray(rows)) throw Error();
+      panel.replaceChildren();
+      if (!rows.length) panel.textContent = "현재 수락할 요청이 없습니다.";
+      for (const row of rows) {
+        if (!/^[a-f0-9]{64}$/.test(row.version) || !Number.isSafeInteger(row.tickets)
+          || !Number.isSafeInteger(row.units) || typeof row.accepted !== "boolean") throw Error();
+        const label = document.createElement("p");
+        label.textContent = row.day + " · 회원권 " + row.tickets + "개 · 잔여 " + row.units + "회";
+        panel.append(label);
+        if (row.accepted) label.append(" · 수락 완료, 관리자 확정 대기");
+        else button("인수 수락", row.version);
+      }
+    } catch {
+      if (!current()) return;
+      panel.textContent = "인계 상태를 확인해 주세요.";
+    } finally {
+      busy = false;
+    }
+    if (current()) button("인계 요청 다시 확인");
+  }
+  button("인계 요청 확인");
 }

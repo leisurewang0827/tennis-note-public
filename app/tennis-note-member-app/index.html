@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./assets/brand/app-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=78c1d3aab8894d99" />
+    <link rel="stylesheet" href="./styles.css?v=61b267810f32a9cc" />
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-bottom-sheet.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
@@ -84,14 +84,14 @@
             <div id="publicProductPreviewList" class="public-product-preview-list"></div>
             <small class="public-product-preview-note">선택한 시간은 로그인 후 다시 확인합니다. 결제 전에는 회원권이나 수업이 만들어지지 않습니다.</small>
             <button id="publicOnboardingExistingLogin" class="public-onboarding-existing-login" type="button">
-              이미 수업 중인 회원인가요? <strong>로그인</strong>
+              수업 선택 없이 <strong>회원가입 · 로그인</strong>
             </button>
           </section>
           <div id="publicOnboardingLoginActions" class="public-onboarding-login-actions" hidden>
-            <h2>로그인 수단을 선택하세요</h2>
+            <h2>회원가입 · 로그인</h2>
             <span id="memberRecentLoginBadge" class="recent-login-badge" hidden aria-live="polite"></span>
             <p id="publicOnboardingExistingMemberNote" class="public-onboarding-existing-note" hidden>
-              기존 계정으로 로그인해 주세요.
+              처음이라면 아래에서 가입하세요. 이미 가입했다면 처음 사용한 계정으로 로그인해 주세요.
             </p>
             <button class="provider naver" type="button" data-login-provider="네이버">네이버로 시작</button>
             <button class="provider kakao" type="button" data-login-provider="카카오">카카오로 시작</button>
@@ -907,7 +907,7 @@
       <div class="modal-backdrop"></div>
       <article class="change-modal-card identity-setup-card" role="dialog" aria-modal="true" aria-labelledby="identitySetupTitle">
         <p class="eyebrow">가입 정보 확인</p>
-        <h2 id="identitySetupTitle">내 프로필을 완성해 주세요</h2>
+        <h2 id="identitySetupTitle">가입 정보를 입력해 주세요</h2>
         <p>수업에 사용할 정보를 입력해 주세요.</p>
         <form id="identitySetupForm" class="identity-setup-form">
           <label>
@@ -917,7 +917,7 @@
           <label class="join-phone769" id="joinMobileRow769">
             <span>휴대전화 번호</span>
             <input id="joinMobile769" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="010-0000-0000" required data-tn-draft-ignore />
-            <small>지점 등록 정보와 대조할 때만 사용합니다. 기존 기록은 연결을 요청한 뒤 지점이 승인하면 표시됩니다.</small>
+            <small>지점 등록 정보와 대조할 때만 사용합니다. 기존 수업이 있다면 가입 후 내 정보 → 기존 회원권 · 수업 기록 연결에서 이용 지점을 선택하세요. 연결을 요청하면 지점 승인 후 기록이 표시됩니다.</small>
           </label>
           <label>
             <span>닉네임</span>
@@ -1426,7 +1426,7 @@
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.769&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.771&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -1483,7 +1483,7 @@
     <script defer src="./data/auth.js?v=e901bb72da77f4d3"></script>
     <script defer src="./data/sync.js?v=55c5c0fffded8a36"></script>
     <script defer src="./data/push.js?v=2154ca5fcf7c7143"></script>
-    <script defer src="./data/payment.js?v=7d87b9a2227825f8"></script>
+    <script defer src="./data/payment.js?v=b3d56a9a00aff00e"></script>
     <script defer src="./data/journal.js?v=1.0.634"></script>
     <script defer src="./data/tickets.js?v=member-native-e1c0e31eff4e"></script>
     <script defer src="./data/onboarding.js?v=1.0.634"></script>
@@ -1492,7 +1492,7 @@
     <script defer src="./ui/login-entry.js?v=1.0.634"></script>
     <script defer src="./storage.js?v=7a3f457ad11c9e89"></script>
     <script defer src="./actions/requests.js?v=7ff30850e2415874"></script>
-    <script defer src="./actions/enrollment.js?v=269bf12a85df5a53"></script>
+    <script defer src="./actions/enrollment.js?v=61f1f577d74811d1"></script>
     <script defer src="./actions/profile.js?v=1.0.634"></script>
     <script defer src="./actions/journal.js?v=1.0.634"></script>
     <script defer src="./actions/payment.js?v=1.0.634"></script>

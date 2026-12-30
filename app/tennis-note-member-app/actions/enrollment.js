@@ -187,7 +187,7 @@ async function openBranchLinkModal() {
   showBranchReviewState("none");
   clearBranchLinkVerification();
   clearBranchLinkRecords();
-  $("#joinDecision769").hidden=true;
+  eraseCheck08($("#joinDecision769"));
   $("#branchLinkAction").hidden=false;
   $("#joinDecision769").dataset.saved="";
   const selection = $("#branchLinkSelection");
@@ -399,6 +399,7 @@ function bindBranchLinkEvents() {
     showBranchReviewState("none");
     clearBranchLinkVerification();
     clearBranchLinkRecords();
+    eraseCheck08($("#joinDecision769"));
     closeAppModal("branchLinkModal");
   });
 }
@@ -531,8 +532,10 @@ async function submitIdentitySetup(event) {
 }
 
 // New accounts use the one saved contact. The former manual path is only for pre-769 accounts.
+let checkEpoch08=0;
 async function chooseSavedContact769(context) {
-  const current=()=>branchLinkContextCurrent(context);
+  const epoch=checkEpoch08;
+  const current=()=>epoch===checkEpoch08 && !document.hidden && navigator.onLine!==false && branchLinkContextCurrent(context);
   const panel=$("#joinDecision769");
   const box=$("#branchLinkVerification");
   const action=$("#branchLinkAction");
@@ -546,7 +549,7 @@ async function chooseSavedContact769(context) {
   try {
     const info=await joinChoices769(context.owner);
     if (!current()) return;
-    panel.dataset.saved=info.saved?"yes":"";
+    panel.dataset.saved=info.saved?"yes":"legacy";
     const option=info.choices.find(item=>item.branchId===context.branchId);
     status.textContent="";
     if (option?.status==="approved") {
@@ -556,7 +559,7 @@ async function chooseSavedContact769(context) {
     }
     if (info.saved) {
       action.hidden=true;
-      presentJoin769(panel,option||{label:"이용 지점",status:"none"},context.owner,current,true);
+      presentJoin769(panel,option||{branchId:context.branchId,label:"이용 지점",status:"none"},context.owner,current,true);
       return;
     }
     action.disabled=false;
@@ -592,9 +595,12 @@ function clearJoinPanels769() {
 }
 
 function resetJoin769() {
+  selectedBranch06 = null;
   joinRevision769++;
   joinRequest769 = null;
   joinPaint769 = null;
+  eraseCheck08($("#joinOffer769"));
+  eraseCheck08($("#joinDecision769"));
   joinBusy769 = null;
   clearJoinPanels769();
   if ($("#joinMobile769")) $("#joinMobile769").value = "";
@@ -642,10 +648,10 @@ function joinViewer769(owner) {
 }
 
 async function joinChoices769(owner) {
-  const meta = await owner.client.rpc("tn_my_join_options769", {}, {requireCurrentSession:true,retryAuth:false});
+  const meta = await owner.client.rpc("tn_options08", {}, {requireCurrentSession:true,retryAuth:false});
   if (!joinViewer769(owner) || meta?.profileId !== owner.profileId || typeof meta.saved !== "boolean"
     || !Array.isArray(meta.choices) || !meta.choices.every(row => row && typeof row.label === "string"
-      && typeof row.branchId === "string" && row.branchId && ["offer","pending","approved","rejected","unavailable"].includes(row.status))) {
+      && typeof row.branchId === "string" && row.branchId && ["none","offer","pending","approved","rejected","unavailable"].includes(row.status))) {
     throw new Error("review_unavailable");
   }
   return meta;
@@ -660,6 +666,7 @@ function presentJoin769(el, entry, owner, current, modal = false) {
   const title = entry.label || "이용 지점";
   el.hidden = false;
   el.replaceChildren(joinElement769("strong",title),message,buttons);
+  if (entry.status === "none") return void checkBranch08(message,buttons,entry,owner,current,refresh);
   if (entry.status === "offer") {
     message.textContent = "기존 회원권과 수업 기록을 연결할까요? 담당자가 본인을 확인한 뒤 연결됩니다.";
     const submit = joinButton769("연결 요청","primary-button",async () => {
@@ -703,6 +710,40 @@ function presentJoin769(el, entry, owner, current, modal = false) {
     if (entry.status === "pending") buttons.append(make("상태 확인",refresh));
   }
 }
+
+let selectedBranch06 = null;
+
+function linkedRows06(entry, rows) {
+  return entry.status === "approved" && rows?.branchId === entry.branchId && rows.status === "linked"
+    && ["tickets","lessons"].every(key => Array.isArray(rows[key])
+      && rows[key].every(row => row && (row.branchId === undefined || row.branchId === entry.branchId)));
+}
+
+function presentBranch06(packages, owner, current) {
+  if (!current()) return;
+  const active = packages.find(p => p.branchId === selectedBranch06?.id && selectedBranch06.owner === owner.profileId)
+    || packages[0];
+  selectedBranch06 = active ? {owner:owner.profileId, id:active.branchId} : null;
+  renderApproved769(active ? [active] : []);
+  if (packages.length < 2) return;
+  for (const node of document.querySelectorAll("[data-joined-panel]")) {
+    const label = joinElement769("label","이용 지점 ");
+    const picker = document.createElement("select");
+    picker.style.cssText = "min-height:44px;max-width:100%;font-size:16px";
+    for (const item of packages) picker.add(new Option(item.label,item.branchId));
+    picker.value = active.branchId;
+    picker.addEventListener("change", () => {
+      if (!current() || !picker.isConnected) return;
+      const next = packages.find(item => item.branchId === picker.value);
+      if (!next) return;
+      selectedBranch06 = {owner:owner.profileId,id:next.branchId};
+      presentBranch06(packages,owner,current);
+    });
+    label.append(picker);
+    node.prepend(label);
+  }
+}
+
 
 function renderApproved769(packages) {
   for (const node of document.querySelectorAll("[data-joined-panel]")) {
@@ -750,17 +791,17 @@ async function refreshJoin769() {
         const rows=await owner.client.rpc("tn_read_my_linked_branch_records",{target_branch_id:entry.branchId},
           {requireCurrentSession:true,retryAuth:false});
         if(!current())return;
-        if(rows?.branchId===entry.branchId && rows.status==="linked" && Array.isArray(rows.tickets) && Array.isArray(rows.lessons)) {
+        if(linkedRows06(entry,rows)) {
           approved.push({...entry,records:rows});
         }
-      } else if (entry.status==="offer" || entry.status==="pending" || entry.status==="rejected") {
+      } else if (entry.status==="none" || entry.status==="offer" || entry.status==="pending" || entry.status==="rejected") {
         const card=joinElement769("article","","join-card769");
         root.append(card);root.hidden=false;
         presentJoin769(card,entry,owner,()=>current()&&card.isConnected&&!card.hidden);
       }
     }
     if (!current()) return;
-    renderApproved769(approved);
+    presentBranch06(approved,owner,current);
     joinPaint769={owner,approved:approved.length>0,pending:info.choices.some(x=>x.status==="pending")};
   } catch {
     if(!current())return;
@@ -772,10 +813,85 @@ async function refreshJoin769() {
 
 function attachJoin769() {
   const update=()=>{if (state.profile?.profileCompletedAt && hasLiveMemberSession()) void refreshJoin769();};
+  const modal=$("#branchLinkModal");
+  const clear08=()=>{
+    ++joinRevision769;
+    ++checkEpoch08;
+    clearJoinPanels769();
+    clearBranchLinkRecords();
+    eraseCheck08($("#joinOffer769"));
+    eraseCheck08($("#joinDecision769"));
+  };
+  const resume08=()=>{
+    if (document.hidden || navigator.onLine===false) return;
+    update();
+    if (modal && !modal.hidden && $("#branchLinkSelection").value && $("#joinDecision769").dataset.saved!=="legacy") selectBranchForMemberLink();
+  };
+  if (modal) new MutationObserver(()=>{
+    if (modal.hidden) eraseCheck08($("#joinDecision769"));
+  }).observe(modal,{attributes:true,attributeFilter:["hidden"]});
+  window.addEventListener("pagehide",clear08);
   document.addEventListener("visibilitychange",()=>{
-    if(document.hidden) {++joinRevision769;clearJoinPanels769();$("#joinOffer769").hidden=true;clearBranchLinkRecords();}
-    else update();
+    if(document.hidden) clear08();
+    else resume08();
   });
-  window.addEventListener("offline",()=>{++joinRevision769;clearJoinPanels769();clearBranchLinkRecords();$("#joinOffer769").hidden=true;});
-  window.addEventListener("online",update);
+  window.addEventListener("offline",clear08);
+  window.addEventListener("online",resume08);
+}
+
+function eraseCheck08(panel) {
+  if (!panel) return;
+  for (const field of panel.querySelectorAll("input")) field.value = "";
+  panel.replaceChildren();
+  panel.hidden = true;
+}
+
+async function checkBranch08(message, buttons, entry, owner, current, refresh) {
+  const read = async (submit, phone = null, withdraw = false) => {
+    if (!current()) return;
+    buttons.replaceChildren();
+    message.textContent = submit ? "접수 결과 확인 중" : "접수 내역 확인 중";
+    try {
+      const result = await owner.client.rpc("tn_check08_member", {
+        target_branch_id: entry.branchId, submit_request: submit, corrected_phone:phone, withdraw_request:withdraw
+      }, {requireCurrentSession:true, retryAuth:false});
+      if (!current()) return;
+      if (result?.branchId !== entry.branchId) throw Error();
+      if (result.state === "received" && /^[a-f0-9]{8}$/.test(result.receipt) && /^[a-f0-9]{8}$/.test(result.code)) {
+        message.textContent = "확인 요청 접수 · 접수번호 " + result.receipt + " · 확인 코드 " + result.code + " · 지점에서 본인 확인 후 담당자에게 이 화면을 보여 주세요.";
+        buttons.append(joinButton769("요청 취소","small-button",()=>void read(false,null,true)));
+      } else if (result.state === "corrected") {
+        message.textContent = "가입 번호 확인이 끝났습니다. 상태 확인을 눌러 연결을 요청해 주세요. 지점 승인 뒤 기록이 표시됩니다.";
+      } else if (!submit && ["ready","returned","withdrawn"].includes(result.state)) {
+        message.textContent = (result.state === "returned" ? "지점에서 재확인을 요청했습니다. " : result.state === "withdrawn" ? "접수를 취소했습니다. " : "가입은 완료됐습니다. ") +
+          "지점에 등록한 이름과 번호를 확인해 주세요. 가입 번호가 다르면 정정할 번호를 입력하세요. 지점에서 대면 확인 후 가입용 번호만 수정합니다. 하루 최대 3회 접수, 정정 1회입니다.";
+        const input = joinElement769("input","");
+        input.type = "tel";
+        input.autocomplete = "off";
+        input.setAttribute("data-tn-draft-ignore","");
+        input.placeholder = "정정할 번호 (선택)";
+        input.setAttribute("aria-label","정정할 가입 번호");
+        input.maxLength = 13;
+        const send = joinButton769("지점에 확인 요청","primary-button",()=>{
+          if (send.disabled || !current()) return;
+          const digits = input.value.replace(/[ -]/g,"");
+          if (digits && !/^01(0[0-9]{8}|[16789][0-9]{7,8})$/.test(digits)) {
+            message.textContent = "휴대전화 번호를 확인해 주세요.";
+            input.focus();
+            return;
+          }
+          send.disabled = true;
+          input.value = "";
+          void read(true,digits || null);
+        });
+        buttons.append(input,send);
+        return;
+      } else throw Error();
+    } catch {
+      if (!current()) return;
+      message.textContent = "접수 상태를 확인하지 못했습니다. 다시 조회하거나 지점에 문의해 주세요.";
+    }
+    buttons.append(joinButton769("상태 확인","small-button",refresh));
+  };
+  await read(false);
 }

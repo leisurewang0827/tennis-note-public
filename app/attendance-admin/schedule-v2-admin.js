@@ -1345,13 +1345,13 @@
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
           target_to: dates[6],
-        }).catch(() => []),
+        }).catch(() => null),
         api.rpc?.("tn_schedule_v2_member_lesson_moves", {
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
           target_to: dates[6],
           target_admin_view: true,
-        }).catch(() => []),
+        }).catch(() => null),
         scheduleLaneTools?.readOriginRows?.(readOrigins, () => sequence === state.loadSequence
           && moveActor?.branchId === snapshot.branchId && matchesIntegrityContext(moveActor)),
       ]);
@@ -1375,7 +1375,7 @@
         window.attendanceEntry.fail(); return false;
       }
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
-      state.payload.operationDays = Array.isArray(operationDays) ? operationDays : [];
+      if (Array.isArray(operationDays)) state.payload.operationDays = operationDays;
       state.payload.memberMoves = Array.isArray(resolvedMoves) ? resolvedMoves : [];
       scheduleLaneTools?.useOrigins?.(originRows, readOrigins, () => matchesIntegrityContext(moveActor), {
         admin: true,
@@ -1399,7 +1399,13 @@
         void state.revisionWatcher?.check?.();
       }
       markV2Availability(true);
-      if (moveActor && !Array.isArray(originRows)) {
+      if (!Array.isArray(operationDays) || !Array.isArray(memberMoves)) {
+        const missing = [];
+        if (!Array.isArray(operationDays)) missing.push("운영일");
+        if (!Array.isArray(memberMoves)) missing.push("회원 수업 이동");
+        if (moveActor && !Array.isArray(originRows)) missing.push("변경 이력");
+        setStatus(missing.join(" · ") + " 조회 실패. 시간표를 새로고침해 주세요.", "warning", { retry: true });
+      } else if (moveActor && !Array.isArray(originRows)) {
         setStatus("변경·취소 이력을 불러오지 못했습니다. 다시 불러와 주세요.", "warning", { retry: true });
       } else {
         setStatus(`서버 저장 연결 · ${dateLabel(dates[0])}~${dateLabel(dates[6])}`, "success");

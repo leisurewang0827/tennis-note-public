@@ -6974,3 +6974,23 @@ html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status[da
 .coach-shell .today-task-tabs .today-task-tab span{white-space:nowrap}
 .coach-shell .today-task-section[aria-label="수업 변경 내역"] .makeup-alert-card {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;text-align:left;line-height:1.55}
 .coach-shell .today-task-section[aria-label="수업 변경 내역"] .makeup-alert-card span{white-space:normal;overflow-wrap:anywhere}
+
+/* Keep the named avatar shortcut and the labeled navigation tab. */
+.coach-shell .coach-context-bar #coachProfileButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  justify-content: center;
+}
+
+.coach-shell .coach-context-bar #coachProfileButton > #coachTopAvatar + span {
+  display: none;
+}
+
+/* Give the empty avatar a visible profile symbol. */
+.coach-shell #coachProfileButton #coachTopAvatar.is-empty:empty {
+  color: inherit;
+  background-image:
+    radial-gradient(circle at 50% 34%, currentColor 4px, transparent 4.5px),
+    radial-gradient(ellipse 9px 7px at 50% 82%, currentColor 95%, transparent 100%);
+}

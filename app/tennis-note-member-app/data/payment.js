@@ -413,6 +413,20 @@ async function cancelPendingPurchasePayment(paymentId = "", productTitle = "íšŒì
 }
 
 
+const latestPairQuoteRequests = new Map();
+
+function pairCheckoutAllowed(group, product) {
+  const profile = state.member?.profileId;
+  const members = group?.members;
+  if (!profile || !product.branchId || !group?.id || group.demoOnly || group.status !== "active"
+      || group.branchId !== product.branchId || group.profileId !== profile
+      || !Array.isArray(members) || members.length !== 2
+      || !members.every(member => member?.userId) || members[0].userId === members[1].userId
+      || !members.some(member => member.userId === profile && member.canPay === true)) return false;
+  if (group.paymentMode === "representative") return members.every(member => member.canPay === true);
+  return group.paymentMode === "separate";
+}
+
 async function refreshMemberGroupCheckoutQuote(product, options = {}) {
   if (Number(product.groupSize) !== 2 || isOneDayMembershipProduct(product)) return null;
   const client = window.TennisNoteDataClient;
@@ -428,16 +442,25 @@ async function refreshMemberGroupCheckoutQuote(product, options = {}) {
     await syncMemberGroupAccountFromServer(null, null, ownsGroupRead, setup.groupAccountId);
     if (!setup?.groupAccountId || state.groupAccount?.id !== setup.groupAccountId) throw new Error("group_account_not_available");
   }
-  if (!state.groupAccount?.id) throw new Error("group_account_not_available");
+  if (!pairCheckoutAllowed(state.groupAccount, product)) throw new Error("group_account_not_available");
   const quotedGroup = state.groupAccount;
   const reviewedTicket = purchaseFlowState().renewalTicketId;
-  const quote = await client.invokeFunction("portone-payment/quote", { body: {
-    branchId: product.branchId || null, productId: product.id, productKey: product.productCode || product.id,
-    groupAccountId: state.groupAccount.id,
-  } });
-  if (!ownsGroupRead() || state.groupAccount !== quotedGroup || reviewedTicket !== purchaseFlowState().renewalTicketId
-      || !pairRenewalGroupReady(product)) throw new Error("group_account_not_available");
-  if (!quote?.ok || quote.groupCollectionContractVersion !== 1 || quote.groupAccountId !== state.groupAccount.id) throw new Error("group_collection_quote_failed");
-  state.membershipPricingQuotes = { ...state.membershipPricingQuotes, [String(product.id)]: quote };
-  return quote;
+  const key = String(product.id);
+  const request = {};
+  latestPairQuoteRequests.set(key, request);
+  try {
+    const quote = await client.invokeFunction("portone-payment/quote", { body: {
+      branchId: product.branchId || null, productId: product.id, productKey: product.productCode || product.id,
+      groupAccountId: state.groupAccount.id,
+    } });
+    if (latestPairQuoteRequests.get(key) !== request || !pairCheckoutAllowed(quotedGroup, product)
+        || !ownsGroupRead() || state.groupAccount !== quotedGroup || reviewedTicket !== purchaseFlowState().renewalTicketId
+        || !pairRenewalGroupReady(product)) throw new Error("group_account_not_available");
+    if (!quote?.ok || quote.groupCollectionContractVersion !== 1 || quote.groupAccountId !== state.groupAccount.id
+        || quote.mode !== quotedGroup.paymentMode) throw new Error("group_collection_quote_failed");
+    state.membershipPricingQuotes = { ...state.membershipPricingQuotes, [String(product.id)]: quote };
+    return quote;
+  } finally {
+    if (latestPairQuoteRequests.get(key) === request) latestPairQuoteRequests.delete(key);
+  }
 }
