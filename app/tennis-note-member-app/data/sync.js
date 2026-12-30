@@ -332,8 +332,13 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
   if (home) context.key = `home:${context.key}`;
   const { profileId, week, workspaceEndDate, key: cacheKey } = context;
   if (!client?.rpc || !client.getSession?.()?.access_token || !profileId) return false;
+  const operationScope = JSON.stringify([profileId, state.member?.branchId || ""]);
+  if (state.scheduleOperationScope !== operationScope) {
+    state.scheduleOperationDays = [];
+    state.scheduleOperationScope = operationScope;
+  }
   const cached = home ? null : memberScheduleMemory.workspaceEntry;
-  if (!options.force && cached?.key === cacheKey && Date.now() - cached.loadedAt < 10_000) {
+  if (!options.force && cached?.key === cacheKey && cached.operationScope === operationScope && Date.now() - cached.loadedAt < 10_000) {
     if (requestId !== memberScheduleMemory.sequence) return false;
     const identityIssue = memberScheduleIdentityIssue(cached.workspace, cached.integrity, profileId);
     if (identityIssue) return rejectMemberScheduleIdentity(identityIssue, cached.integrity);
@@ -353,6 +358,8 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
   }
   try {
     let homeResult = null;
+    const operationBranch = state.member?.branchId || "";
+    const operationMember = state.member;
     const [workspace, releasedMakeupSlots, oneDaySlots, ownOneDayBookingIds, integrity] = await Promise.all([
       home ? loadMemberHomeScheduleWorkspace(client, context, () => requestId === memberScheduleMemory.sequence
         && String(state.member?.profileId || "") === String(profileId)
@@ -371,19 +378,29 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
     await hydrateMemberWorkspaceSessionSnapshots(client, workspace, profileId);
     if (requestId !== memberScheduleMemory.sequence) return false;
     const branchIds = [...new Set((workspace.branches || []).map((branch) => branch.id).filter(Boolean))];
-    const operationDays = (await Promise.all(branchIds.map((branchId) => (
+    const operationRows = await Promise.all(branchIds.map((branchId) => (
       client.rpc("tn_schedule_v2_operation_days_between", {
         target_branch_id: branchId,
         target_from: week.startDate,
         target_to: workspaceEndDate,
-      }).catch(() => [])
-    )))).flat();
+      }).catch(() => null)
+    )));
     if (requestId !== memberScheduleMemory.sequence) return false;
-    workspace.operationDays = operationDays;
     if (home && options.homeReadKey && options.homeReadKey !== memberHomeScheduleReadKey(profileId)) return false;
-    state.scheduleOperationDays = operationDays;
     const identityIssue = memberScheduleIdentityIssue(workspace, integrity, profileId);
     if (identityIssue) return rejectMemberScheduleIdentity(identityIssue, integrity);
+    if (state.member !== operationMember || String(state.member?.profileId || "") !== String(profileId)
+        || (state.member?.branchId || "") !== operationBranch) {
+      if (state.scheduleOperationScope === operationScope) state.scheduleOperationDays = [];
+      return false;
+    }
+    const incompleteDays = !operationRows.every(Array.isArray);
+    const operationDays = incompleteDays
+      ? (Array.isArray(workspace.operationDays) ? workspace.operationDays : [])
+      : operationRows.flat();
+    workspace.operationDays = operationDays;
+    state.scheduleOperationDays = operationDays;
+    if (incompleteDays) showToast("운영일 조회에 실패했습니다. 시간표를 새로고침해 주세요.");
     if (!home && memberHomeScheduleSnapshot) {
       const currentRows = new Map(workspace.lessons.map((lesson) => [String(lesson.id), lesson]));
       const changed = memberHomeScheduleSnapshot.ticketKey !== memberHomeScheduleTicketKey(workspace.tickets)
@@ -397,8 +414,9 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
       if (changed) memberHomeScheduleSnapshot = null;
     }
     const confirmed = {
+      operationScope,
       key: cacheKey,
-      loadedAt: Date.now(),
+      loadedAt: incompleteDays ? 0 : Date.now(),
       workspace,
       releasedMakeupSlots: Array.isArray(releasedMakeupSlots) ? releasedMakeupSlots : [],
       oneDaySlots: Array.isArray(oneDaySlots) ? oneDaySlots : [],

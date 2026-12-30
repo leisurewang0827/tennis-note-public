@@ -6,6 +6,11 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 function paymentRequestDisplay(request = {}) {
+  const paymentState = String(request.serverStatus || request.status || "").trim().toLowerCase();
+  if (paymentState === "cancelled" || paymentState === "refunded") {
+    const label = paymentState === "refunded" ? "환불 완료" : "결제 취소";
+    return { period: label, status: label, note: "", tone: "wait" };
+  }
   const safeStatus = safePaymentHistoryStatus(request.status);
   const groupStatus = groupPaymentStatusText(request.fulfillmentState);
   if (groupStatus) return { period: "결제 완료", status: groupStatus, note: "결제 금액은 확인되었습니다. 다시 결제하지 마세요.", tone: request.fulfillmentState === "fulfilled" ? "done" : "wait" };

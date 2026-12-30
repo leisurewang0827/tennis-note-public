@@ -222,6 +222,11 @@ async function syncCoachScheduleV2(options = {}) {
     target_branch_id: branchId, target_from: week.startDate, target_to: week.endDate, target_event: event,
   });
   const cacheKey = `${moveProfile}:${moveActor.coachRoleId}:${branchId}:${week.startDate}:${syncRange.startDate}:${syncRange.endDate}`;
+  const operationScope = JSON.stringify([moveProfile, moveRole, branchId]);
+  if (state.scheduleOperationScope !== operationScope) {
+    state.scheduleOperationDays = [];
+    state.scheduleOperationScope = operationScope;
+  }
   const cached = coachScheduleV2WorkspaceCache;
   if (!options.force && cached?.key === cacheKey && Array.isArray(cached.originRows) && Date.now() - cached.loadedAt < 10_000) {
     const verified = cached.pastAbsenceScope?.sameIdentity?.() && activateCoachPastAbsenceScope(pastAbsenceScope, cached.workspace?.branchId);
@@ -244,7 +249,7 @@ async function syncCoachScheduleV2(options = {}) {
         target_branch_id: branchId,
         target_from: week.startDate,
         target_to: week.endDate,
-      }).catch(() => []),
+      }).catch(() => null),
       client.selectRows("tn_lesson_change_requests", {
         select: "id,lesson_id,requester_user_id,requested_lesson_date,requested_start_time,reason,policy_window,policy_snapshot,policy_revision,status,original_lesson_date,original_start_time,reviewed_note,deducted_sessions,decided_at,created_at,updated_at",
         filters: { status: "pending" },
@@ -308,7 +313,16 @@ async function syncCoachScheduleV2(options = {}) {
     }
     workspace.closedHistoryRows = verifiedPastScope ? await coachLoadClosedAbsenceHistory(client, workspace, pastAbsenceScope) : null;
     if (requestId !== coachScheduleV2RequestSequence) return false;
-    workspace.operationDays = Array.isArray(operationDays) ? operationDays : [];
+    if (state.coach !== moveActor || state.liveProfileId !== moveProfile
+        || state.coach?.branchId !== branchId || state.coach?.coachRoleId !== moveRole
+        || workspace.branchId !== branchId || workspace.actor?.userId !== moveProfile
+        || workspace.actor?.coachRoleId !== moveRole) return false;
+    const incompleteDays = !Array.isArray(operationDays);
+    if (!incompleteDays) workspace.operationDays = operationDays;
+    else {
+      if (!Array.isArray(workspace.operationDays)) workspace.operationDays = [];
+      showToast("운영일 조회에 실패했습니다. 시간표를 새로고침해 주세요.");
+    }
     workspace.changes759 = changes759?.actor === moveProfile && changes759?.coach === moveRole && changes759?.branch === branchId
       && workspace.actor?.userId === moveProfile && workspace.actor?.coachRoleId === moveRole && workspace.branchId === branchId
       && Array.isArray(changes759.rows) ? {...changes759,week:week.startDate} : null;
@@ -333,7 +347,7 @@ async function syncCoachScheduleV2(options = {}) {
       originRows: safeOrigins,
       originWeek: week.startDate,
       key: cacheKey,
-      loadedAt: Date.now(),
+      loadedAt: incompleteDays ? 0 : Date.now(),
       workspace,
       oneDayRows: Array.isArray(oneDayRows) ? oneDayRows : [],
       roster,

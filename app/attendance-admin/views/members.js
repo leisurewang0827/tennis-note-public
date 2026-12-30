@@ -1398,7 +1398,9 @@ async function showChecks08(queue, client, branch, branches, current, refresh) {
     window.clearInterval(timer);
     for (const input of section.querySelectorAll("input")) input.value = "";
     section.replaceChildren();
-    section.remove();
+    if (section.isConnected && current()) {
+      section.textContent = "지점 확인 요청은 위의 새로 조회 버튼으로 다시 확인해 주세요.";
+    } else section.remove();
   }
   function live() {
     if (controller.signal.aborted || !section.isConnected || document.hidden ||
@@ -1474,7 +1476,7 @@ async function showChecks08(queue, client, branch, branches, current, refresh) {
             await client.rpc("tn_check08_admin",args,{requireCurrentSession:true,retryAuth:false});
             if (live()) await refresh();
           } catch {
-            if (live()) note.textContent = "처리 결과를 확인하지 못했습니다. 새로 조회한 뒤 등록 정보와 코드를 확인해 주세요.";
+            if (live()) note.textContent = "처리 결과가 확인되지 않았습니다. 먼저 위에서 새로 조회하세요. 같은 접수번호가 남아 있으면 담당 지점과 회원 화면의 코드, 원장 번호를 대조하세요. 정보가 다르면 재확인 요청을 선택하세요.";
           } finally {busy = false;}
         };
         item.append(button);
@@ -1484,6 +1486,6 @@ async function showChecks08(queue, client, branch, branches, current, refresh) {
       section.append(item);
     }
   } catch {
-    if (live()) section.textContent = "지점 확인 요청을 불러오지 못했습니다. 다시 조회해 주세요.";
+    if (live()) section.textContent = "지점 확인 요청 건수는 확인되지 않았습니다. 담당 지점을 선택하고 위에서 새로 조회해 주세요.";
   }
 }

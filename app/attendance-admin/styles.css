@@ -3160,6 +3160,12 @@ body[data-operations-role="coach"] #membersView .member-directory-table {
   background: var(--paper);
 }
 
+#membersView .member-directory-table .member-name-column .member-link-button > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 #membersView .member-directory-table .member-name-column {
   position: sticky;
   left: var(--member-select-width);
@@ -3336,6 +3342,7 @@ body[data-operations-role="coach"] #membersView .member-directory-table {
 .member-payment-method-column,
 .member-payment-amount-column,
 .member-settlement-column,
+.member-coach-column,
 .member-partner-column {
   min-width: 92px;
   white-space: nowrap;
