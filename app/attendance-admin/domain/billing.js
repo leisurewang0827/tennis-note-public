@@ -113,11 +113,23 @@ function adminSettlementHistoryScope() {
   return { branchId: String(activeOperationBranchId() || ""), coachRoleId: String(adminSettlementHistory.coachRoleId || ""), settlementMonth: `${state.billingMonth}-01` };
 }
 
+// The current policy RPC only accepts approved, employed roles. Historical confirmations keep their own scope.
+function adminLiveSettlementRole(coach) {
+  return Boolean(coach.serverRoleId && coach.branchId === activeOperationBranchId()
+    && coach.status === "active" && coach.approvalStatus === "approved"
+    && coach.employmentStatus === "active" && !coach.archivedAt && !coach.deletedAt);
+}
+
+function adminLiveSettlementCoaches() {
+  return operationBranchCoaches().filter(adminLiveSettlementRole);
+}
+
 function adminSettlementHistoryCoaches() {
   const branchId = activeOperationBranchId();
   const entries = operationBranchCoaches().filter((coach) => coach.serverRoleId && coach.branchId === branchId && coach.status !== "inactive");
   if (new Set(entries.map((coach) => String(coach.serverRoleId))).size !== entries.length) return [];
-  return entries;
+  return entries.map((coach) => !coach.archivedAt && coach.employmentStatus !== "archived" ? coach
+    : { ...coach, name: (coach.name || "코치") + " (보관)" });
 }
 
 function adminSettlementHistoryScopeKey(scope = adminSettlementHistoryScope()) {

@@ -274,7 +274,7 @@ function coachModeTone(coach) {
 }
 
 function coachSignupLabel(coach) {
-  return coach.accountLinked ? "회원가입 완료" : "회원가입 전";
+  return coach.accountLinked ? "계정 연결 완료" : "계정 연결 확인 필요";
 }
 
 function coachSignupTone(coach) {
@@ -296,7 +296,7 @@ function coachApprovalTone(coach) {
 }
 
 function coachAccountDetail(coach) {
-  if (!coach.accountLinked) return "가입 후 같은 휴대전화 번호로 자동 연결됩니다.";
+  if (!coach.accountLinked) return "가입했어도 미연결일 수 있습니다. 관리자가 본인 확인 후 처리합니다.";
   const providerLabels = {
     kakao: "카카오",
     "custom:kakao": "카카오",

@@ -380,6 +380,7 @@ function openBankTransferInstructions(preparedPayment = {}, product = {}, amount
   if ($("#bankTransferCustomInstructions")) {
     $("#bankTransferCustomInstructions").textContent = account.instructions || "신청자 이름으로 입금해 주세요.";
   }
+  installBankReport793(preparedPayment);
   openAppSheet("bankTransferInstructionsSheet", { initialFocus: "#copyBankTransferAccountButton" });
 }
 
@@ -426,7 +427,8 @@ function closePaymentConfirmationModal() {
 }
 
 function openPaymentConfirmationModal({ product, paymentId, preparedPayment, methodId, sdk }) {
-  const enforcedMethodId = paymentMethodIdForRequest(methodId);
+  if (!confirmedGatewayMethod(methodId)) throw new Error("payment_channel_not_ready");
+  const enforcedMethodId = methodId;
   preparedPaymentContext = { product, paymentId, preparedPayment, methodId: enforcedMethodId, sdk };
   const modal = $("#paymentConfirmationModal");
   if (!modal) return;

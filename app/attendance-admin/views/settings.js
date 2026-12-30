@@ -773,7 +773,7 @@ function renderCoaches() {
   target.innerHTML = `
     <div class="coach-status-summary">
       <strong>근무 중 ${activeCoaches.length}명</strong>
-      <span>회원가입 ${signedUpCount}명</span>
+      <span>계정 연결 ${signedUpCount}명</span>
       <span>승인 완료 ${approvedCount}명</span>
       ${inactiveCoaches.length ? `<span>종료·보관 ${inactiveCoaches.length}명</span>` : ""}
     </div>` + (visibleCoaches.length ? visibleCoaches
@@ -794,7 +794,8 @@ function renderCoaches() {
             <div class="coach-auth-badges">
               ${badge(coachSignupTone(coach), coachSignupLabel(coach))}
               ${badge(coachApprovalTone(coach), coachApprovalLabel(coach))}
-              ${operationsRole() === "admin" && coach.loginCandidateUserId && editKey ? `<button class="small-button" type="button" data-reconcile-coach-login="${escapeHtml(editKey)}">가입 계정 연결</button>` : ""}
+              ${privateCoachReady07(coach) && editKey ? '<button class="small-button" type="button" data-coach-signup07 aria-expanded="false">' + (coachSignupPending07.has(coach.serverRoleId) ? "연결 상태 확인" : "가입 계정 확인") + '</button>' : ""}
+              ${operationsRole() === "admin" && !showingInactive && !coach.accountLinked && coach.approvalStatus === "pending" ? badge("neutral", "승인 후 연결") : ""}
               ${operationsRole() === "admin" && !coach.accountLinked && coach.loginCandidateCount > 1 ? badge("warn", "연결 후보 확인 필요") : ""}
             </div>
             <span>${escapeHtml(getCoachAvailabilitySummary(coach.id))}${breakCount ? ` · 브레이크 ${breakCount}개` : ""}</span>

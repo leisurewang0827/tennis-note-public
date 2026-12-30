@@ -290,6 +290,11 @@ async function completePreparedPayment() {
   const requestedPaymentId = context.paymentId;
   const pairScope = pairAttemptScope(product);
   const methodId = paymentMethodIdForRequest(context.methodId);
+  if (methodId !== context.methodId || !confirmedGatewayMethod(methodId)) {
+    const alert = $("#paymentConfirmationMessage");
+    if (alert) alert.textContent = "결제수단 설정이 변경되었습니다. 창을 닫고 결제수단을 다시 확인해 주세요.";
+    return;
+  }
   let preparedPayment = context.preparedPayment || null;
   const method = paymentMethodDefinition(methodId);
   const paymentAmount = purchasePaymentAmount(product, methodId);
@@ -365,6 +370,13 @@ async function completePreparedPayment() {
       return;
     }
     if (!Number.isSafeInteger(preparedPayment.amount) || preparedPayment.amount !== paymentAmount) throw new Error("product_price_mismatch");
+    if ((preparedPayment.method && preparedPayment.method !== methodId)
+      || !confirmedGatewayMethod(methodId)) {
+      if (pairScope) return readPairOrderOnce(context, ownsScreen);
+      if (button) button.disabled = true;
+      if (message) message.textContent = "결제수단이 일치하지 않아 결제창을 열지 않았습니다. 결제 내역에서 대기 주문을 확인해 주세요.";
+      return;
+    }
     if (message) message.textContent = "결제창을 여는 중입니다.";
     if (!ownsScreen() || context.awaitingGateway) return;
     if (resume && (!pairResumeCurrent(resume, product) || effectivePaymentId !== resume.originalKey

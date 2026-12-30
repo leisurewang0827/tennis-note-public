@@ -220,6 +220,7 @@ function renderProducts() {
               ${pass.note ? `<small>${escapeHtml(pass.note)}</small>` : ""}
               ${pass.receiptPaymentId ? `<button class="small-button" type="button" data-member-receipt="${escapeHtml(pass.receiptPaymentId)}">영수증 확인</button><small role="status"></small>` : ""}
             </details>` : ""}
+            ${pass.isPaymentRequest && pass.bankReportId ? bankReportButton793(pass.bankReportId,pass.reported793) : ""}
             ${pass.cancellable ? `<button class="small-button danger-button" type="button" data-cancel-pending-purchase="${escapeHtml(pass.paymentId)}" data-pending-purchase-title="${escapeHtml(pass.title || "회원권")}" ${pendingPaymentCancelInFlight.has(pass.paymentId) ? "disabled" : ""}>${pendingPaymentCancelInFlight.has(pass.paymentId) ? "취소 중" : "대기 취소"}</button>` : ""}
           </article>`,
       )

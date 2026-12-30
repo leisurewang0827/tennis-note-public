@@ -146,6 +146,8 @@ function membershipPassRecords() {
       tone: display.tone,
       paymentId: request.paymentId || "",
       productId: request.productId || "",
+      bankReportId: request.serverSynced && request.canReport793 && Date.parse(request.depositDueAt) > Date.now() ? request.serverPaymentId : "",
+      reported793: request.reported793 === true,
       cancellable: request.cancellable === true && Boolean(request.paymentId),
     };
   });

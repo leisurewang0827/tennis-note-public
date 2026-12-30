@@ -414,27 +414,196 @@ async function saveCoachLaneOrder() {
   }
 }
 
-async function reconcileCoachLogin(coachKey) {
-  const coach = coachForStaffEditKey(coachKey);
+// 공개·비공개 연락처 대조는 서버 한 경로로 제한한다. 결과가 불분명한 연결은 같은 화면에서 다시 제출하지 않는다.
+const coachSignupPending07 = new Set();
+let closeCoachSignup07 = null;
+
+function privateCoachReady07(coach) {
+  return !!coach && !adminLocalPreviewMode && operationsRole() === "admin"
+    && coach.accountLinked === false && Number.isInteger(coach.loginCandidateCount) && coach.loginCandidateCount >= 0 && coach.loginCandidateCount <= 1
+    && coach.employmentStatus === "active" && coach.approvalStatus === "approved"
+    && !coach.archivedAt && !coach.deletedAt && !!coach.serverUserId
+    && !!coach.branchId && coach.branchId === activeOperationBranchId();
+}
+
+function reconcileCoachLogin(event, button) {
+  if (!event.isTrusted) return;
+  const row = button.closest("[data-coach-row]");
+  const key = row?.dataset.coachRow;
+  if (!key || button.closest("#coachRows") !== $("#coachRows")) return;
+  const coach = coachForStaffEditKey(key);
   const client = window.TennisNoteDataClient;
-  if (!coach?.serverRoleId || !coach.loginCandidateUserId || !client?.rpc || operationsRole() !== "admin") {
-    showToast("코치 계정을 정확히 식별하지 못했습니다. 목록을 새로고침한 뒤 다시 확인해주세요.");
+  const profile = adminImportAuthState.profile;
+  const subject = adminImportAuthState.user?.id;
+  const actor = profile?.id;
+  const branch = coach?.branchId;
+  const role = coach?.serverRoleId;
+  const owner = coach?.serverUserId;
+  const name = coach?.name;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!privateCoachReady07(coach) || ![actor, subject, branch, role, owner].every(id => uuid.test(id))
+      || key !== "role:" + role || !name || !client?.rpc || !client?.selectRows) {
+    showToast("현재 지점과 코치 정보를 다시 확인해 주세요.");
     return;
   }
-  if (!window.confirm(`${coach.name} 코치의 가입 계정을 연결할까요?`)) return;
-  try {
-    await client.rpc("tn_admin_reconcile_coach_login", {
-      target_coach_role_id: coach.serverRoleId,
-      source_signup_user_id: coach.loginCandidateUserId,
-      target_reason: "관리자 코치 가입 계정 연결",
-    });
-    await refreshCoachStaffData();
-    const saved = coaches.find((item) => item.serverRoleId === coach.serverRoleId);
-    if (!saved?.accountLinked) throw new Error("coach_login_reconciliation_verification_failed");
-    renderCoaches();
-    showToast(`${coach.name} 코치 계정 연결 완료`);
-  } catch (error) {
-    showToast(`코치 계정 연결 실패: ${error?.payload?.code || error?.message || "server_error"}`);
+  const branchName = activeOperationBranchName();
+  const token = client.getSession?.()?.access_token;
+  const args = { target_branch_id: branch, target_coach_role_id: role };
+  const opts = { requireCurrentSession: true, retryAuth: false };
+  const panel = button.closest('[data-settings-panel="coach"]');
+  const view = button.closest('#settingsView');
+  function current() {
+    const session = client.getSession?.();
+    return client === window.TennisNoteDataClient && token && session?.access_token === token
+      && (client.sessionSubject?.(session) || session.user?.id) === subject
+      && (!session.user?.id || session.user.id === subject)
+      && adminImportAuthState.user?.id === subject && !adminImportAuthState.loading
+      && adminImportAuthState.profile === profile && profile.id === actor
+      && (!profile.auth_user_id || profile.auth_user_id === subject)
+      && (!profile.status || profile.status === "active") && adminApprovalReady()
+      && privateCoachReady07(coach) && coachForStaffEditKey(key) === coach
+      && coach.serverRoleId === role && coach.serverUserId === owner && coach.name === name
+      && coach.branchId === branch && activeOperationBranchName() === branchName
+      && !!branchName && branchName !== "전체 지점"
+      && state.view === "settings" && state.settingsTab === "coach"
+      && !document.hidden && navigator.onLine && view?.classList.contains("is-active")
+      && panel?.contains(row) && row.contains(button) && row.dataset.coachRow === key
+      && button.isConnected && !button.closest("[hidden]") && !button.disabled
+      && !document.querySelector("#coachStaffModal:not([hidden])");
+  }
+  return openCandidate();
+  async function openCandidate() {
+    if (!current()) return;
+    if (closeCoachSignup07) {
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      closeCoachSignup07();
+      if (expanded) return;
+    }
+    const area = document.createElement("div");
+    area.className = "coach-signup07-panel";
+    area.dataset.tnDraftIgnore = "true";
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    const choose = document.createElement("button");
+    choose.type = "button";
+    choose.hidden = true;
+    choose.className = "small-button";
+    choose.textContent = "일치 계정 선택";
+    area.append(status, choose);
+    row.append(area);
+    button.setAttribute("aria-expanded","true");
+    button.textContent = "닫기";
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let version = "";
+    let sending = false;
+    function close() {
+      if (signal.aborted) return;
+      controller.abort();
+      observer.disconnect();
+      clearInterval(timer);
+      version = "";
+      area.remove();
+      button.textContent = coachSignupPending07.has(role) ? "연결 상태 확인" : "가입 계정 확인";
+      button.setAttribute("aria-expanded","false");
+      if (closeCoachSignup07 === close) closeCoachSignup07 = null;
+    }
+    closeCoachSignup07 = close;
+    const active = () => closeCoachSignup07 === close && current() && area.parentElement === row;
+    const check = () => { if (!active()) close(); };
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") { close(); button.focus(); }
+    }, {signal});
+    const observer = new MutationObserver(check);
+    observer.observe(view,{subtree:true,attributes:true,attributeFilter:["hidden","class"],childList:true});
+    const timer = setInterval(check,500);
+    for (const type of ["pagehide", "offline"]) window.addEventListener(type, close, {signal});
+    window.addEventListener("storage", e => {
+      if (e.key === null || e.key === client.authStorageKey) close();
+    }, {signal});
+    document.addEventListener("visibilitychange",close,{signal});
+    const matches = dto => dto?.ok === true && dto.approvalStatus === "approved" && dto.branchId === branch && dto.coachRoleId === role;
+    const read = () => client.rpc("tn_admin_coach_signup_candidate787", args, opts);
+    const uncertain = "연결 결과를 확인하지 못했습니다. 다시 연결하지 말고 목록을 새로고침해 주세요.";
+    const hold = "연결할 계정을 확인할 수 없습니다. 지점과 가입 정보를 확인해 주세요.";
+    const linked = dto => matches(dto) && dto.state === "linked";
+    const validVersion = dto => matches(dto) && dto.state === "candidate"
+      && typeof dto.matchVersion === "string" && /^[0-9a-f]{64}$/.test(dto.matchVersion)
+      && Object.keys(dto).every(k => ["ok","approvalStatus","state","branchId","coachRoleId","matchVersion"].includes(k));
+    async function syncLinked() {
+      const updated = await refreshCoachStaffData({
+        current: active,
+        accept: (roles, users, links) => {
+          const targets = roles.filter(r => r.id === role);
+          const saved = targets[0];
+          const user = users.find(u => u.id === saved?.user_id);
+          return targets.length === 1 && saved.branch_id === branch
+            && saved.status === coach.approvalStatus && saved.employment_status === "active"
+            && !saved.archived_at && !saved.deleted_at && uuid.test(saved.user_id) && saved.user_id !== owner
+            && user?.status === "active" && user.role === "coach" && !user.merged_into_user_id
+            && !!(user.auth_user_id || links.some(l => l.user_id === saved.user_id));
+        },
+      });
+      if (!updated || closeCoachSignup07 !== close) return false;
+      const now = client.getSession?.();
+      if (client !== window.TennisNoteDataClient || now?.access_token !== token
+          || profile !== adminImportAuthState.profile || profile.id !== actor || !adminApprovalReady()
+          || subject !== adminImportAuthState.user?.id || branch !== activeOperationBranchId()
+          || document.hidden || !area.isConnected || state.view !== "settings" || state.settingsTab !== "coach") return false;
+      const refreshed = coachForStaffEditKey(key);
+      if (!refreshed?.accountLinked || refreshed.serverUserId === owner || refreshed.branchId !== branch
+          || refreshed.approvalStatus !== "approved") return false;
+      coachSignupPending07.delete(role);
+      close();
+      renderCoaches();
+      showToast("코치의 계정 연결 상태를 확인했습니다.");
+      return true;
+    }
+    status.textContent = "가입 계정을 확인하고 있습니다.";
+    try {
+      const dto = await read();
+      if (!active()) return;
+      if (linked(dto)) {
+        coachSignupPending07.add(role);
+        if (!(await syncLinked()) && active()) status.textContent = uncertain;
+        return;
+      }
+      if (coachSignupPending07.has(role)) { status.textContent = uncertain; return; }
+      if (!validVersion(dto)) {
+        status.textContent = hold;
+        return;
+      }
+      version = dto.matchVersion;
+      status.textContent = "일치하는 가입 계정 1개 · 가입 화면에서 본인과 지점을 직접 확인하세요.";
+      choose.hidden = false;
+    } catch {
+      if (active()) status.textContent = "가입 계정을 조회하지 못했습니다. 잠시 후 다시 확인해 주세요.";
+      return;
+    }
+    choose.addEventListener("click", async pick => {
+      if (!pick.isTrusted || !active() || !version || sending || coachSignupPending07.has(role)) return;
+      if (!window.confirm("[" + branchName + "] " + name + " 코치와 선택한 가입자가 같은 사람임을 직접 확인했나요?\n연결하면 이 지점의 기존 수업에 접근할 수 있습니다.")) return;
+      if (!active() || !version || sending || coachSignupPending07.has(role)) return;
+      sending = true;
+      choose.hidden = true;
+      status.textContent = "연결 결과를 확인하고 있습니다.";
+      try {
+        const op = crypto.randomUUID();
+        coachSignupPending07.add(role);
+        const dto = await client.rpc("tn_admin_connect_coach_signup787", {
+          ...args, expected_match_version:version, confirmed_same_person:true, target_operation_id:op,
+        }, opts);
+        version = "";
+        if (!active()) return;
+        if (!matches(dto) || dto.linked !== true || dto.operationId !== op || typeof dto.idempotent !== "boolean") throw new Error();
+        const fresh = await read();
+        if (!active()) return;
+        if (!linked(fresh) || !await syncLinked()) throw new Error();
+      } catch {
+        version = "";
+        if (active()) status.textContent = uncertain;
+      }
+    }, {signal});
   }
 }
 

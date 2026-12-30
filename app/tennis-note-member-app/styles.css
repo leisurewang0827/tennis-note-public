@@ -4348,6 +4348,9 @@ button.purchase-timetable-cell {
 
 .bank-transfer-instructions {
   display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
   gap: 14px;
 }
 

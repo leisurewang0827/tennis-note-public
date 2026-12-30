@@ -438,6 +438,34 @@ async function loadDiscountMemberIssues() {
   }
 }
 
+// Reconcile a bank approval against this exact row after an authenticated reload.
+async function receiptMessage795(result, item, owns) {
+  const unknown = "입금 처리 결과를 확인할 수 없습니다. 다시 승인하지 말고 수납 내역을 새로 확인하세요.";
+  if (!owns()) return;
+  let fresh = false;
+  try { fresh = await loadServerPaymentsIntoBilling({silent:true,force:true,inboxOwns:owns}); } catch {}
+  if (!owns()) return;
+  const rows = billings.filter(x=>x.serverPaymentId===item.serverPaymentId && x.providerPaymentId===item.providerPaymentId);
+  const row = rows[0];
+  if (!fresh || rows.length !== 1 || row.branchId!==item.branchId || row.serverUserId!==item.serverUserId ||
+      row.method!=="bank_transfer" || row.provider!=="bank_transfer" || row.serverStatus!=="verified" ||
+      result?.status!=="verified" || result.paymentId!==item.providerPaymentId || result.localPaymentId!==item.serverPaymentId)
+    return showToast(unknown);
+  if (!row.ticketId && !result.ticketId && result.bankOutcome==="partner")
+    return showToast("입금 확인 완료 · 상대 회원 입금 대기 중입니다. 두 분 모두 납부하면 공동권과 시간표가 등록됩니다.");
+  if (result.bankOutcome==="one_day" && result.oneDayBookingId && result.oneDayBookingId===row.oneDayBookingId)
+    return showToast("입금 확인 · 원데이 예약 연결 완료");
+  if (!result.ticketId || row.ticketId!==result.ticketId || result.bankOutcome==="review")
+    return showToast("입금 확인 완료 · 회원권 또는 일정 확인이 필요합니다. 다시 승인하지 마세요.");
+  if (result.bankOutcome==="scheduled" && [1,2].includes(result.participants) &&
+      Number.isSafeInteger(result.scheduledLessons) && result.scheduledLessons>0)
+    return showToast("입금 확인 · "+(result.participants===2?"공동권":"회원권")+" 활성화 · 시간표 "+result.scheduledLessons+"건 등록 확인");
+  if (result.bankOutcome==="active") return showToast("입금 확인 · 회원권 활성화 완료. 자동 등록 대상 일정이 없습니다.");
+  if (result.bankOutcome==="schedule_review") return showToast("입금 확인 · 회원권 활성화 완료. 시간표를 확인해 주세요.");
+  showToast(unknown);
+}
+
+
 async function verifyBillingPaymentItem(item) {
   const ticketRepairRetry = paymentRequiresTicketRepair(item);
   if (!item?.providerPaymentId) {
@@ -458,6 +486,11 @@ async function verifyBillingPaymentItem(item) {
 
   if (item.approvalPending) return;
   const bankTransfer = String(item.method || "") === "bank_transfer";
+  const inbox795 = window.TennisNoteBankInbox;
+  const actor795 = bankTransfer && inbox795?.capture?.();
+  const owns795 = () => !!actor795 && inbox795.current(actor795) && actor795.branch===item.branchId;
+  if (bankTransfer && (!owns795() || !item.serverPaymentId || !item.serverUserId || item.provider!=="bank_transfer"))
+    return showToast("지점과 관리자 로그인 상태를 다시 확인해 주세요.");
   let confirmedAmount;
   if (bankTransfer) {
     const typed = window.prompt("은행 거래내역에서 직접 확인한 실제 입금액을 원 단위 숫자로 입력하세요.", "");
@@ -474,6 +507,7 @@ async function verifyBillingPaymentItem(item) {
     (lateDeposit ? "입금기한이 지났습니다.\n" : "") +
     `${item.member} 회원의 실제 입금 ${money.format(confirmedAmount)}원을 확인하고 승인하시겠습니까?`
   )) return;
+  if (bankTransfer && !owns795()) return;
   item.approvalPending = true;
   item.statusLabel = "승인처리중";
   billingLogs.unshift(`${item.member} ${item.item} 결제 확인·승인 실행: ${item.providerPaymentId}`);
@@ -481,6 +515,7 @@ async function verifyBillingPaymentItem(item) {
 
   try {
     const result = await client.invokeFunction("portone-payment/admin-approve", {
+      ...(bankTransfer ? {requireCurrentSession:true,retryAuth:false} : {}),
       body: {
         paymentId: item.providerPaymentId,
         ...(bankTransfer ? {
@@ -489,6 +524,11 @@ async function verifyBillingPaymentItem(item) {
         } : {}),
       },
     });
+    if (bankTransfer && !owns795()) return;
+    if (bankTransfer && result?.ok) {
+      await receiptMessage795(result,item,owns795);
+      return;
+    }
     if (result?.ok) {
       item.status = result.status === "verified" || result.status === "already_verified" ? "paid" : "check";
       item.statusLabel = result.ticketId || result.chargedTicket ? "승인/회원권연결완료" : "승인완료";
@@ -522,6 +562,10 @@ async function verifyBillingPaymentItem(item) {
       showToast(ticketRepairRetry ? paymentTicketFinalizeRecoveryMessage(rawCode) : "결제 승인 확인이 필요합니다.");
     }
   } catch (error) {
+    if (bankTransfer) {
+      if (owns795()) showToast("입금 처리 결과를 확인할 수 없습니다. 수납 내역을 다시 조회하세요.");
+      return;
+    }
     const code = error?.payload?.code || error?.message || "server_error";
     if (code === "payment_not_paid") {
       item.status = "server_ready";
@@ -538,6 +582,10 @@ async function verifyBillingPaymentItem(item) {
     }
   } finally {
     item.approvalPending = false;
+    if (bankTransfer && owns795()) {
+      if(item.statusLabel==="승인처리중") item.statusLabel="수납 결과 재조회 필요";
+      renderAll();
+    }
   }
   renderAll();
 }
@@ -610,7 +658,7 @@ async function refreshEffectiveSettlementPreview(signature) {
   const branchId = activeOperationBranchId();
   const settlementMonth = `${state.billingMonth}-01`;
   const client = window.TennisNoteDataClient;
-  const entries = operationBranchCoaches().filter((coach) => coach.serverRoleId && coach.branchId === branchId);
+  const entries = adminLiveSettlementCoaches();
   const context = effectiveSettlementPreviewContext(signature);
   effectiveSettlementPreview.signature = signature;
   if (!effectiveSettlementPreviewContextIsCurrent(context)) {
@@ -790,19 +838,21 @@ function stopAdminSettlementPolicyWatchers() {
 }
 function ensureAdminSettlementPolicyWatchers() {
   if (state.view !== "billing" || !adminApprovalReady() || operationsRole() !== "admin") { stopAdminSettlementPolicyWatchers(); return; }
-  const roles = operationBranchCoaches().filter((c) => c.serverRoleId && c.branchId === activeOperationBranchId());
+  const roles = adminLiveSettlementCoaches();
   for (const [role, w] of adminSettlementPolicyWatchers) {
     if (!roles.some((c) => c.serverRoleId === role)) { w.dispose(); adminSettlementPolicyWatchers.delete(role); }
   }
   for (const coach of roles) {
     if (adminSettlementPolicyWatchers.has(coach.serverRoleId)) continue;
+    const eligible = () => adminLiveSettlementCoaches().some((c) => c.serverRoleId === coach.serverRoleId);
     const scope = () => ({ branchId: activeOperationBranchId(), coachRoleId: coach.serverRoleId,
       settlementMonth: `${state.billingMonth}-01`, contextKey: JSON.stringify([adminImportAuthState.profile?.id,
         adminImportAuthState.user?.id, window.TennisNoteDataClient?.getSession?.()?.access_token]) });
     const w = window.TennisNoteSettlementPolicy.watch({ scope, client: () => window.TennisNoteDataClient,
       visible: () => !document.hidden && state.view === "billing" && operationsRole() === "admin" && adminApprovalReady()
-        && operationBranchCoaches().some((c) => c.serverRoleId === coach.serverRoleId && c.branchId === activeOperationBranchId()),
+        && eligible(),
       stale(message) {
+        if (!eligible()) return;
         // Invalidate earlier ordinary reads before accepting a newer watcher response.
         effectiveSettlementPreview.requestId += 1;
         effectiveSettlementPreview.loading = false;
@@ -812,7 +862,7 @@ function ensureAdminSettlementPolicyWatchers() {
         if (old) { delete old.value; old.error = message; old.errorCode = ""; renderEffectiveSettlementPreview(); }
       },
       accept(view, s) {
-        if (s.branchId !== activeOperationBranchId() || s.settlementMonth !== `${state.billingMonth}-01`) return;
+        if (!eligible() || s.branchId !== activeOperationBranchId() || s.settlementMonth !== `${state.billingMonth}-01`) return;
         const row = { coach, policy: view.policy };
         if (["UNCONFIRMED", "LOCKED"].includes(view.state)) row.value = window.TennisNoteSettlementPolicy.project(view, s);
         else row.error = view.state === "LOCKED" ? "이미 확정된 월 · 원래 금액은 확정 이력에서 확인해 주세요."

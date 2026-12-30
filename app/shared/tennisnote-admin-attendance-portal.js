@@ -5,7 +5,7 @@
   let pending = null;
   let opening = false;
   let generation = 0;
-  const buttons = () => [...document.querySelectorAll("[data-open-admin-attendance-portal]")];
+  const buttons = () => [...document.querySelectorAll("[data-open-admin-attendance-portal], [data-open-admin-deposit]")];
   function hide() { buttons().forEach(button => { button.hidden = true; }); }
   function scope() {
     const client = root.TennisNoteDataClient;
@@ -40,7 +40,7 @@
       const admin = Array.isArray(rows) && rows.length === 1 && rows[0]?.id === current.profileId
         && rows[0].role === "admin" && rows[0].status === "active";
       cached = { scope: current, at: Date.now(), admin };
-      buttons().forEach(button => { button.hidden = !admin; });
+      buttons().forEach(button => { button.hidden = !admin || (button.hasAttribute("data-open-admin-deposit") && !depositTarget()); });
       return admin ? current : null;
     } catch { hide(); cached = null; return null; }
     finally { if (pending === current) pending = null; }
@@ -174,6 +174,41 @@
       return !!verified && mount(verified);
     } finally { opening = false; }
   }
+  function depositTarget() {
+    const runtime = root.TennisNoteRuntimeEnvironment;
+    const platform = root.Capacitor?.getPlatform?.();
+    const local = location.host === "localhost" && ((platform === "android" && location.protocol === "https:")
+      || (platform === "ios" && location.protocol === "capacitor:"));
+    if (!local || root !== root.top || runtime?.environment !== "production") return "";
+    const target = runtime.resolvePortal?.("admin");
+    return target?.ok && target.url === "https://tennisnote-admin.pages.dev/" ? target.url : "";
+  }
+  async function openDeposit(button) {
+    const view = button.closest("#profileView, #coachProfileView");
+    const current = () => view?.isConnected && view.classList.contains("is-active") && !view.hidden
+      && view.contains(button) && !button.hidden && !document.hidden && !panel;
+    if (opening || !current()) return;
+    opening = true;
+    try {
+      const url = depositTarget();
+      const actor = scope();
+      if (!url || !actor || !await verify(true) || !same(actor) || !current() || depositTarget() !== url) {
+        if (!document.hidden) root.alert("관리자 권한과 로그인 상태를 다시 확인해 주세요.");
+        return;
+      }
+      const browser = root.Capacitor?.Plugins?.Browser;
+      if (typeof browser?.open !== "function") throw new Error("admin_browser_unavailable");
+      await browser.open({ url });
+    } catch {
+      if (!document.hidden) root.alert("관리자 웹을 열 수 없습니다. 관리자 웹에 직접 로그인해 수납할 지점을 확인해 주세요.");
+    } finally { opening = false; }
+  }
+  document.addEventListener("click", event => {
+    const button = event.target.closest?.("[data-open-admin-deposit]");
+    if (!button || !event.isTrusted) return;
+    event.preventDefault();
+    void openDeposit(button);
+  });
   window.addEventListener("pagehide", leavePortal);
   root.addEventListener("keydown", event => {
     if (event.key === "Escape" && panel) { event.preventDefault(); requestReturn(); }

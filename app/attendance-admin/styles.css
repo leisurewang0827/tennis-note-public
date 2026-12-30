@@ -17401,3 +17401,34 @@ html[data-theme="dark"] #coachStaffModal:has(.coach-staff-settlement-policy) :is
 .member-partner-editor .member-partner-mode label { min-height: 44px; }
 .tn-excel-panel [data-excel-from] { min-width: 0; max-width: 100%; }
 .member-partner-editor .member-partner-mode label { display: inline-flex; align-items: center; }
+
+
+/* 운영 설정 · 기존 코치 행의 계정 연결과 상태 요약 */
+#coachRows [data-coach-signup07],
+#coachRows .coach-signup07-panel button {
+  min-height: 44px;
+}
+
+#coachRows .coach-signup07-panel {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] #settingsView .coach-settings-panel :is(.coach-status-summary, .coach-list-filters) {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] #settingsView .coach-settings-panel .coach-list-filters button.is-active {
+  background: var(--soft-green);
+  color: var(--ink);
+}
+

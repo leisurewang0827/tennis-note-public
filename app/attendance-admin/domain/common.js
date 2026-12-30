@@ -2966,5 +2966,5 @@ function accountDeletionServerStatusCopy() {
 
 function effectiveSettlementPreviewSignature() {
   return JSON.stringify([activeOperationBranchId(), state.billingMonth,
-    serverPaymentSyncState.lastLoadedAt, operationBranchCoaches().map((coach) => coach.serverRoleId), coachSettlementRules]);
+    serverPaymentSyncState.lastLoadedAt, adminLiveSettlementCoaches().map((coach) => coach.serverRoleId), coachSettlementRules]);
 }

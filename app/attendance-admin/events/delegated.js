@@ -93,9 +93,9 @@ function bindDelegatedEvents() {
       await saveCoachLaneOrder();
       return;
     }
-    const reconcileButton = event.target.closest("[data-reconcile-coach-login]");
+    const reconcileButton = event.target.closest("[data-coach-signup07]");
     if (reconcileButton) {
-      await reconcileCoachLogin(reconcileButton.dataset.reconcileCoachLogin);
+      await reconcileCoachLogin(event, reconcileButton);
       return;
     }
     if (event.target.closest("#addCoachStaffButton")) {

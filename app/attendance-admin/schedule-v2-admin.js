@@ -1294,6 +1294,25 @@
     }, snapshot);
   }
 
+  let workspaceScope = "";
+
+  function clearUnauthorizedWorkspace() {
+    workspaceScope = "";
+    state.loadSequence += 1;
+    state.loading = false;
+    state.serverReady = false;
+    state.payload = null;
+    workspaceCache.clear();
+    renderEmpty("로그인과 권한 확인 후 시간표를 표시합니다.");
+    return false;
+  }
+
+  function validWorkspaceResponse(response, branchId) {
+    const row = Array.isArray(response) ? response[0] : response;
+    return Boolean(row && Array.isArray(row.lessons)
+      && [row.branchId, row.branch_id, row.branch?.id].every(id => id == null || String(id) === String(branchId)));
+  }
+
   async function loadWorkspace({ quiet = false, force = false, absorbRevisionRefresh = false, preserveViewState = null } = {}) {
     if (state.engine !== "v2") return false;
     if (localDemoMode) {
@@ -1306,12 +1325,19 @@
     }
     const api = bridge();
     const snapshot = api?.snapshot?.() || {};
-    if (!snapshot.accessReady || !snapshot.branchId) {
-      setStatus(snapshot.liveLoading ? "로그인과 운영 자료를 확인하는 중입니다." : "관리자 로그인 후 운영 지점을 선택해 주세요.", "warning");
-      if (!state.payload) renderEmpty("로그인과 지점 확인 후 새 시간표가 표시됩니다.");
-      return false;
-    }
+    if (!snapshot.accessReady || !snapshot.branchId) return clearUnauthorizedWorkspace();
     const dates = weekDates();
+    const sessionActor = window.TennisNoteDataClient?.sessionSubject?.(window.TennisNoteDataClient?.getSession?.());
+    if (!sessionActor) return clearUnauthorizedWorkspace();
+    const scope = JSON.stringify([sessionActor, snapshot.role, snapshot.branchId]);
+    if (workspaceScope && workspaceScope !== scope) clearUnauthorizedWorkspace();
+    workspaceScope = scope;
+    const stillAuthorized = () => {
+      const current = api.snapshot();
+      return current.accessReady && current.role === snapshot.role
+        && current.branchId === snapshot.branchId
+        && sessionActor === window.TennisNoteDataClient?.sessionSubject?.(window.TennisNoteDataClient?.getSession?.());
+    };
     const moveActor = currentIntegrityContext();
     const readOrigins = (event = null) => api.rpc("tn_schedule_v2_origin_history", {
       target_branch_id: snapshot.branchId, target_from: dates[0], target_to: dates[6], target_admin_view: true, target_event: event,
@@ -1369,10 +1395,9 @@
           }),
         }) : memberMoves;
       if (sequence !== state.loadSequence || (moveActor && !matchesIntegrityContext(moveActor))) return false;
-      const liveRow = Array.isArray(response) ? response[0] : response;
-      if (!window.attendanceEntry.valid() || !liveRow || !Array.isArray(liveRow.lessons)
-          || (liveRow.branchId && String(liveRow.branchId) !== String(snapshot.branchId))) {
-        window.attendanceEntry.fail(); return false;
+      if (!window.attendanceEntry.valid() || !stillAuthorized() || !validWorkspaceResponse(response, snapshot.branchId)) {
+        window.attendanceEntry.fail();
+        return clearUnauthorizedWorkspace();
       }
       state.payload = normalizeWorkspacePayload(response, fallbackSnapshot);
       if (Array.isArray(operationDays)) state.payload.operationDays = operationDays;
@@ -1412,9 +1437,11 @@
       }
       if (!window.attendanceEntry.valid() || !scheduleWorkspaceIsActive()) return false;
       await window.attendanceEntry.reveal(snapshot.branchId);
+      if (!window.attendanceEntry.valid() || sequence !== state.loadSequence || !stillAuthorized()) return false;
       loadSucceeded = true;
     } catch (error) {
       if (sequence !== state.loadSequence) return false;
+      if (!stillAuthorized()) return clearUnauthorizedWorkspace();
       state.serverReady = false;
       if (missingWorkspaceRpc(error)) {
         state.payload = null;
@@ -1441,6 +1468,8 @@
   }
 
   function renderEmpty(message) {
+    refreshAttendanceAccess();
+    updateAttendanceCount(null);
     $("#scheduleV2Grid").innerHTML = `<div class="schedule-v2-empty">${escapeHtml(message)}</div>`;
     $("#scheduleV2QueueList").innerHTML = "";
     $("#scheduleV2QueueCount").textContent = "0명";
@@ -1933,6 +1962,7 @@
     const totalLanes = plans.reduce((sum, plan) => sum + plan.laneCount, 0);
     const templateColumns = `56px ${plans.map((plan) => `repeat(${plan.laneCount}, minmax(96px, 1fr))`).join(" ")}`;
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
+    const reviewIds = reviewMatches(search);
     const today = scheduleTodayKey();
     const headerCells = plans.map((plan) => {
       const value = new Date(`${plan.date}T12:00:00`);
@@ -2075,7 +2105,7 @@
         const coach = plan.coachById.get(String(lesson.coachRoleId));
         const scheduledAvailable = coach ? coachAvailableAt(coach, plan.dayOfWeek, timeMinutes(startTime), plan.hasConfiguredAvailability) : false;
         const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
-        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${search && !card.searchText.includes(search) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
+        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${(reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search)) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
       });
 
       collections.standaloneHistory.forEach((lesson) => {
@@ -2097,6 +2127,7 @@
   function renderPeriod(period, periodIndex) {
     const visibleLessons = period.lessons.filter((lesson) => period.coaches.some((coach) => String(coach.roleId) === String(lesson.coachRoleId)));
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
+    const reviewIds = reviewMatches(search);
     const coachIndex = new Map(period.coaches.map((coach, index) => [String(coach.roleId), index]));
     const startIndex = new Map(period.times.map((time, index) => [time, index]));
     const blockingStatuses = new Set(["scheduled", "reserved", "pending_change", "completed", "no_show", "absent"]);
@@ -2186,8 +2217,8 @@
       ));
       const historyLabel = relatedHistory.map(lessonHistoryLabel).join(" / ");
       const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel });
-      const filtered = search && !card.searchText.includes(search);
-      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
+      const filtered = reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search);
+      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
     }).join("");
     const historyCards = standaloneHistory.map((lesson) => {
       const rowIndex = startIndex.get(String(lesson.startTime).slice(0, 5));
@@ -2197,7 +2228,7 @@
       const memberLabel = lessonParticipantLabel(lesson);
       const historyLabel = lessonHistoryLabel(lesson);
       const searchText = `${memberLabel} ${historyLabel}`.toLowerCase();
-      const filtered = search && !searchText.includes(search);
+      const filtered = reviewIds !== null || (search && !searchText.includes(search));
       return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<div class="schedule-v2-history-card ${filtered ? "is-filtered" : ""}" data-v2-search-text="${escapeHtml(searchText)}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}"><button type="button" class="schedule-v2-history-open" data-v2-lesson-id="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(`${historyLabel} 기록 확인`)}"><strong>${escapeHtml(memberLabel)}</strong><span>${escapeHtml(historyLabel.replace(`${memberLabel} `, ""))}</span></button>${lessonHistoryActions(lesson)}</div>`);
     }).join("");
     const tracks = scheduleLaneTools?.originTracks?.(period.times, [state.selectedDate], "var(--v2-row-height)",
@@ -2286,6 +2317,7 @@
   }
 
   function renderWorkspace() {
+    refreshAttendanceAccess();
     renderDayTabs();
     if (!state.payload) {
       renderEmpty("서버 시간표를 준비하고 있습니다.");
@@ -2544,18 +2576,63 @@
     button.textContent = state.feedbackOnly ? "미작성만 보는 중" : "피드백 미작성만";
   }
 
+  function currentTimetableScope() {
+    const actor = bridge()?.snapshot?.();
+    const user = window.TennisNoteDataClient?.sessionSubject?.(window.TennisNoteDataClient?.getSession?.());
+    if (!actor?.accessReady || !actor.branchId || !user || !scheduleWorkspaceIsActive() || document.hidden) return "";
+    return workspaceScope === JSON.stringify([user, actor.role, actor.branchId]) ? workspaceScope : "";
+  }
+
+  function reviewMatches(search) {
+    if (search.replace(/\s/g, "") !== "출결미처리") return null;
+    const result = new Set();
+    const branch = state.payload?.branchId || state.payload?.branch?.id;
+    if (!branch || !currentTimetableScope() || branch !== bridge()?.snapshot?.()?.branchId) return result;
+    const now = new Date();
+    for (const row of state.payload.lessons || []) {
+      if (!row.id || row.status !== "scheduled" || !row.coachRoleId) continue;
+      if (row.branchId && row.branchId !== branch) continue;
+      if (state.renderMode === "daily" && state.dailyCoachRoleId
+        && String(row.coachRoleId) !== state.dailyCoachRoleId) continue;
+      if (attendanceReview(row, now)) result.add(String(row.id));
+    }
+    return result;
+  }
+
+  let attendanceClock = null;
+  function updateAttendanceCount(count) {
+    window.clearTimeout(attendanceClock);
+    const input = $("#scheduleV2LessonSearch");
+    const label = input?.closest("label")?.querySelector("span");
+    if (!label) return;
+    label.textContent = count == null ? "회원 찾기" : "회원 찾기 · 출결 미처리 " + count + "건";
+    input.placeholder = "이름 또는 출결 미처리";
+    if (count != null) {
+      attendanceClock = window.setTimeout(() => applyLessonSearchFilter(), 60020 - Date.now() % 60000);
+    }
+  }
+
   function applyLessonSearchFilter({ scrollToMatch = false } = {}) {
     const search = String($("#scheduleV2LessonSearch")?.value || "").trim().toLowerCase();
+    const review = reviewMatches("출결미처리");
+    const pending = search.replace(/\s/g, "") === "출결미처리" ? review : null;
+    const visibleReview = new Set();
     let firstMatch = null;
     $$("[data-v2-search-text]", workspace).forEach((lesson) => {
-      const matches = Boolean(search) && lesson.dataset.v2SearchText.includes(search);
+      const matches = pending !== null
+        ? pending.has(lesson.dataset.v2LessonId)
+        : Boolean(search) && lesson.dataset.v2SearchText.includes(search);
       const feedbackFiltered = state.feedbackOnly && lesson.dataset.v2FeedbackPending !== "true";
       lesson.classList.toggle("is-feedback-filtered", feedbackFiltered);
       lesson.classList.toggle("is-filtered", Boolean(search) && !matches);
       lesson.classList.toggle("is-search-match", matches);
       lesson.classList.remove("is-search-primary");
+      if (!feedbackFiltered && review.has(lesson.dataset.v2LessonId)) visibleReview.add(lesson.dataset.v2LessonId);
       if (!feedbackFiltered && !firstMatch && matches) firstMatch = lesson;
     });
+    const branch = state.payload?.branchId || state.payload?.branch?.id;
+    updateAttendanceCount(state.serverReady && branch && branch === bridge()?.snapshot?.()?.branchId
+      && currentTimetableScope() ? visibleReview.size : null);
     if (firstMatch) firstMatch.classList.add("is-search-primary");
 
     if (state.searchScrollTimer) {
@@ -3572,6 +3649,7 @@
   }
 
   function renderOutcomeEditor() {
+    $("#scheduleV2FinalizeOutcomeButton").disabled = outcomePending.has(String(state.editingLesson?.id));
     const panel = $("#scheduleV2OutcomePanel");
     const list = $("#scheduleV2OutcomeList");
     const actions = $("#scheduleV2OutcomeActions");
@@ -3800,9 +3878,32 @@
     }));
   }
 
+  // IDs stay locked across replacement objects until read-back proves the write.
+  const outcomePending = new Set();
+  const outcomeHoldMessage = "출결 확정을 확인하지 못했습니다. 다시 제출하지 말고 시간표를 새로고침해 주세요.";
+
+  function readBackLesson(id, branch, expected) {
+    if (!id || !branch || !state.serverReady || !expected.length
+      || (state.payload?.branchId || state.payload?.branch?.id) !== branch) return null;
+    const rows = state.payload.lessons.filter(item => String(item.id) === String(id));
+    const lesson = rows[0];
+    if (rows.length !== 1 || (lesson.branchId && lesson.branchId !== branch) || !Array.isArray(lesson.participants)) return null;
+    for (const person of expected) {
+      const matches = lesson.participants.filter(item => person.userId && item.userId === person.userId
+        && String(item.ticketId || "") === String(person.ticketId || ""));
+      if (matches.length !== 1 || (person.outcome && (!outcomeRowFinal(matches[0]) || matches[0].outcome !== person.outcome))) return null;
+    }
+    return lesson;
+  }
+
   async function processLessonOutcome() {
     const lesson = state.editingLesson;
-    if (!lesson) return;
+    const id = String(lesson?.id || "");
+    if (!id || !state.editorOpen || !["scheduled", "pending_change"].includes(lesson.status)) return;
+    if (outcomePending.has(id)) {
+      setEditorMessage(outcomeHoldMessage, "warning");
+      return;
+    }
     const collected = collectOutcomeResults(true);
     if (collected.error) {
       setEditorMessage(collected.error);
@@ -3813,33 +3914,55 @@
       return;
     }
     if (!requireWritableServer()) return;
+    const scope = currentTimetableScope();
+    const branch = state.payload?.branchId || state.payload?.branch?.id;
+    if (!scope || !branch || branch !== bridge()?.snapshot?.()?.branchId
+      || (lesson.branchId && lesson.branchId !== branch) || !collected.results.length) return;
+    const generation = editorGeneration;
+    const current = () => state.editorOpen && editorGeneration === generation && state.editingLesson === lesson && currentTimetableScope() === scope;
     const deductionGuide = deductionConfirmationGuide(collected.results);
     if (!window.confirm(`수업 처리를 완료할까요? ${deductionGuide}`)) return;
     const api = bridge();
     const finalizeButton = $("#scheduleV2FinalizeOutcomeButton");
+    outcomePending.add(id);
     finalizeButton.disabled = true;
-    setEditorMessage("수업 완료와 차감을 저장하는 중입니다.", "info");
+    let dispatched = false;
+    setEditorMessage("출결을 저장하는 중입니다.", "info");
     try {
       const participantResults = await resolveOutcomeCurriculumRefs(api, collected.results);
-      await api.rpc("tn_schedule_v2_process_lesson", {
+      if (!current() || !state.serverReady) return;
+      dispatched = true;
+      const reply = await api.rpc("tn_schedule_v2_process_lesson", {
         target_lesson_id: lesson.id,
         target_participant_results: participantResults,
         target_finalize: true,
         target_operation_key: operationKey("admin-outcome-final"),
       });
+      if (!current()) return;
       state.deferredRefresh = false;
       state.payload = null;
       invalidateCurrentWorkspaceCache();
-      await loadWorkspace({ quiet: true, force: true });
-      state.editingLesson = state.payload?.lessons.find((item) => String(item.id) === String(lesson.id)) || lesson;
+      const refreshed = await loadWorkspace({ quiet: true, force: true });
+      if (!current()) return;
+      const result = normalizedSaveResult(reply);
+      const mismatch = reply === false || result.error || result.success === false
+        || (result.lessonId && String(result.lessonId) !== id) || (Array.isArray(reply) && reply.length > 1);
+      const verified = !mismatch && refreshed && readBackLesson(id, branch, collected.results);
+      if (!verified || !["completed", "no_show", "absent", "cancelled", "holiday"].includes(verified.status)) {
+        setEditorMessage(outcomeHoldMessage, "warning");
+        return;
+      }
+      outcomePending.delete(id);
+      state.editingLesson = verified;
       renderOutcomeEditor();
-      setEditorMessage("수업 처리와 서버 차감이 완료됐습니다.", "success");
-      setStatus("수업 처리 완료 · 시간표와 회원권을 다시 확인했습니다.", "success");
+      setEditorMessage("출결 확정을 확인했습니다.", "success");
+      setStatus("출결 확정을 확인했습니다.", "success");
       void api.refresh?.();
     } catch (error) {
-      setEditorMessage(errorMessage(error));
+      if (current()) setEditorMessage(dispatched ? outcomeHoldMessage : errorMessage(error), dispatched ? "warning" : "error");
     } finally {
-      finalizeButton.disabled = false;
+      if (!dispatched) outcomePending.delete(id);
+      if (current()) finalizeButton.disabled = outcomePending.has(id);
     }
   }
 
@@ -3873,7 +3996,9 @@
     actualCloseEditor();
   }
 
+  let editorGeneration = 0;
   function openEditor({ date, time, coachRoleId, lesson = null, kind: preferredKind = null }) {
+    editorGeneration++;
     const form = $("#scheduleV2EditorForm");
     form.reset();
     const reopeningLesson = lesson?.status === "cancelled" ? lesson : null;
@@ -3925,6 +4050,9 @@
     setEditorMode(state.editingLesson ? "summary" : "schedule", state.editingLesson);
     syncRegularEditScope();
     setEditorMessage(reopeningLesson ? "취소 기록은 그대로 보존하고 이 자리에 새 수업을 등록합니다." : "", reopeningLesson ? "info" : "");
+    if (state.editingLesson?.id && outcomePending.has(String(state.editingLesson.id))) {
+      setEditorMessage(outcomeHoldMessage, "warning");
+    }
     state.editorScrollY = window.scrollY;
     state.editorFocusTarget = document.activeElement;
     editor.hidden = false;
@@ -4571,6 +4699,13 @@
     setStatus(message, tone);
   }
 
+  const pastSinglePending = new Set();
+  function newEndedSingle(form, kind, duration) {
+    if (state.editingLesson || kind === "one_day" || (kind === "regular" && form.elements.fillSeries.checked)) return false;
+    const start = Date.parse(form.elements.lessonDate.value + "T" + form.elements.startTime.value + "+09:00");
+    return Number.isInteger(duration) && duration > 0 && start + duration * 60000 <= Date.now();
+  }
+
   async function saveEditor(event) {
     event.preventDefault();
     if (isCheckedInOneDayBooking(state.editingLesson)) return;
@@ -4622,6 +4757,20 @@
       return;
     }
     const saveButton = $("#scheduleV2SaveButton");
+    const past = newEndedSingle(form, kind, duration) ? {
+      generation: editorGeneration, scope: currentTimetableScope(), branch: snapshot.branchId, coach: form.elements.coachRoleId.value,
+      date: form.elements.lessonDate.value, time: form.elements.startTime.value,
+    } : null;
+    const slot = past && JSON.stringify([past.branch, past.coach, past.date, past.time.slice(0, 5)]);
+    const hold = "지난 수업 저장을 확인하지 못했습니다. 다시 등록하지 말고 시간표를 새로고침해 주세요.";
+    if (past) {
+      if (saveButton.disabled) return;
+      if (!past.scope || pastSinglePending.has(slot)) {
+        setEditorMessage(hold, "warning");
+        return;
+      }
+      if (!window.confirm("이미 끝난 시간입니다. 지난 수업을 추가할까요? 저장 후 출결을 입력해 주세요.")) return;
+    }
     const savedViewState = captureWorkspaceViewState({ focusLessonId: state.editingLesson?.id || "" });
     saveButton.disabled = true;
     setEditorMessage("서버에 저장하는 중입니다.", "info");
@@ -4662,6 +4811,12 @@
       return;
     }
     const participants = state.selectedParticipants.map((participant) => ({ userId: participant.userId, ticketId: participant.ticketId }));
+    const samePastEditor = () => past && state.editorOpen && !state.editingLesson
+      && editorGeneration === past.generation && currentTimetableScope() === past.scope
+      && form.elements.coachRoleId.value === past.coach && form.elements.lessonDate.value === past.date
+      && form.elements.startTime.value === past.time && Number(form.elements.durationMinutes.value) === duration
+      && selectedKind() === kind && state.selectedParticipants.length === participants.length
+      && participants.every((p, i) => state.selectedParticipants[i].userId === p.userId && state.selectedParticipants[i].ticketId === p.ticketId);
     const hasInsufficientBalance = [...new Set(participants.map((participant) => participant.ticketId))]
       .map(ticketById)
       .filter(Boolean)
@@ -4755,6 +4910,7 @@
           successMessage = "이번 수업은 저장됨 · 잔여 횟수가 부족해 반복 일정은 만들지 않았습니다. 회원권을 연장해 주세요.";
         }
       } else {
+        if (past) pastSinglePending.add(slot);
         saveResult = await api.rpc("tn_schedule_v2_save_lesson", {
           target_branch_id: snapshot.branchId,
           target_coach_role_id: form.elements.coachRoleId.value,
@@ -4784,14 +4940,35 @@
       } else if (!balanceWarningFallback && Number(normalizedResult.createdCount) > 1) {
         successMessage = `정규시간 저장 완료 · 미래수업 ${Number(normalizedResult.createdCount)}회가 연결되었습니다.`;
       }
+      if (past) {
+        if (!samePastEditor()) return;
+        invalidateCurrentWorkspaceCache();
+        const id = normalizedResult.lessonId;
+        const refreshed = await loadWorkspace({ quiet: true, force: true, preserveViewState: savedViewState });
+        if (!samePastEditor()) return;
+        const actual = refreshed && readBackLesson(id, past.branch, participants);
+        if (!actual || normalizedResult.error || normalizedResult.success === false || actual.status !== "scheduled" || actual.coachRoleId !== past.coach
+          || actual.lessonDate !== past.date || actual.startTime?.slice(0, 5) !== past.time.slice(0, 5)
+          || actual.durationMinutes !== duration || actual.scheduleKind !== kind
+          || actual.participants.length !== participants.length || (Array.isArray(saveResult) && saveResult.length !== 1)) {
+          setEditorMessage(hold, "warning");
+          return;
+        }
+        pastSinglePending.delete(slot);
+        closeEditorAfterSuccessfulSave(actual, savedViewState, hasInsufficientBalance
+          ? "지난 수업을 추가했습니다. 잔여 횟수를 확인하고 출결을 입력해 주세요."
+          : "지난 수업을 추가했습니다. 출결을 입력해 주세요.", "warning");
+        return;
+      }
       const optimisticLesson = optimisticLessonFromEditor({ form, duration, kind, participants, result: saveResult });
       closeEditorAfterSuccessfulSave(optimisticLesson, savedViewState, successMessage, successTone);
       const refreshed = await refreshWorkspaceAfterWrite(api, savedViewState);
       if (refreshed) setStatus(successMessage, successTone);
     } catch (error) {
-      setEditorMessage(errorMessage(error));
+      if (!past) setEditorMessage(errorMessage(error));
+      else if (samePastEditor()) setEditorMessage(hold, "warning");
     } finally {
-      saveButton.disabled = false;
+      if (!past || editorGeneration === past.generation) saveButton.disabled = false;
     }
   }
 
@@ -5280,7 +5457,292 @@
     return true;
   }
 
+  // Period review is a read-only adjunct to the current admin timetable.
+  function installAttendanceReview() {
+    const toolbar = $(".schedule-v2-toolbar", workspace);
+    if (!toolbar || localDemoMode) return;
+    const pane = document.createElement("details");
+    pane.className = "tn-ar";
+    pane.hidden = true;
+    pane.setAttribute("data-tn-draft-ignore", "");
+    pane.innerHTML = [
+      '<summary>기간별 출결 확인</summary>',
+      '<div class="tn-ar-body">',
+      '<div class="tn-ar-dates">',
+      '<label>시작일<input type="date" autocomplete="off" data-from></label>',
+      '<label>종료일<input type="date" autocomplete="off" data-to></label>',
+      '<button type="button" data-query>조회</button></div>',
+      '<div class="tn-ar-filters" hidden>',
+      '<label>코치<select autocomplete="off" data-coach></select></label>',
+      '<label>확인 항목<select autocomplete="off" data-kind><option value="">전체</option>',
+      '<option value="pending">미완료</option><option value="check">차감검토</option>',
+      '<option value="cutoff">중복주의</option></select></label></div>',
+      '<div class="tn-ar-notice" role="status" aria-live="polite"></div>',
+      '<div class="tn-ar-summary" hidden><strong></strong><span>선택해도 차감되지 않습니다.</span></div>',
+      '<ul class="tn-ar-list" aria-label="확인할 수업"></ul></div>',
+    ].join("");
+    toolbar.after(pane);
+    const el = selector => pane.querySelector(selector);
+    const from = el("[data-from]"), to = el("[data-to]"), query = el("[data-query]");
+    const coach = el("[data-coach]"), kind = el("[data-kind]"), filters = el(".tn-ar-filters");
+    const notice = el(".tn-ar-notice"), summary = el(".tn-ar-summary"), list = el("ul");
+    const labels = new Map([["pending", "미완료"], ["check", "차감검토"], ["cutoff", "기준일 대조"]]);
+    const selected = new Set();
+    let generation = 0, context = null, rows = [], visible = [], limited = false, opening = false;
+    let timer = null;
+    const validDate = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+    const validId = value => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+    function eligible() {
+      if (!scheduleWorkspaceIsActive() || !workspaceScope) return null;
+      const actor = currentIntegrityContext();
+      return actor && state.engine === "v2" && !document.hidden && navigator.onLine !== false
+        && !workspace.closest("[hidden], [aria-hidden=true], [inert]")
+        && workspaceScope === JSON.stringify([actor.actorId, "admin", actor.branchId])
+        && window.TennisNoteDataClient && bridge()?.rpc ? actor : null;
+    }
+    function sameActor() {
+      const actor = eligible();
+      return actor && context && context.api === bridge() && context.client === window.TennisNoteDataClient
+        && context.actorId === actor.actorId && context.branchId === actor.branchId;
+    }
+    function clearRows(message = "") {
+      generation++;
+      rows = []; visible = []; limited = false; opening = false;
+      selected.clear();
+      list.inert = false;
+      list.replaceChildren();
+      coach.replaceChildren(new Option("전체 코치", ""));
+      kind.value = "";
+      filters.hidden = summary.hidden = true;
+      el("strong").textContent = "";
+      notice.textContent = message;
+      query.disabled = from.disabled = to.disabled = coach.disabled = kind.disabled = false;
+      pane.removeAttribute("aria-busy");
+    }
+    function close() {
+      window.clearInterval(timer);
+      timer = null;
+      context = null;
+      pane.open = false;
+      from.value = to.value = "";
+      clearRows();
+    }
+    function sync() {
+      const allowed = eligible();
+      if (context && (!pane.open || !allowed || !sameActor())) close();
+      pane.hidden = !allowed;
+    }
+    function active(seq) {
+      if (seq !== generation) return false;
+      if (!pane.open || !pane.isConnected || pane.hidden || !sameActor()) {
+        close();
+        return false;
+      }
+      return true;
+    }
+    function checkResponse(data, branch, start, end) {
+      if (!data || data.branchId !== branch || data.fromDate !== start || data.toDate !== end
+        || typeof data.truncated !== "boolean" || !Array.isArray(data.rows) || data.rows.length > 500) return false;
+      const ids = new Set();
+      for (const row of data.rows) {
+        if (!row || !validId(row.lessonId) || ids.has(row.lessonId.toLowerCase()) || !validId(row.coachRoleId)
+          || !validDate(row.lessonDate) || row.lessonDate < start || row.lessonDate > end
+          || typeof row.startTime !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.startTime)
+          || !labels.has(row.kind) || typeof row.group !== "boolean"
+          || (row.branchId !== undefined && row.branchId !== branch)
+          || typeof row.coachName !== "string" || !Array.isArray(row.memberNames)
+          || !row.memberNames.every(name => typeof name === "string")) return false;
+        ids.add(row.lessonId.toLowerCase());
+      }
+      return true;
+    }
+    function updateTotal() {
+      el("strong").textContent = (limited ? "표시분 " : "") + visible.length + "건 · 선택 " + selected.size + "건";
+    }
+    async function openRow(row, seq) {
+      if (!active(seq) || opening || state.editorOpen || state.closureEditorOpen) return;
+      if (state.loading) {
+        notice.textContent = "시간표를 불러온 뒤 다시 열어 주세요.";
+        return;
+      }
+      opening = true;
+      query.disabled = from.disabled = to.disabled = coach.disabled = kind.disabled = true;
+      list.inert = true;
+      notice.textContent = "수업을 확인하고 있습니다.";
+      const generationAtClick = editorGeneration;
+      const branch = context.branchId;
+      const guard = lesson => active(seq) && editorGeneration === generationAtClick && !state.editorOpen
+        && !state.closureEditorOpen && state.selectedDate === row.lessonDate && state.serverReady
+        && (state.payload?.branchId || state.payload?.branch?.id) === branch
+        && (!lesson.branchId || lesson.branchId === branch) && lesson.id === row.lessonId
+        && state.payload.lessons.filter(item => item.id === row.lessonId).length === 1
+        && lesson.lessonDate === row.lessonDate && lesson.coachRoleId === row.coachRoleId
+        && lesson.startTime?.slice(0, 5) === row.startTime && !lesson.oneDayBooking;
+      let opened = false;
+      try {
+        state.weekStart = mondayOf(row.lessonDate);
+        state.selectedDate = row.lessonDate;
+        state.payload = null;
+        const loaded = await loadWorkspace({quiet: true, force: true});
+        if (!active(seq)) return;
+        const lesson = loaded && state.payload?.lessons?.find(item => item.id === row.lessonId);
+        if (lesson && guard(lesson) && !lesson.expectedRegularSlot && !lesson.oneDayBookingId
+          && ["scheduled", "pending_change", "completed", "no_show", "absence", "absent"].includes(lesson.status)) {
+          openEditor({date: lesson.lessonDate, time: lesson.startTime, coachRoleId: lesson.coachRoleId, lesson});
+          opened = true;
+        }
+      } catch { /* keep errors generic, including transport failures */ }
+      if (!active(seq)) return;
+      if (opened) close();
+      else clearRows("수업 정보를 확인하지 못했습니다. 다시 조회해 주세요.");
+    }
+    function display() {
+      const seq = generation;
+      if (!active(seq) || opening) return;
+      selected.clear();
+      list.replaceChildren();
+      list.inert = false;
+      visible = rows.filter(row => (!coach.value || row.coachRoleId === coach.value) && (!kind.value || row.kind === kind.value));
+      const notes = [];
+      if (limited) notes.push("일부만 표시했습니다. 기간을 줄여 다시 조회해 주세요.");
+      if (!visible.length) notes.push(limited ? "표시된 목록에 해당 수업이 없습니다." : "해당 기간과 조건에 확인할 수업이 없습니다.");
+      if (visible.some(row => row.kind === "pending")) notes.push("미완료는 끝난 수업 중 출결이 확정되지 않은 수업입니다.");
+      if (visible.some(row => row.kind === "cutoff")) notes.push("중복주의는 엑셀 기준일을 대조해 사용 횟수에 이미 포함됐는지 확인하세요.");
+      if (visible.some(row => row.kind === "check")) notes.push("차감검토는 출결 기록과 변경 요청을 확인하세요.");
+      notice.textContent = notes.join(" ");
+      summary.hidden = !visible.length;
+      updateTotal();
+      const entries = document.createDocumentFragment();
+      const coachText = new Map(Array.from(coach.options, option => [option.value, option.text]));
+      for (const row of visible) {
+        const li = document.createElement("li");
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.autocomplete = "off";
+        const date = row.lessonDate.slice(5).replace("-", "/") + " " + row.startTime;
+        const title = document.createElement("b");
+        title.textContent = date + " · " + coachText.get(row.coachRoleId);
+        const names = document.createElement("span");
+        names.textContent = (row.group ? "그룹 · " : "") + (row.memberNames.filter(Boolean).join(", ") || "회원 확인 필요");
+        const badge = document.createElement("span");
+        badge.className = "tn-ar-badge tn-ar-" + row.kind;
+        badge.textContent = labels.get(row.kind);
+        const info = document.createElement("span");
+        info.append(title, names);
+        label.append(box, info);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "열기";
+        button.setAttribute("aria-label", date + " " + names.textContent + " 수업 열기");
+        box.addEventListener("change", () => {
+          if (!active(seq) || opening || !list.contains(box)) return;
+          if (box.checked) selected.add(row.lessonId);
+          else selected.delete(row.lessonId);
+          updateTotal();
+        });
+        button.addEventListener("click", () => {
+          if (list.contains(button)) void openRow(row, seq);
+        });
+        li.append(label, badge, button);
+        entries.append(li);
+      }
+      list.append(entries);
+      list.scrollTop = 0;
+    }
+    async function read() {
+      if (!active(generation) || query.disabled || opening) return;
+      clearRows();
+      const start = from.value, end = to.value, today = scheduleTodayKey();
+      if (!validDate(start) || !validDate(end) || start > end || end > today
+        || Date.parse(end) - Date.parse(start) > 30 * 86400000) {
+        notice.textContent = "오늘까지 최대 31일을 선택해 주세요.";
+        return;
+      }
+      const seq = generation, branch = context.branchId;
+      query.disabled = true;
+      pane.setAttribute("aria-busy", "true");
+      notice.textContent = "출결을 확인하고 있습니다.";
+      try {
+        const result = await context.api.rpc("tn_admin_attendance_review785", {
+          target_branch_id: branch, from_date: start, to_date: end,
+        }, { requireCurrentSession: true, retryAuth: false, timeoutMs: 15000 });
+        if (!active(seq)) return;
+        if (from.value !== start || to.value !== end) return clearRows("기간을 바꿨습니다. 조회를 눌러 주세요.");
+        if (!checkResponse(result, branch, start, end)) throw new Error("invalid_review");
+        rows = result.rows;
+        limited = result.truncated;
+        const coaches = new Map(rows.map(row => [row.coachRoleId, row.coachName.trim() || "담당 확인"]));
+        const counts = new Map(), seen = new Map();
+        for (const name of coaches.values()) counts.set(name, (counts.get(name) || 0) + 1);
+        for (const [id, name] of coaches) {
+          seen.set(name, (seen.get(name) || 0) + 1);
+          coach.add(new Option(counts.get(name) > 1 ? name + " (" + seen.get(name) + ")" : name, id));
+        }
+        coach.value = "";
+        filters.hidden = !rows.length;
+        display();
+      } catch {
+        if (active(seq)) clearRows("출결을 불러오지 못했습니다. 다시 조회해 주세요.");
+      } finally {
+        if (generation === seq) {
+          pane.removeAttribute("aria-busy");
+          query.disabled = false;
+        }
+      }
+    }
+    el("summary").addEventListener("click", event => {
+      if (pane.open) { event.preventDefault(); close(); }
+    });
+    pane.addEventListener("toggle", () => {
+      if (!pane.open) return close();
+      const actor = eligible();
+      if (!actor || pane.hidden) return close();
+      if (context) return;
+      context = { api: bridge(), client: window.TennisNoteDataClient, actorId: actor.actorId, branchId: actor.branchId };
+      const today = scheduleTodayKey();
+      from.max = to.max = today;
+      to.value = localDateKey(addDays(today, -1));
+      from.value = to.value.slice(0, 7) + "-01";
+      timer = window.setInterval(sync, 2000);
+      void read();
+    });
+    for (const input of [from, to]) {
+      const changed = () => { if (context) clearRows("기간을 바꿨습니다. 조회를 눌러 주세요."); };
+      input.addEventListener("input", changed);
+      input.addEventListener("change", changed);
+    }
+    query.addEventListener("click", read);
+    coach.addEventListener("change", display);
+    kind.addEventListener("change", display);
+    window.addEventListener("pagehide", close);
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("offline", () => { close(); pane.hidden = true; });
+    window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("tennisnote:admin-view-change", event => {
+      if (event.detail?.view !== "schedule") close();
+      sync();
+    });
+    window.addEventListener("tennisnote:admin-live-data", sync);
+    window.addEventListener("storage", event => {
+      if (event.key === null || event.key === window.TennisNoteDataClient?.authStorageKey) {
+        if (context) close();
+        sync();
+      }
+    });
+    const watcher = new MutationObserver(sync);
+    for (const node of [root, workspace, root.closest("#adminAppShell")].filter(Boolean)) {
+      watcher.observe(node, { attributes: true, attributeFilter: ["hidden", "class", "aria-hidden", "inert"] });
+    }
+    refreshAttendanceAccess = sync;
+    sync();
+  }
+  let refreshAttendanceAccess = () => {};
+
   function initializeEvents() {
+    installAttendanceReview();
     workspace.querySelectorAll("[data-v2-view-mode]").forEach((button) => {
       button.addEventListener("click", () => {
         state.preferredViewMode = button.dataset.v2ViewMode === "auto" ? "" : button.dataset.v2ViewMode;
@@ -5626,11 +6088,16 @@
         first.focus();
       }
     });
+    window.addEventListener("pagehide", () => updateAttendanceCount(null));
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) updateAttendanceCount(null);
+      else if (state.payload && scheduleWorkspaceIsActive()) applyLessonSearchFilter();
       if (!document.hidden && (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor)) resumeScheduleToday();
     });
     window.addEventListener("pageshow", (event) => { if (event.persisted) resumeScheduleToday(); });
     window.addEventListener("tennisnote:admin-view-change", (event) => {
+      if (event.detail?.view !== "schedule") updateAttendanceCount(null);
+      else if (state.payload) applyLessonSearchFilter();
       if (event.detail?.view === "schedule") window.requestAnimationFrame(revealSelectedDayTab);
       if (event.detail?.view === "schedule" && event.detail.previousView !== "schedule" && resumeScheduleToday()) return;
       if (event.detail?.view !== "schedule" || state.engine !== "v2" || state.loading || state.payload) return;

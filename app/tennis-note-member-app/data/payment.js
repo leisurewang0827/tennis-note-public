@@ -278,6 +278,8 @@ async function syncMemberPendingPaymentsFromServer(isCurrent = memberPaymentOwne
     });
     if (!isCurrent()) return false;
     const rows = Array.isArray(result?.payments) ? result.payments : [];
+    const reported793 = await memberReports793(rows,isCurrent);
+    if (!isCurrent() || (typeof stillMine === "function" && !stillMine())) return false;
     const serverRequests = rows
       .filter((row) => row?.paymentId)
       .map((row) => {
@@ -291,6 +293,8 @@ async function syncMemberPendingPaymentsFromServer(isCurrent = memberPaymentOwne
         return {
           paymentId: String(row.paymentId || ""),
           serverPaymentId: String(row.localPaymentId || ""),
+          canReport793: methodId === "bank_transfer" && status === "ready" && bankState === "awaiting_deposit" && dueAtMillis > Date.now(),
+          reported793: reported793.has(row.localPaymentId),
           productId: String(row.productId || ""),
           productTitle: String(row.productTitle || "회원권"),
           amountLabel: Number(row.amount || 0) > 0 ? `${Number(row.amount).toLocaleString("ko-KR")}원` : "금액 확인",

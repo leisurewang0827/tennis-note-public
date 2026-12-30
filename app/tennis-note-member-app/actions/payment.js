@@ -220,3 +220,61 @@ function completeMembershipPurchaseFlow(message = "결제가 접수되었습니�
   saveSnapshot();
   renderMembershipPurchaseFlow();
 }
+
+// PAY-03. A report requests a bank check. It cannot confirm a payment.
+const bankReporting793 = new Set();
+const bankReceipt793 = new Set();
+const bankUuid793 = s => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(s || ""));
+const bankReportOptions793 = () => ({requireCurrentSession:true,retryAuth:false,timeoutMs:8000});
+function bankReportLabel793(done) {
+  return done ? "신고 접수 · 입금 확인 대기" : "입금했습니다";
+}
+function bankReportButton793(id,done) {
+  if (!bankUuid793(id)) return "";
+  done = done || bankReceipt793.has(state.member?.profileId + ":" + id);
+  return '<button class="small-button" style="min-height:44px;white-space:normal;max-width:100%" type="button" data-bank-report="' + id + '" ' +
+    (done ? 'disabled' : '') + '>' + bankReportLabel793(done) + '</button>';
+}
+function installBankReport793(order) {
+  const target = document.getElementById("copyBankTransferAccountButton");
+  if (!target) return;
+  const old = document.querySelector("#bankTransferInstructionsSheet [data-bank-report]");
+  old?.remove();
+  if (order?.paymentId && Date.parse(order.depositDueAt)>Date.now())
+    target.insertAdjacentHTML("afterend",bankReportButton793(order.localPaymentId,false));
+}
+async function memberReports793(rows,owner) {
+  const empty=new Set(), actor=state.member?.profileId;
+  if (!actor || !rows.some(x=>x.method==="bank_transfer"&&x.status==="ready")) return empty;
+  try {
+    const r=await window.TennisNoteDataClient.rpc("tn_read_bank_reports793",{target_actor_id:actor,target_branch_id:null},bankReportOptions793());
+    if (!owner()||r?.ok!==true||r.actorId!==actor||r.branchId!==null||!Array.isArray(r.items))return empty;
+    return new Set(r.items.map(x=>x.id).filter(bankUuid793));
+  } catch {return empty;}
+}
+async function reportDeposit793(btn) {
+  const id=btn.dataset.bankReport,actor=state.member?.profileId,owner=memberPaymentOwner(),client=window.TennisNoteDataClient;
+  const live=()=>owner?.()&&state.member?.profileId===actor&&btn.isConnected&&btn.dataset.bankReport===id;
+  const key=actor+":"+id;
+  if (!bankUuid793(id)||!actor||!live()||btn.disabled||bankReporting793.has(key)||bankReceipt793.has(key))return;
+  if (!window.confirm("해당 주문의 금액을 이체하셨나요? 관리자에게 입금 확인을 요청합니다. 실제 입금이 확인되면 회원권이 발급됩니다.")||!live())return;
+  bankReporting793.add(key);btn.disabled=true;btn.textContent="요청 중…";
+  try {
+    const r=await client.rpc("tn_report_bank_deposit793",{target_actor_id:actor,target_payment_id:id},bankReportOptions793());
+    if(!owner()||state.member?.profileId!==actor)return;
+    if(r?.ok!==true||r.reported!==true||r.actorId!==actor||r.paymentId!==id){
+      showToast("입금 신청 상태가 바뀌었습니다. 결제 내역을 다시 확인해 주세요.");return;
+    }
+    bankReceipt793.add(key);
+    document.querySelectorAll("[data-bank-report]").forEach(b=>{
+      if (b.dataset.bankReport===id){b.disabled=true;b.textContent=bankReportLabel793(true);}
+    });
+    showToast("입금 확인을 요청했습니다. 다시 송금하지 마세요.");
+  } catch {
+    if(live())showToast("접수 여부를 확인하지 못했습니다. 다시 송금하지 말고 결제 내역을 확인해 주세요.");
+  } finally {
+    bankReporting793.delete(key);
+    if(live()&&!bankReceipt793.has(key)){btn.disabled=false;btn.textContent=bankReportLabel793(false);}
+  }
+}
+

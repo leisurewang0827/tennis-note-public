@@ -304,12 +304,20 @@ function selectPaymentMethod(methodId) {
   else renderProducts();
 }
 
+// An explicit live list takes priority over bootstrap defaults at the payment boundary.
+function confirmedGatewayMethod(methodId, config = paymentGatewayConfig()) {
+  const live = state.livePaymentOptions;
+  if (state.dataMode === "live" && live && Object.hasOwn(live, "allowedMethods")
+    && !paymentMethodIdList(live.allowedMethods).includes(methodId)) return false;
+  return paymentMethodIdForRequest(methodId, config) === methodId && isPaymentGatewayReady(methodId, config);
+}
+
 function portOnePaymentRequest({ paymentId, productId, orderName, totalAmount, methodId = state.selectedPaymentMethod }) {
   const config = paymentGatewayConfig();
   const enforcedMethodId = paymentMethodIdForRequest(methodId, config);
   const method = paymentMethodDefinition(enforcedMethodId);
   const channelKey = config.channels?.[method.id] || "";
-  if (!isPaymentMethodAllowed(method.id, config) || !config.storeId || !channelKey) {
+  if (method.id !== methodId || !confirmedGatewayMethod(methodId, config) || !config.storeId || !channelKey) {
     throw new Error("payment_channel_not_ready");
   }
   const request = {

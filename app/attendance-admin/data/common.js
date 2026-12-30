@@ -446,8 +446,27 @@ function ensureXlsxLibrary() {
   return xlsxLibraryPromise;
 }
 
-async function refreshCoachStaffData() {
-  const client = window.TennisNoteDataClient;
+async function refreshCoachStaffData(review07 = null) {
+  const source = window.TennisNoteDataClient;
+  let failed07 = false;
+  // 계정 연결 직후에만 기존 목록 조회의 캐시·부분 응답과 문맥 이탈을 거절한다.
+  const client = !review07 ? source : {
+    async selectRows(table, options) {
+      if (failed07 || source !== window.TennisNoteDataClient || !review07.current()) {
+        failed07 = true;
+        throw new Error("coach_signup_stale");
+      }
+      try {
+        const rows = await source.selectRows(table, { ...options, requireComplete: true, requireFresh: true,
+          requireCurrentSession: true, retryAuth: false });
+        if (!Array.isArray(rows)) throw new Error("coach_signup_incomplete");
+        return rows;
+      } catch (error) {
+        failed07 = true;
+        throw error;
+      }
+    },
+  };
   if (!client?.selectRows || !operationsAccessReady()) return false;
   const serverCoachRoles = await client.selectRows("tn_coach_roles", {
     select: "id,user_id,branch_id,display_name,bio,color,status,job_title,employment_status,employment_started_on,employment_ended_on,archived_at,deleted_at,settlement_type,settlement_rate,hourly_rate,settlement_basis,settlement_calculation_mode,settlement_effective_from,availability_revision,schedule_lane_order",
@@ -497,6 +516,8 @@ async function refreshCoachStaffData() {
       limit: 500,
     }).catch(() => []) : [],
   ]);
+  if (review07 && (failed07 || !review07.current()
+      || !review07.accept(serverCoachRoles, serverUsers, serverAuthLinks))) return false;
   applyServerCoachSnapshot({
     serverUsers,
     serverCoachRoles,

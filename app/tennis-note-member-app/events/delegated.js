@@ -442,6 +442,8 @@ function bindDelegatedEvents() {
       closeAppSheet("purchasePaymentMethodSheet");
       return;
     }
+    const report793 = event.target.closest("[data-bank-report]");
+    if (report793) { void reportDeposit793(report793); return; }
     if (event.target.closest("#copyBankTransferAccountButton")) {
       void copyBankTransferAccountNumber();
       return;

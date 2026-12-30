@@ -3115,3 +3115,56 @@ body.schedule-v2-editor-open {
 .tn-origin-dialog .tn-history-actions button.tn-primary { color: white; background: #076451; border-color: #076451; font-weight: 700; }
 .tn-origin-dialog button:disabled { opacity: .6; cursor: default; }
 .tn-origin-dialog [role="status"]:empty { display: none; }
+
+/* Period review is scoped to the standalone timetable. */
+.schedule-v2-workspace .tn-ar {
+  --ar-fg:#223f35; --ar-ink:#0a644d; --ar-soft:#edf7f3; --ar-line:#cadcd5;
+  --ar-bg:#fff; --ar-warn:#8d450f; --ar-wash:#fff1db;
+  color:var(--ar-fg); background:var(--ar-bg); border-bottom:1px solid var(--ar-line);
+  font-size:14px; min-width:0;
+}
+html[data-theme="dark"] .schedule-v2-workspace .tn-ar {
+  --ar-fg:#e6f4ef; --ar-ink:#a8ebce; --ar-soft:#1b3e35; --ar-line:#42635a;
+  --ar-bg:#122724; --ar-warn:#ffd39b; --ar-wash:#493523; color-scheme:dark;
+}
+.tn-ar[hidden], .tn-ar [hidden] {display:none!important}
+.tn-ar > summary {
+  min-height:44px; padding:0 16px; color:var(--ar-ink); cursor:pointer; font-weight:750; line-height:44px;
+}
+.tn-ar .tn-ar-body {padding:0 16px 12px}
+.tn-ar .tn-ar-dates,.tn-ar .tn-ar-filters {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+  gap:8px;align-items:end;max-width:660px;margin-bottom:8px;
+}
+.tn-ar .tn-ar-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tn-ar .tn-ar-body label {display:grid;min-width:0;font-size:13px;gap:4px;color:var(--ar-fg)}
+.tn-ar .tn-ar-body :is(select,input[type=date],button) {
+  box-sizing:border-box;border-radius:8px;min-width:0;height:44px;min-height:44px;
+  font-size:16px;color:var(--ar-fg);background:var(--ar-bg);border:1px solid var(--ar-line);padding:0 8px;
+}
+.tn-ar .tn-ar-body :is(select,input[type=date]) {display:block;width:100%;max-width:100%}
+.tn-ar .tn-ar-body button {font-weight:700;color:var(--ar-ink);cursor:pointer;min-width:54px;font-size:14px}
+.tn-ar .tn-ar-body button[data-query] {color:white;background:#066448;border-color:#066448;min-width:75px}
+.tn-ar .tn-ar-body :disabled {opacity:.65;cursor:default}
+.tn-ar .tn-ar-notice:not(:empty) {line-height:1.55;font-size:13px;margin:8px 0;overflow-wrap:anywhere}
+.tn-ar .tn-ar-summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:10px;background:var(--ar-soft);border-radius:8px}
+.tn-ar .tn-ar-summary strong {color:var(--ar-ink);font-size:14px}
+.tn-ar .tn-ar-summary span {font-size:12px;color:var(--ar-fg)}
+.tn-ar .tn-ar-list {list-style:none;padding:0;margin:0;max-height:min(54vh,32rem);overflow:auto;scroll-padding-block:8px}
+.tn-ar .tn-ar-list li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:8px 1px;border-bottom:1px solid var(--ar-line)}
+.tn-ar .tn-ar-list label {cursor:pointer;grid-template-columns:36px minmax(0,1fr);align-items:center;min-height:48px}
+.tn-ar .tn-ar-list input[type=checkbox] {appearance:auto;cursor:pointer;width:20px;height:20px;margin:0 auto;accent-color:#087858}
+.tn-ar .tn-ar-list b,.tn-ar .tn-ar-list label span {display:block;font-size:14px;color:var(--ar-fg);overflow-wrap:anywhere;line-height:1.55}
+.tn-ar .tn-ar-list span.tn-ar-badge {background:var(--ar-soft);color:var(--ar-ink);padding:5px 7px;border-radius:7px;font-weight:700;font-size:12px}
+.tn-ar .tn-ar-list span.tn-ar-cutoff,.tn-ar .tn-ar-list span.tn-ar-check {color:var(--ar-warn);background:var(--ar-wash)}
+.tn-ar :focus-visible {outline:2px solid var(--ar-ink);outline-offset:-2px}
+@media(max-width:540px){
+  .tn-ar .tn-ar-body {padding-inline:10px}
+  .tn-ar .tn-ar-dates {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tn-ar .tn-ar-dates button {grid-column:1/-1}
+  .tn-ar .tn-ar-body input[type=date] {padding-inline:3px}
+  .tn-ar .tn-ar-list li {grid-template-columns:minmax(0,1fr) auto;gap:4px}
+  .tn-ar .tn-ar-list label {grid-row:1/3}
+  .tn-ar .tn-ar-list .tn-ar-badge {text-align:center}
+}
+@media(max-width:375px){.tn-ar .tn-ar-dates {grid-template-columns:minmax(0,1fr)}}
