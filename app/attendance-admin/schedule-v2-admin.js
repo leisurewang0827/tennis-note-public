@@ -1296,13 +1296,33 @@
 
   let workspaceScope = "";
 
+  function workspaceReadDenied(error) {
+    return [error?.code, error?.payload?.code].some(code => String(code) === "42501")
+      || [401, 403].includes(Number(error?.status));
+  }
+
   function clearUnauthorizedWorkspace() {
     workspaceScope = "";
     state.loadSequence += 1;
     state.loading = false;
+    state.activeLoadKey = "";
     state.serverReady = false;
     state.payload = null;
     workspaceCache.clear();
+    state.deferredRefresh = false;
+    actualCloseEditor();
+    actualCloseClosureEditor();
+    state.editingLesson = null;
+    state.selectedParticipants = [];
+    state.selectedTicketId = state.pendingTicketId = "";
+    state.closureImpact = null;
+    scheduleLaneTools?.useOrigins?.([], null, () => false);
+    $("#scheduleV2DailyCoach")?.replaceChildren();
+    const parallel = $("#scheduleV2ParallelCheck");
+    if (parallel) parallel.hidden = true;
+    $("#scheduleV2ParallelDifferences")?.replaceChildren();
+    renderArchivedHistory();
+    setStatus("로그인과 권한을 확인해 주세요.", "warning");
     renderEmpty("로그인과 권한 확인 후 시간표를 표시합니다.");
     return false;
   }
@@ -1334,9 +1354,8 @@
     workspaceScope = scope;
     const stillAuthorized = () => {
       const current = api.snapshot();
-      return current.accessReady && current.role === snapshot.role
-        && current.branchId === snapshot.branchId
-        && sessionActor === window.TennisNoteDataClient?.sessionSubject?.(window.TennisNoteDataClient?.getSession?.());
+      const subject = window.TennisNoteDataClient?.sessionSubject?.(window.TennisNoteDataClient?.getSession?.());
+      return current?.accessReady && JSON.stringify([subject, current.role, current.branchId]) === scope;
     };
     const moveActor = currentIntegrityContext();
     const readOrigins = (event = null) => api.rpc("tn_schedule_v2_origin_history", {
@@ -1346,6 +1365,20 @@
     if (state.loading && state.activeLoadKey === cacheKey && !force) return false;
     const sequence = ++state.loadSequence;
     state.activeLoadKey = cacheKey;
+    const readWorkspace = async (from, to) => {
+      try {
+        return await api.rpc("tn_schedule_v2_admin_workspace", {
+          target_branch_id: snapshot.branchId, target_from: from, target_to: to,
+        });
+      } catch (error) {
+        if (sequence === state.loadSequence && workspaceReadDenied(error)) {
+          const closeEntry = window.attendanceEntry.valid() && stillAuthorized();
+          clearUnauthorizedWorkspace();
+          if (closeEntry) window.attendanceEntry.fail();
+        }
+        throw error;
+      }
+    };
     const cached = !force ? workspaceCache.get(cacheKey) : null;
     if (!state.payload && cached && Date.now() - cached.storedAt <= workspaceCacheTtlMs) {
       state.payload = cached.payload;
@@ -1362,11 +1395,7 @@
     }
     try {
       const [response, operationDays, memberMoves, originRows] = await Promise.all([
-        api.rpc?.("tn_schedule_v2_admin_workspace", {
-          target_branch_id: snapshot.branchId,
-          target_from: dates[0],
-          target_to: dates[6],
-        }),
+        readWorkspace(dates[0], dates[6]),
         api.rpc?.("tn_schedule_v2_operation_days_between", {
           target_branch_id: snapshot.branchId,
           target_from: dates[0],
@@ -1382,6 +1411,7 @@
           && moveActor?.branchId === snapshot.branchId && matchesIntegrityContext(moveActor)),
       ]);
       if (sequence !== state.loadSequence) return false;
+      if (!stillAuthorized()) return clearUnauthorizedWorkspace();
       const optimisticOneDayLessons = (state.payload?.lessons || []).filter((lesson) => lesson.oneDayBooking);
       const fallbackSnapshot = optimisticOneDayLessons.length
         ? { ...snapshot, lessons: [...(snapshot.lessons || []), ...optimisticOneDayLessons] }
@@ -1390,11 +1420,10 @@
         && memberMoves.length && scheduleLaneTools?.resolveMoveOrigins
         ? await scheduleLaneTools.resolveMoveOrigins(memberMoves, Array.isArray(response) ? response[0] : response, {
           branchId: snapshot.branchId, from: dates[0], to: dates[6],
-          readDay: (date) => api.rpc("tn_schedule_v2_admin_workspace", {
-            target_branch_id: snapshot.branchId, target_from: date, target_to: date,
-          }),
+          readDay: (date) => readWorkspace(date, date),
         }) : memberMoves;
-      if (sequence !== state.loadSequence || (moveActor && !matchesIntegrityContext(moveActor))) return false;
+      if (sequence !== state.loadSequence) return false;
+      if (moveActor && !matchesIntegrityContext(moveActor)) return clearUnauthorizedWorkspace();
       if (!window.attendanceEntry.valid() || !stillAuthorized() || !validWorkspaceResponse(response, snapshot.branchId)) {
         window.attendanceEntry.fail();
         return clearUnauthorizedWorkspace();
@@ -1425,6 +1454,8 @@
       } else {
         void state.revisionWatcher?.check?.();
       }
+      if (sequence !== state.loadSequence) return false;
+      if (absorbRevisionRefresh && !stillAuthorized()) return clearUnauthorizedWorkspace();
       markV2Availability(true);
       const missingSchedule = !Array.isArray((Array.isArray(response) ? response[0] : response)?.coaches)
         || state.payload.coaches.some(coach => !Array.isArray(coach.availability) || !scheduleRole(coach));
@@ -1532,9 +1563,22 @@
   function employedOn(coach, date) {
     const role = scheduleRole(coach);
     if (!role || !validScheduleDate(date)) return false;
-    return [role, coach].every(source => {
-      const from = source.employmentStartedOn ?? source.employment_started_on;
-      const to = source.employmentEndedOn ?? source.employment_ended_on;
+    // A projected coach may omit dates. Raw branch roles can narrow, never grant, a slot.
+    const branch = state.payload?.branchId || state.payload?.branch?.id;
+    const sources = [role, coach];
+    if (!localDemoMode && branch && typeof adminLiveDataState !== "undefined"
+      && Array.isArray(adminLiveDataState?.coachRoles) && typeof activeOperationBranchId === "function"
+      && activeOperationBranchId() === branch) {
+      const raw = adminLiveDataState.coachRoles.find(row => row?.branch_id === branch && row.id === coach.roleId);
+      if (raw) sources.push(raw);
+    }
+    const hasEnd = sources.some(source => source.employmentEndedOn || source.employment_ended_on);
+    return sources.every(source => {
+      const status = source.employmentStatus || source.employment_status;
+      if (status === "archived" || source.archivedAt || source.archived_at || source.deletedAt || source.deleted_at
+        || (!hasEnd && (status === "ended" || source.status === "disabled"))) return false;
+      const from = source.employmentStartedOn || source.employment_started_on;
+      const to = source.employmentEndedOn || source.employment_ended_on;
       return (!from || (validScheduleDate(from) && from <= date))
         && (!to || (validScheduleDate(to) && date <= to));
     });
@@ -2449,6 +2493,19 @@
         }
       }
       timer = setInterval(() => { if (!current()) reset(); }, 1000);
+    });
+    day.addEventListener("change", () => {
+      if (!current()) return reset();
+      const previous = coach.value;
+      const ids = new Set();
+      for (const cell of available.values()) {
+        if (!day.value || cell.date === day.value) ids.add(cell.id);
+      }
+      coach.replaceChildren(new Option("전체 코치", ""));
+      for (const [id, label] of names) {
+        if (ids.has(id)) coach.add(new Option(label, id));
+      }
+      if (ids.has(previous)) coach.value = previous;
     });
     pane.addEventListener("input",clear);
     pane.addEventListener("change",clear);

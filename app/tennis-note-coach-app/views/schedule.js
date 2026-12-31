@@ -456,23 +456,79 @@ function renderCoachMineEmptyState(policy, scheduleLessons) {
     </section>`;
 }
 
-function renderCoachMobileOutsideLessons(day, segments, scheduleLessons, policy) {
-  const outside = scheduleLessons.filter((lesson) => lesson.day === day
-    && (!lesson.releasedMakeupSlot || lesson.historicalReleasedSlot)
-    && (lessonBelongsToCurrentCoach(lesson) || lessonAssignedToCurrentCoachForTasks(lesson))
-    && !segments.some((segment) => (
-    makeCoachStartTimes(segment.start, segment.end).includes(String(lesson.time || ""))
-  )));
-  if (!outside.length) return "";
+// Keep records returned by the existing branch/mine filter separate from the working roster.
+function coachScheduleDayView(policy, scheduleLessons, scope) {
+  const { day, date, mine, own } = scope;
+  const excluded = new Map(policy.coaches.filter(coach => date && coachShiftDatesKnown(coach)
+    && ((coach.employmentEndedOn && date > coach.employmentEndedOn)
+      || (coach.employmentStartedOn && date < coach.employmentStartedOn)))
+    .map(coach => [String(coach.roleId || coach.id), coach]));
+  const roster = mine ? (own ? [own] : []) : policy.coaches;
+  const dayPolicy = { ...policy, coaches: roster.filter(coach => !excluded.has(String(coach.roleId || coach.id))) };
+  const records = new Map();
+  const lessons = scheduleLessons.filter(lesson => {
+    const coach = excluded.get(String(lesson.originalCoachRoleId || lesson.coachRoleId || lesson.coach_role_id || ""));
+    if (lesson.day !== day || !coach) return true;
+    records.set(lesson, coach);
+    return false;
+  });
+  const segments = coachMobileScheduleSegments(day, dayPolicy, lessons);
+  const oldTimes = excluded.size ? coachOperatingWindows(day, { ...policy, coaches: roster })
+    .flatMap(range => makeCoachStartTimes(range.start, range.end)) : [];
+  // A move or cancellation marker must not create a bookable column either.
+  const history = [];
+  for (const coach of roster) {
+    const role = String(coach.roleId || coach.id);
+    if (!excluded.has(role) || coachScheduleV2WorkspaceCache?.originWeek !== activeScheduleWeek().startDate) continue;
+    // The current shift may have moved or been cleared. Use the scoped week's original times.
+    const matches = row => row?.coach_role_id === role && row.original_lesson_date === date
+      && (!row.branch_id || row.branch_id === state.coach?.branchId)
+      && (!row.branchId || row.branchId === state.coach?.branchId);
+    const moves = (state.memberScheduleMoveOrigins || []).filter(matches);
+    const rows = coachScheduleV2WorkspaceCache.originRows;
+    const times = new Set(oldTimes);
+    for (const row of [...(Array.isArray(rows) ? rows : []), ...moves]) {
+      if (matches(row) && /^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(row.original_start_time)) {
+        times.add(row.original_start_time.slice(0, 5));
+      }
+    }
+    for (const time of [...times].sort()) {
+      const origins = window.TennisNoteScheduleLanes?.originsAt?.(date, time, role)
+        ?.filter(matches).filter(row => row.kind !== "absence" || ![...records].some(([lesson, owner]) =>
+          owner === coach && lesson.time === time && (lesson.sourceLessonId || lesson.serverLessonId || lesson.id) === row.lesson_id));
+      const moved = moves.find(row => row.original_start_time?.slice(0, 5) === time);
+      if (!origins?.length && !moved) continue;
+      const mark = origins?.length ? window.TennisNoteScheduleLanes.originSlot(origins, "min-height:48px", "", escapeHtml)
+        : escapeHtml([moved.originLabel || "회원 변경", moved.current_lesson_date || moved.requested_lesson_date,
+          (moved.current_start_time || moved.requested_start_time)?.slice(0, 5)].filter(Boolean).join(" "));
+      history.push(`<div>${escapeHtml(time + " · " + coach.name)} · 근무기간 외 ${mark}</div>`);
+    }
+  }
+  return { dayPolicy, lessons, segments, records, oldTimes, history };
+}
+
+function renderCoachMobileOutsideLessons(day, scheduleLessons, { segments, records, oldTimes, history }) {
+  const times = new Set(segments.flatMap(segment => makeCoachStartTimes(segment.start, segment.end)));
+  const outside = scheduleLessons.filter(lesson => {
+    if (lesson.day !== day) return false;
+    if (records.has(lesson)) return true;
+    if (times.has(lesson.time)) return false;
+    // Removing a shift window must not hide a different role's previously visible lesson.
+    if (oldTimes.includes(lesson.time)) return true;
+    return (!lesson.releasedMakeupSlot || lesson.historicalReleasedSlot)
+      && (lessonBelongsToCurrentCoach(lesson) || lessonAssignedToCurrentCoachForTasks(lesson));
+  });
+  if (!outside.length && !history.length) return "";
   return `<section class="coach-mobile-outside-lessons" aria-label="운영시간 밖 기존 수업">
     <strong>기존 수업</strong>${outside.map((lesson) => {
       const member = String(lesson.member || "회원").trim() || "회원";
-      const memberMarkup = lesson.releasedMakeupSlot ? escapeHtml(lesson.historicalReleasedSlot ? `${member} · 불참` : "예약 가능한 빈자리")
-        : coachScheduleMemberCardMarkup(lesson, member);
-      const detail = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : `${member} 불참으로 발생`) : (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
-      const note = lesson.releasedMakeupSlot ? (lesson.historicalReleasedSlot ? "" : "보강·원데이 가능") : coachScheduleExceptionLabel(lesson);
-      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${memberMarkup}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.time, coachPastReviewHint(lesson), detail, note].filter(Boolean).join(" · "))}</span></button>`;
-    }).join("")}</section>`;
+      const coach = records.get(lesson);
+      const period = coach ? `${coach.name} · 근무기간 외` : "";
+      const memberMarkup = lesson.releasedMakeupSlot ? escapeHtml(`${member} · 불참`) : coachScheduleMemberCardMarkup(lesson, member);
+      const detail = lesson.releasedMakeupSlot || (lesson.v2Participants?.length || 0) > 1 ? "" : coachScheduleRoundLabel(lesson);
+      const note = lesson.releasedMakeupSlot ? "" : coachScheduleExceptionLabel(lesson);
+      return `<button class="coach-outside-lesson" type="button" ${coachScheduleLessonActionAttrs(lesson)} style="display:block;width:100%;min-height:44px;margin:8px 0;padding:10px 12px;text-align:left;white-space:normal;word-break:keep-all;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)"><strong>${memberMarkup}</strong><span style="display:block;margin-top:4px;color:var(--muted)">${escapeHtml([lesson.displayTimeRange || lesson.time, period, coachPastReviewHint(lesson), detail, note].filter(Boolean).join(" · "))}</span></button>`;
+    }).join("")}${history.join("")}</section>`;
 }
 
 // C05/A11: browsing the branch never expands the set of writable roles.
@@ -508,11 +564,11 @@ function coachSlotsFree(policy, scope) {
     ).join("")}</div></section>`).join("");
 }
 function renderCoachMobileSchedule(policy, scheduleLessons, scope = coachSlotsScope(policy)) {
-  if (scope.mine) policy = { ...policy, coaches:scope.own ? [scope.own] : [] };
   const selectedDay = scope.day;
-  const mineEmptyState = renderCoachMineEmptyState(policy, scheduleLessons);
-  const segments = coachMobileScheduleSegments(selectedDay, policy, scheduleLessons);
-  const outsideLessons = renderCoachMobileOutsideLessons(selectedDay, segments, scheduleLessons, policy);
+  const view = state.slotsFreeOnly ? null : coachScheduleDayView(policy, scheduleLessons, scope);
+  const segments = view?.segments || [];
+  const outsideLessons = view ? renderCoachMobileOutsideLessons(selectedDay, scheduleLessons, view) : "";
+  const mineEmptyState = view && !outsideLessons ? renderCoachMineEmptyState(view.dayPolicy, scheduleLessons) : "";
   return `
     <div class="coach-mobile-schedule">
       <div class="coach-mobile-day-strip" aria-label="날짜 선택">
@@ -523,7 +579,7 @@ function renderCoachMobileSchedule(policy, scheduleLessons, scope = coachSlotsSc
       ${renderCoachScheduleOperationNotice(selectedDay)}
       ${policy.shiftDataMissing || state.scheduleV2SyncError ? '<p class="coach-operation-notice" role="status">근무 정보를 확인할 수 없습니다. 시간표를 새로고침해 주세요.</p>' : ""}
       ${state.slotsFreeOnly ? coachSlotsFree(policy, scope) : mineEmptyState || (segments.length
-        ? segments.map((segment, index) => `${index > 0 ? `<div class="coach-mobile-break"><strong>${segments[index - 1].end}~${segment.start}</strong><span>수업 없음</span></div>` : ""}${renderCoachMobileSegment(selectedDay, segment, policy, scheduleLessons)}`).join("")
+        ? segments.map((segment, index) => `${index > 0 ? `<div class="coach-mobile-break"><strong>${segments[index - 1].end}~${segment.start}</strong><span>수업 없음</span></div>` : ""}${renderCoachMobileSegment(selectedDay, segment, view.dayPolicy, view.lessons)}`).join("")
         : outsideLessons ? "" : `<p class="coach-mobile-empty">${selectedDay}요일은 현재 등록된 운영시간이 없습니다.</p>`)}
       ${state.slotsFreeOnly ? "" : outsideLessons}
     </div>`;
