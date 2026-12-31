@@ -55,18 +55,48 @@ async function searchOnsiteRegistrationMembers(branchId, query) {
     target_page_size: 20,
   });
   const payload = Array.isArray(response) ? response[0] : response;
-  return (payload?.rows || []).filter((row) =>
-    row.user_id && row.user_status === "active" && row.user_role === "member"
+  if (!Array.isArray(payload?.rows)) throw new Error("member_lookup_invalid_page");
+  if (Number(payload.total) > payload.rows.length || (payload.rows.length >= 20 && payload.total == null))
+    throw new Error("member_lookup_narrow_search");
+  return payload.rows.filter((row) =>
+    row?.user_id && (!row.branch_id || row.branch_id === branchId) && row.user_status === "active" && row.user_role === "member"
   );
 }
 
-async function loadAdminMemberDirectoryPage({ force = false, render = true, preserveList = false, sameRestoreView = null } = {}) {
+// The directory, badge counts and delayed reads belong to the same actor and branch.
+function memberDirectoryContextKey() {
+  return JSON.stringify([adminImportAuthState.user?.id, adminImportAuthState.profile?.id,
+    operationsRole(), activeOperationBranchId(), adminLocalPreviewMode]);
+}
+
+function alignMemberDirectoryContext() {
+  const key = memberDirectoryContextKey();
+  const directory = adminMemberDirectoryState;
+  if (directory.contextKey !== undefined && directory.contextKey !== key) {
+    Object.assign(directory, { loading: false, loaded: false, error: "", signature: "", rows: [],
+      total: 0, counts: null, baseCounts: null, preserveCountsWhileLoading: false, requestId: directory.requestId + 1 });
+    Object.assign(adminMemberIdentityReviewState, { loading: false, loaded: false, error: "", count: null, promise: null });
+    state.memberTableView = "simple";
+  }
+  directory.contextKey = key;
+  return key;
+}
+
+async function loadAdminMemberDirectoryPage({ force = false, render = true, preserveList = false, sameRestoreView = null, correctPage = true } = {}) {
   if (sameRestoreView && !sameRestoreView()) return false;
   if (operationsRole() !== "admin" || !window.TennisNoteDataClient?.rpc) return false;
+  const context = alignMemberDirectoryContext();
   const signature = adminMemberDirectorySignature();
   if (!force && adminMemberDirectoryState.loaded && adminMemberDirectoryState.signature === signature) return false;
 
   const requestId = adminMemberDirectoryState.requestId + 1;
+  const superseded = () => {
+    if (requestId !== adminMemberDirectoryState.requestId) return true;
+    if (context === memberDirectoryContextKey() && signature === adminMemberDirectorySignature()
+        && (adminLocalPreviewMode || operationsAccessReady())) return false;
+    Object.assign(adminMemberDirectoryState, { loading: false, preserveCountsWhileLoading: false });
+    return true;
+  };
   Object.assign(adminMemberDirectoryState, {
     loading: true,
     error: "",
@@ -97,13 +127,24 @@ async function loadAdminMemberDirectoryPage({ force = false, render = true, pres
         target_page: query.page,
         target_page_size: query.pageSize,
       });
-    if (requestId !== adminMemberDirectoryState.requestId) return false;
+    if (superseded()) return false;
     if (sameRestoreView && !sameRestoreView()) {
       Object.assign(adminMemberDirectoryState, { loading: false, loaded: false, preserveCountsWhileLoading: false });
       return false;
     }
     const payload = Array.isArray(response) ? response[0] : response;
-    const directoryRows = Array.isArray(payload?.rows) ? payload.rows : [];
+    const total = Number(payload?.total);
+    if (!Array.isArray(payload?.rows) || !/^\d+$/.test(String(payload?.total)) || !Number.isSafeInteger(total))
+      throw new Error("member_directory_invalid_page");
+    const directoryRows = payload.rows;
+    const last = Math.max(0, Math.ceil(total / query.pageSize) - 1);
+    if (query.page > last && !directoryRows.length && correctPage && !sameRestoreView) {
+      // The last member on this page may have disappeared while browsing.
+      state.memberListPage = last;
+      return loadAdminMemberDirectoryPage({ force: true, render, correctPage: false });
+    }
+    if (query.page > last || directoryRows.length > query.pageSize)
+      throw new Error("member_directory_changed_page");
     directoryRows.forEach((row) => memberFromAdminDirectoryRow(row));
     const responseCounts = payload?.counts && typeof payload.counts === "object" ? payload.counts : null;
     if (!identityReviewMode && responseCounts) adminMemberDirectoryState.baseCounts = responseCounts;
@@ -122,7 +163,7 @@ async function loadAdminMemberDirectoryPage({ force = false, render = true, pres
       error: "",
       signature,
       rows: directoryRows,
-      total: Number(payload?.total) || 0,
+      total,
       counts: {
         ...(adminMemberDirectoryState.baseCounts || adminMemberDirectoryState.counts || {}),
         ...(responseCounts || {}),
@@ -137,7 +178,7 @@ async function loadAdminMemberDirectoryPage({ force = false, render = true, pres
     if (!identityReviewMode) void loadAdminMemberIdentityReviewCount();
     return true;
   } catch (error) {
-    if (requestId !== adminMemberDirectoryState.requestId) return false;
+    if (superseded()) return false;
     if (sameRestoreView && !sameRestoreView()) {
       Object.assign(adminMemberDirectoryState, { loading: false, loaded: false, preserveCountsWhileLoading: false });
       return false;
@@ -346,11 +387,13 @@ async function searchManualMemberPartnerCandidates(form, options = {}) {
 
 async function loadAdminMemberIdentityReviewCount({ force = false } = {}) {
   if (operationsRole() !== "admin" || !window.TennisNoteDataClient?.rpc) return false;
+  const context = alignMemberDirectoryContext();
   if (!force && adminMemberIdentityReviewState.loaded) return true;
   if (!force && adminMemberIdentityReviewState.promise) return adminMemberIdentityReviewState.promise;
   adminMemberIdentityReviewState.loading = true;
   adminMemberIdentityReviewState.error = "";
-  adminMemberIdentityReviewState.promise = window.TennisNoteDataClient.rpc(
+  const isCurrent = () => context === memberDirectoryContextKey() && adminMemberIdentityReviewState.promise === pending;
+  const pending = window.TennisNoteDataClient.rpc(
     "tn_admin_member_identity_reconciliation_page",
     {
       target_branch_id: activeOperationBranchId() || null,
@@ -359,6 +402,7 @@ async function loadAdminMemberIdentityReviewCount({ force = false } = {}) {
       target_page_size: 1,
     },
   ).then((response) => {
+    if (!isCurrent()) return false;
     const payload = Array.isArray(response) ? response[0] : response;
     const count = Math.max(0, Number(payload?.counts?.app_link ?? payload?.total) || 0);
     Object.assign(adminMemberIdentityReviewState, {
@@ -375,6 +419,7 @@ async function loadAdminMemberIdentityReviewCount({ force = false } = {}) {
     if (state.view === "members") renderMemberStatusCounts();
     return true;
   }).catch((error) => {
+    if (!isCurrent()) return false;
     Object.assign(adminMemberIdentityReviewState, {
       loading: false,
       loaded: false,
@@ -385,7 +430,8 @@ async function loadAdminMemberIdentityReviewCount({ force = false } = {}) {
     if (state.view === "members") renderMemberStatusCounts();
     return false;
   });
-  return adminMemberIdentityReviewState.promise;
+  adminMemberIdentityReviewState.promise = pending;
+  return pending;
 }
 
 async function resolveManualRegistrationMember(form) {
@@ -400,16 +446,21 @@ async function resolveManualRegistrationMember(form) {
     target_current_user_id: null,
     target_limit: 20,
   });
-  const candidates = (Array.isArray(response) ? response : response?.candidates || [])
-    .filter((candidate) => candidate?.id
-      && candidate.exactPhoneMatch === true
-      && normalizedMemberPhone(candidate.phone) === phone);
+  const rows = Array.isArray(response) ? response : response?.candidates;
+  if (!Array.isArray(rows) || rows.length >= 20 || rows.some(row => !row?.id ||
+      typeof row.exactPhoneMatch !== "boolean" || row.exactPhoneMatch !== (normalizedMemberPhone(row.phone) === phone))) {
+    throw new Error("member_registration_identity_search_unavailable");
+  }
+  const candidates = rows.filter(row => row.exactPhoneMatch);
   if (!candidates.length) {
-    setManualPrimaryPhoneStatus(form, "신규회원으로 확인됐습니다. 입력한 내용으로 바로 등록합니다.", "good");
+    setManualPrimaryPhoneStatus(form, "신규회원으로 확인됐습니다. 마지막 확인 후 등록합니다.", "good");
     return null;
   }
   if (candidates.length > 1) throw new Error("member_registration_phone_multiple_accounts");
   const candidate = candidates[0];
+  const name = String(form.elements.memberName?.value || "").normalize("NFC").trim();
+  if (!name || String(candidate.name || "").normalize("NFC").trim() !== name)
+    throw new Error("member_registration_name_mismatch");
   if (candidate.eligible !== true) {
     throw new Error(`member_registration_existing_account_unavailable:${candidate.eligibilityCode || "unknown"}`);
   }
@@ -419,6 +470,6 @@ async function resolveManualRegistrationMember(form) {
   if (form.elements.lessonType?.value === "one_on_two" && form.elements.partnerMode?.value === "new") {
     throw new Error("member_registration_existing_group_partner_required");
   }
-  setManualPrimaryPhoneStatus(form, `${candidate.name || "앱 가입 회원"} 계정과 자동 연결해 회원권을 등록합니다.`, "good");
+  setManualPrimaryPhoneStatus(form, `${candidate.name || "앱 가입 회원"} 계정을 확인한 후 연결합니다.`, "good");
   return candidate;
 }

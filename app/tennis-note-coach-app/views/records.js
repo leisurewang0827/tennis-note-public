@@ -167,7 +167,7 @@ function renderMemberRecordPanel() {
     <section class="record-section">
       <div class="record-section-title">
         <strong>회원별 처리 일정</strong>
-        <small>회원 관리에서는 대기 항목만 간단히 보고, 처리는 오늘 처리 일정에서 이어서 합니다.</small>
+        <small>오늘 처리 일정에서 이어서 작성합니다.</small>
       </div>
       <div class="member-record-list">
         ${logRows || feedbackRows ? `${logRows}${feedbackRows}` : "<p class='empty-text'>처리 대기 중인 회원 기록이 없습니다.</p>"}
@@ -176,6 +176,7 @@ function renderMemberRecordPanel() {
 }
 
 function renderLogs() {
+  renderSummary();
   const markup = recordProcessingMarkup();
   if ($("#lessonLogs")) $("#lessonLogs").innerHTML = markup;
   if ($("#todayRecordPanel")) {

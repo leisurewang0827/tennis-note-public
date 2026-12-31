@@ -80,13 +80,32 @@ function renderMemberRuntimeDiagnostics() {
   target.textContent = `${nativeLabel} · 웹 ${release.version || "-"} · 배포 ${release.releaseId || "-"} · ${feedLabel} · 마지막 동기화 ${syncLabel}`;
 }
 
+function recordsPushMode() {
+  const platform = nativeAppPlatform();
+  if (!["android","ios"].includes(platform)) return isStandalonePwa() ? "pwa" : "web";
+  if (!nativePushPlugin() || state.pushNotifications?.permission === "unavailable") return "unsupported";
+  if (state.pushNotifications?.permission === "denied") return "denied";
+  return "native";
+}
+
+function recordsPushGuide(mode) {
+  if (mode === "unsupported") return "앱을 최신 버전으로 업데이트하고 다시 확인해 주세요.";
+  if (mode === "denied") return nativeAppPlatform() === "ios"
+    ? "설정 → 알림 → Tennis Note에서 알림 허용을 켠 뒤 앱으로 돌아오세요."
+    : "설정 → 앱 → Tennis Note → 알림에서 알림을 허용한 뒤 돌아오세요.";
+  return "휴대폰의 Play 스토어 또는 App Store에서 테니스노트를 찾아 설치한 뒤 같은 계정으로 로그인해 주세요.";
+}
+
+
 function renderPushNotificationSettings() {
   const card = $(".push-settings-card");
   const status = $("#pushNotificationStatus");
   const detail = $("#pushNotificationDetail");
   const button = $("#pushNotificationButton");
   if (!card || !status || !detail || !button) return;
-
+  button.hidden = false;
+  button.removeAttribute("aria-expanded");
+  button.removeAttribute("aria-controls");
   if (accountDeletionBlocksNotifications(state.accountDeletionRequest?.status)) {
     card.classList.remove("is-enabled", "is-denied");
     status.textContent = "탈퇴 요청으로 알림 중지";
@@ -98,12 +117,28 @@ function renderPushNotificationSettings() {
 
   const pushState = state.pushNotifications || {};
   const permission = pushState.permission || "unknown";
-  button.disabled = permission === "registering";
+  const mode = recordsPushMode();
+  if (mode !== "native") {
+    card.classList.remove("is-enabled");
+    card.classList.toggle("is-denied", mode === "denied");
+    status.textContent = ({web:"브라우저에서는 앱 알림을 받을 수 없습니다", pwa:"홈 화면 웹 앱에서는 알림을 지원하지 않습니다",
+      denied:"휴대폰 알림이 꺼져 있습니다", unsupported:"이 앱에서 알림을 사용할 수 없습니다"})[mode];
+    detail.textContent = recordsPushGuide(mode);
+    button.disabled = false;
+    button.textContent = mode === "denied" ? "설정 다시 확인" : mode === "unsupported" ? "다시 확인" : "앱 설치 방법";
+    if (mode === "web" || mode === "pwa") {
+      button.setAttribute("aria-expanded","false");
+      button.setAttribute("aria-controls",detail.id);
+      detail.textContent = "수업·회원권 알림은 휴대폰 앱에서 받을 수 있습니다.";
+    }
+    return;
+  }
+  button.disabled = permission === "registering" || !state.member?.profileId;
   card.classList.toggle("is-enabled", permission === "granted");
   card.classList.toggle("is-denied", permission === "denied");
   status.textContent = pushState.status || "앱 알림 확인 중";
   detail.textContent = pushState.detail || "수업 일정과 회원권 만료를 알려드립니다.";
-  button.textContent = permission === "granted" ? "알림 끄기" : permission === "denied" ? "설정 확인" : "알림 켜기";
+  button.textContent = permission === "granted" ? "알림 설정" : permission === "registering" ? "연결 중" : "알림 켜기";
 }
 
 function renderAccountDeletionSettings() {
@@ -190,6 +225,10 @@ function renderProfileAvatar(target, size = "small") {
 }
 
 function renderProfile() {
+  const duplicate = $("#openProfileEditorMenuButton");
+  if (duplicate && $("#openProfileEditorButton")) duplicate.hidden = true;
+  const diagnostics = $(".profile-app-diagnostics summary");
+  if (diagnostics) diagnostics.textContent = "앱 안내 · 버전 확인";
   window.TennisNoteAdminAttendancePortal?.refresh(() => ({ profileId: state.member?.profileId || "", branchId: state.member?.branchId || "" }));
   syncNtrpResultFromCoach();
   if (!state.profile) {
@@ -229,11 +268,13 @@ function renderProfile() {
     const years = /^\d{4}-\d{2}-\d{2}$/.test(started) && started <= today
       ? Number(today.slice(0, 4)) - Number(started.slice(0, 4)) - (today.slice(5) < started.slice(5) ? 1 : 0)
       : null;
-    const ntrp = state.profile.coachNtrp || state.profile.selfNtrp;
+    const ntrp = recordsLevel(state.profile.coachNtrp);
+    const levelSummary = ntrp && ntrp !== "측정 전" ? `코치 평가 ${ntrp}`
+      : state.profile.selfNtrp ? `자가 평가 ${recordsLevel(state.profile.selfNtrp)}` : "";
     homeLevel.textContent = [
       years == null ? "" : `시작 ${started}`,
       years == null ? "" : years > 0 ? `구력 ${years}년` : "구력 1년 미만",
-      ntrp ? `NTRP ${ntrp}` : "",
+      levelSummary ? `NTRP ${levelSummary}` : "",
     ].filter(Boolean).join(" · ");
     homeLevel.hidden = !homeLevel.textContent;
   }
@@ -249,8 +290,8 @@ function renderProfile() {
     $("#profileProvider").textContent = provider;
   }
   if ($("#profileNtrpSummary")) {
-    const selfNtrp = state.profile.selfNtrp || "측정 전";
-    const coachNtrp = state.profile.coachNtrp || "측정 전";
+    const selfNtrp = recordsLevel(state.profile.selfNtrp) || "측정 전";
+    const coachNtrp = recordsLevel(state.profile.coachNtrp) || "측정 전";
     $("#profileNtrpSummary").textContent = `내가 고른 수준 ${selfNtrp} · 코치가 본 수준 ${coachNtrp}`;
   }
   // A live schedule refresh runs while the profile sheet is open. Do not replace
@@ -269,18 +310,28 @@ function renderProfile() {
   setProfileFieldValue("#profileStartedAt", state.profile.startedAt || "");
   setProfileFieldValue("#profileGoal", state.profile.goal || "");
   setProfileFieldValue("#profileStyleMemo", state.profile.styleMemo || "");
-  setProfileFieldValue("#profileSelfNtrp", state.profile.selfNtrp || "2.5");
-  setProfileFieldValue("#profileCoachNtrp", state.profile.coachNtrp || "측정 전");
+  const level = recordsLevel(state.profile.selfNtrp) || "2.5";
+  const field = $("#profileSelfNtrp");
+  if (field && $("#profileEditorSheet")?.hidden) {
+    field.querySelector("[data-records-level]")?.remove();
+    if (/^[0-9][.][05]$/.test(level) && !Array.from(field.options).some(option => option.value === level)) {
+      const existing = new Option(level, level);
+      existing.dataset.recordsLevel = "saved";
+      field.add(existing);
+    }
+  }
+  setProfileFieldValue("#profileSelfNtrp", level);
+  setProfileFieldValue("#profileCoachNtrp", recordsLevel(state.profile.coachNtrp) || "측정 전");
   if ($("#ntrpPanel")) {
     $("#ntrpPanel").innerHTML = `
       <article>
         <span>내가 본 레벨</span>
-        <strong>${state.profile.selfNtrp || "2.5"} 단계</strong>
+        <strong>${escapeHtml(level)} 단계</strong>
         <small>자가 체크 기준입니다. 실제 레슨에서는 코치가 움직임, 랠리, 서브, 게임 이해도를 보고 다시 측정합니다.</small>
       </article>
       <article class="${state.profile.ntrpCheckRequested ? "is-requested" : ""}">
         <span>코치 측정</span>
-        <strong>${state.profile.coachNtrp || "측정 전"}</strong>
+        <strong>${escapeHtml(recordsLevel(state.profile.coachNtrp) || "측정 전")}</strong>
         <small>${state.profile.ntrpCheckRequested ? "코치에게 측정 요청이 전달된 상태입니다." : "원하면 코치에게 레벨 측정을 요청할 수 있습니다."}</small>
       </article>
       <article>

@@ -4,14 +4,74 @@
 // 일어나므로 이름은 호출 시점에 해석된다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+// M19 · store only UI state for the current DOM and member. No URLs or search history on disk.
+let recordsBookReturn = null;
+let recordsBookMember = null;
+function recordsBookKey(node) {
+  if (node.matches(".curriculum-track")) return "track:" + node.querySelector("summary strong")?.textContent;
+  if (node.matches(".curriculum-step")) return "step:" + node.querySelector("summary span")?.textContent;
+  return node.className;
+}
+function recordsBookState(root) {
+  const saved = new Map();
+  if (recordsBookMember === state.member)
+    root?.querySelectorAll("details").forEach(node => saved.set(recordsBookKey(node),node.open));
+  return saved;
+}
+function restoreRecordsBook(root, saved) {
+  root?.querySelectorAll("details").forEach(node => {
+    const key = recordsBookKey(node);
+    if (saved.has(key)) node.open = saved.get(key);
+  });
+  root?.querySelectorAll(".curriculum-resource-links a, .curriculum-source-link").forEach(link => {
+    if (!link.dataset.external) {
+      link.textContent += " · 외부 페이지";
+      link.dataset.external = "true";
+    }
+  });
+}
+
+function bindRecordsBookReturn(root) {
+  if (!root || root.dataset.recordsBound) return;
+  root.dataset.recordsBound = "true";
+  root.addEventListener("click", event => {
+    const link = event.target.closest("a[target='_blank']");
+    if (!link) return;
+    recordsBookReturn = {member:state.member, top:window.scrollY, view:activeMemberViewId(),
+      query:state.curriculumQuery, filter:state.curriculumFilter, expanded:recordsBookState(root)};
+  },true);
+  const resume = () => {
+    const saved = recordsBookReturn;
+    if (!saved || document.hidden) return;
+    recordsBookReturn = null;
+    if (saved.member !== state.member || saved.view !== activeMemberViewId()
+        || saved.query !== state.curriculumQuery || saved.filter !== state.curriculumFilter) return;
+    restoreRecordsBook(root, saved.expanded);
+    requestAnimationFrame(() => {
+      if (saved.member === state.member && saved.view === activeMemberViewId()) window.scrollTo({top:saved.top,behavior:"instant"});
+    });
+  };
+  window.addEventListener("focus", resume);
+  window.addEventListener("pageshow", resume);
+  document.addEventListener("visibilitychange", resume);
+  root.addEventListener("pointerdown", () => { recordsBookReturn = null; },true);
+}
+
 function renderMemberCurriculumLibrary(active = activeCurriculumStep()) {
   const target = $("#memberCurriculumLibrary");
+  const expanded = recordsBookState(target);
   if (target) target.innerHTML = memberCurriculumLibraryMarkup(active);
+  restoreRecordsBook(target, expanded);
   const count = filteredMemberCurriculumTracks().reduce((sum, track) => sum + track.steps.length, 0);
   if ($("#memberCurriculumCount")) $("#memberCurriculumCount").textContent = `${count}개 단계`;
 }
 
 function renderCurriculum() {
+  const root = $("#curriculumView");
+  const expanded = recordsBookState(root);
+  const search = $("#memberCurriculumSearch");
+  const selection = search && search === document.activeElement ? [search.selectionStart,search.selectionEnd] : null;
+  bindRecordsBookReturn(root);
   const latest = latestCurriculumLog();
   const active = activeCurriculumStep();
   const activeTrack = curriculumSkillTracks.find((track) => track.steps.some((step) => step.id === active.id));
@@ -77,5 +137,11 @@ function renderCurriculum() {
         </div>
       </details>`;
     renderMemberCurriculumLibrary(active);
+  }
+  recordsBookMember = state.member;
+  restoreRecordsBook(root, expanded);
+  if (selection && $("#memberCurriculumSearch")) {
+    $("#memberCurriculumSearch").focus({preventScroll:true});
+    $("#memberCurriculumSearch").setSelectionRange(...selection);
   }
 }

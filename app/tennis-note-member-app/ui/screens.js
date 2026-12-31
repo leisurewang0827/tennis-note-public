@@ -114,13 +114,25 @@ function openMemberEnrollmentModal(productId, message = "") {
   const modal = $("#memberEnrollmentModal");
   if (!product || !modal) return;
   state.pendingPurchaseProductId = productId;
-  const enrollment = state.memberEnrollment || {};
+  const button = $("#memberEnrollmentForm button[type='submit']");
+  const pair = Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product);
+  if (button) button.textContent = pair ? "가입서 제출 후 결제 범위 확인" : "가입서 제출 후 결제";
+  const saved = state.memberEnrollment;
+  const branch = product.branchId || product.branch_id;
+  const enrollment = state.dataMode !== "live" || (branch && saved?.branch_id === branch
+    && state.member?.profileId && saved.user_id === state.member.profileId) ? saved || {} : {};
   const productSummary = $("#memberEnrollmentProduct");
   if (productSummary) {
+    const method = normalizeSelectedPaymentMethod();
+    const price = purchasePricePreview(product, method);
+    const summary = !confirmedGatewayMethod(method) || !price.valid ? "결제 방법 확인 필요" :
+      pair && !state.groupAccount?.id ? `1인 기본가 ${formatWon(price.base)} · 파트너 확인 후 결제 범위 선택` :
+      purchaseAmountText(product, method, price.total);
     productSummary.innerHTML = `
       <span>선택 회원권</span>
       <strong>${escapeHtml(product.title)}</strong>
-      <small>${escapeHtml(product.detail)} · ${formatWon(onlinePaymentAmount(product))}</small>`;
+      <small>${escapeHtml(purchaseTermText(product))}</small>
+      <small>${escapeHtml(paymentMethodDefinition(method).label)} · ${escapeHtml(summary)}</small>`;
   }
   setEnrollmentInputValue("#enrollmentName", enrollment.applicant_name || state.member?.name || state.profile.name || "");
   setEnrollmentInputValue("#enrollmentPhone", enrollment.phone || state.profile.phone || "");
@@ -434,8 +446,9 @@ function openPaymentConfirmationModal({ product, paymentId, preparedPayment, met
   if (!modal) return;
   const amount = purchasePaymentAmount(product, enforcedMethodId);
   const method = paymentMethodDefinition(enforcedMethodId);
-  $("#paymentConfirmationProduct").textContent = product.title;
-  $("#paymentConfirmationAmount").textContent = `${amount.toLocaleString("ko-KR")}원`;
+  preparedPaymentContext.reviewKey = purchaseReviewKey(product, enforcedMethodId);
+  $("#paymentConfirmationProduct").textContent = `${product.title} · ${purchaseTermText(product)}`;
+  $("#paymentConfirmationAmount").textContent = purchaseAmountText(product, enforcedMethodId, amount);
   $("#paymentConfirmationMethod").textContent = method.label;
   $("#paymentConfirmationMessage").textContent = "결제창에서 결제 정보를 확인한 뒤 최종 결제를 완료합니다.";
   const button = $("#openPreparedPaymentButton");
@@ -459,7 +472,9 @@ function openJournalComposer(dateValue = "", options = {}) {
   if ($("#journalDate")) $("#journalDate").value = selectedDate;
   if ($("#journalComposerDateLabel")) $("#journalComposerDateLabel").textContent = journalDateLabel(selectedDate);
   renderJournalMode();
-  const initialFocus = $("#journalMode")?.value === "lesson" ? "#todayLessonContent" : "#practiceMemo";
+  const initialFocus = window.matchMedia("(orientation: landscape) and (max-height: 500px)").matches
+    ? "#journalComposerSheet [data-close-journal-composer]:not([data-tn-sheet-backdrop])"
+    : $("#journalMode")?.value === "lesson" ? "#todayLessonContent" : "#practiceMemo";
   openAppSheet("journalComposerSheet", { initialFocus });
 }
 
@@ -487,9 +502,10 @@ function openJournalDetail(id, options = {}) {
     ? `
       <section class="journal-curriculum-card">
         <span>다음 수업 커리큘럼</span>
-        <strong>${entry.curriculumStep.id} · ${entry.curriculumStep.title}</strong>
-        <p>${entry.curriculumStep.focus}</p>
-        <a class="small-button notion-link" href="${entry.curriculumStep.notionUrl || "https://www.notion.so/"}" target="_blank" rel="noreferrer">노션에서 자세히 보기</a>
+        <strong>${escapeHtml(entry.curriculumStep.id)} · ${escapeHtml(entry.curriculumStep.title)}</strong>
+        <p>${escapeHtml(entry.curriculumStep.focus || "")}</p>
+        ${entry.curriculumStep.notionUrl && /^https:\/\//i.test(entry.curriculumStep.notionUrl)
+          ? `<a class="small-button notion-link" href="${escapeHtml(entry.curriculumStep.notionUrl)}" target="_blank" rel="noopener noreferrer">단계별 교재 보기 · 외부 페이지</a>` : ""}
       </section>`
     : "";
   const attendanceBlock = entry.kind === "레슨"
@@ -675,6 +691,7 @@ function toggleRegularInitialScheduleSlot(lessonId) {
       showToast("첫 정규시간은 같은 코치로 선택합니다.");
     }
     if (selected.length >= requiredCount) selected.shift();
+    if (!slotsInitialAllowed(selected, lesson)) return;
     selected.push(lessonId);
   }
   state.regularInitialSelections = selected;

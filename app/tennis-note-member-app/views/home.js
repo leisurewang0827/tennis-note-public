@@ -1,28 +1,8 @@
 // Read-only presentation of current lookup state; linked history never creates live rights.
 function memberHomeRecordNoticeM03() {
   if (state.dataMode !== "live") return null;
-  const lookup = typeof memberLinkedRecordStateM03 === "function" ? memberLinkedRecordStateM03() : "unconfirmed";
-  const phase = state.ticketSyncStatus?.tone === "alert" ? "error"
-    : /확인 중/.test(state.ticketSyncStatus?.text || "") ? "loading" : lookup;
-  const labels = {
-    loading: ["확인 중", "회원권과 기존 기록을 확인하고 있습니다."],
-    error: ["조회 실패", "기록을 불러오지 못했습니다. 회원권 화면에서 다시 확인해 주세요."],
-    pending: ["연결 대기", "지점 승인 후 기존 회원권과 수업 기록을 확인할 수 있습니다."],
-    linked: ["기존 기록", "연결된 이전 기록과 현재 이용 가능한 회원권은 구분됩니다. 회원권 화면에서 확인해 주세요."],
-    unconfirmed: ["확인 필요", "기존 회원권 조회가 아직 확인되지 않았습니다. 구매 전에 기록을 확인해 주세요."],
-  };
-  if (!["empty", "linked"].includes(phase)) {
-    const [title, reason] = labels[phase] || labels.unconfirmed;
-    return { title, reason };
-  }
-  const history = typeof historicalLiveTickets === "function" ? historicalLiveTickets() : [];
-  if (history.length) {
-    const kinds = history.map(ticket => window.TennisNoteTicketState?.classify?.(ticket)?.state);
-    const title = kinds.every(kind => kind === "expired") ? "이전 회원권 만료"
-      : kinds.every(kind => kind === "exhausted") ? "이전 회원권 모두 사용" : "이전 회원권 기록";
-    return { title, reason: "이전 기록이 있습니다. 현재 이용 가능 여부는 회원권 화면에서 확인해 주세요." };
-  }
-  return phase === "linked" ? { title: labels.linked[0], reason: labels.linked[1] } : null;
+  const notice = branchTicketEmpty769();
+  return notice.check || historicalLiveTickets().length ? notice : null;
 }
 
 // 홈 화면과 앱 전체를 다시 그리는 함수들.
@@ -70,6 +50,17 @@ function renderMemberHomeOverview() {
   const ticketReadBlocked = state.dataMode === "live" && (ticketRefreshing || ticketSyncFailed);
   const empty = !recordNotice && !refreshing && !syncFailed && !paymentPending && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
 
+  const canLink = state.dataMode === "live" && state.member?.role === "member"
+    && state.member.status === "active" && !ticket && !paymentPending && !ticketRefreshing && !ticketSyncFailed
+    && !["loading", "linked", "pending"].includes(memberLinkedRecordStateM03());
+  const parent = empty ? onboarding.querySelector(".home-onboarding-actions") : $("#homeTicketCard");
+  const link = $("#recordsConnect") || document.createElement("button");
+  link.id = "recordsConnect";
+  link.type = "button";
+  link.className = "small-button";
+  link.textContent = "기존 회원권 연결";
+  link.hidden = !canLink;
+  if (parent && link.parentNode !== parent) parent.append(link);
   grid.hidden = empty;
   onboarding.hidden = !empty;
   if (empty) {
@@ -88,13 +79,13 @@ function renderMemberHomeOverview() {
   feedbackCard.hidden = !showFeedbackCard;
   grid.dataset.cardCount = String([lessonCard, ticketCard, feedbackCard].filter((card) => !card.hidden).length);
 
-  if (!ticket && recordNotice && !paymentPending && !upcoming.length) {
-    $("#nextLessonDate").textContent = recordNotice.title;
-    $("#followingLessonDate").textContent = recordNotice.reason;
+  if (!ticket && recordNotice && !paymentPending && !upcoming.length && !lessonRefreshing && !lessonSyncFailed) {
+    $("#nextLessonDate").textContent = ticketReadBlocked ? "일정 확인 필요" : "예정된 수업 없음";
+    $("#followingLessonDate").textContent = ticketReadBlocked ? "회원권 확인 후 일정을 다시 확인해 주세요." : "";
     $("#homeScheduleAction").textContent = "시간표";
   } else if (lessonRefreshing) {
     $("#nextLessonDate").textContent = "일정 확인 중";
-    $("#followingLessonDate").textContent = "서버에서 최신 수업을 불러오고 있습니다.";
+    $("#followingLessonDate").textContent = "수업을 불러오는 중입니다.";
     $("#homeScheduleAction").textContent = "시간표";
   } else if (lessonSyncFailed) {
     $("#nextLessonDate").textContent = "일정을 불러오지 못했어요";
@@ -121,10 +112,11 @@ function renderMemberHomeOverview() {
   const ticketAction = $("#homeTicketAction");
   ticketAction.dataset.renewalTicketId = "";
   ticketAction.dataset.summaryAction = "shop";
+  ticketAction.dataset.recordsRetry = ticketSyncFailed ? "true" : "";
   if (ticketReadBlocked || (!ticket && recordNotice)) {
     $("#remainingCount").textContent = recordNotice?.title || "확인 필요";
     $("#ticketStatus").textContent = recordNotice?.reason || "회원권 정보를 다시 확인해 주세요.";
-    ticketAction.textContent = "회원권 확인";
+    ticketAction.textContent = ticketSyncFailed ? "다시 확인" : "회원권 확인";
     ticketCard.classList.toggle("alert", Boolean(ticketSyncFailed));
   } else if (ticket) {
     const showTicketCount = currentTickets.length > 1 && !lowTickets.length;
@@ -175,6 +167,8 @@ function renderMemberHomeOverview() {
 function renderTodayActions() {
   const target = $("#todayActionCards");
   if (!target) return;
+  const notice = state.dataMode === "live" && (!currentLiveTickets().length || state.ticketSyncStatus?.tone === "alert")
+    ? branchTicketEmpty769() : null;
   const nextLesson = nextMemberLesson();
   const nextLessonTicket = liveTicketForLesson(nextLesson);
   const currentTicketSummary = liveTicketAggregate();
@@ -193,7 +187,7 @@ function renderTodayActions() {
     : "예정된 수업 없음";
   const nextLessonMeta = nextLesson?.oneDayBooking
     ? "원데이 예약 완료 · 회원권 차감 없음"
-    : nextLesson ? `${nextLesson.type} · 연결 회원권 잔여 ${nextLessonRemaining}회` : "관리자에게 시간표 확인이 필요합니다.";
+    : notice ? notice.title : nextLesson ? `${nextLesson.type} · 연결 회원권 잔여 ${nextLessonRemaining}회` : "예정된 수업이 없습니다.";
   const canChangeLesson = currentScheduledLessonsForChange().length > 0 || memberMakeupDueLessons().length > 0;
   target.innerHTML = `
     <article class="today-card primary">
@@ -231,8 +225,8 @@ function renderTodayActions() {
     <article class="today-card ${lowTicket ? "alert" : ""}">
       <div>
         <span>회원권</span>
-        <strong>${lowTicket ? "재등록 필요" : "정상 이용중"}</strong>
-        <small>${lowTicket ? "잔여 2회 이하입니다." : "잔여횟수가 충분합니다."}</small>
+        <strong>${notice ? escapeHtml(notice.title) : lowTicket ? "만료 임박" : "정상 이용중"}</strong>
+        <small>${notice ? escapeHtml(notice.reason) : lowTicket ? "잔여 2회 이하입니다." : "잔여횟수가 충분합니다."}</small>
       </div>
       <button class="small-button" type="button" data-home-action="shop">회원권 보기</button>
     </article>

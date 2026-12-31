@@ -290,7 +290,7 @@ function normalizeSelectedPaymentMethod() {
 
 function selectPaymentMethod(methodId) {
   if (!paymentMethodDefinitions.some((method) => method.id === methodId)
-    || !isPaymentMethodAllowed(methodId)
+    || !confirmedGatewayMethod(methodId)
     || !isPaymentGatewayReady(methodId)) return;
   const flow = purchaseFlowState();
   if (state.selectedPaymentMethod !== methodId) {
@@ -298,6 +298,8 @@ function selectPaymentMethod(methodId) {
     flow.discountSelectionMode = "auto";
   }
   state.selectedPaymentMethod = methodId;
+  const product = purchaseFlowProduct();
+  if (product) ensureBestPurchaseDiscountCoupon(product, methodId);
   clearPurchasePaymentError();
   saveSnapshot();
   if (purchaseFlowState().open) renderMembershipPurchaseFlow();

@@ -398,6 +398,11 @@ function fullScheduleFilterLabel(filter) {
 }
 
 function filterFullScheduleLessons(lessons, filter) {
+  if (state.dataMode === "live" || state.liveProfileId) {
+    if (!currentCoachRoleId() || !state.coach?.branchId) return [];
+    lessons = lessons.filter(item => !(item.branchId || item.branch_id)
+      || (item.branchId || item.branch_id) === state.coach.branchId);
+  }
   if (filter === "mine") return lessons.filter((lesson) => (
     lessonBelongsToCurrentCoach(lesson)
     || lessonAssignedToCurrentCoachForTasks(lesson)

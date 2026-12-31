@@ -128,6 +128,7 @@ function selectAvailableSlot(lessonId) {
       });
       if (differentCoachSelected) selected.splice(0, selected.length);
       if (selected.length >= requiredCount) selected.shift();
+      if (!slotsInitialAllowed(selected, lesson)) return;
       selected.push(lessonId);
     }
     state.regularInitialSelections = selected;

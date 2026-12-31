@@ -93,7 +93,15 @@ async function savePracticeLog() {
   return true;
 }
 
+let recordsJournalSaving = false;
 async function saveJournal() {
+  if (recordsJournalSaving || $("#journalComposerSheet")?.hidden) return;
+  recordsJournalSaving = true;
+  try { return await saveRecordsJournalOnce(); }
+  finally { recordsJournalSaving = false; }
+}
+
+async function saveRecordsJournalOnce() {
   const button = $("#saveJournal");
   if (button?.disabled || button?.dataset.personalSaving === "true") return;
   if (button) {

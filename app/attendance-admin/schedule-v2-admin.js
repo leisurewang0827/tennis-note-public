@@ -1428,6 +1428,10 @@
       markV2Availability(true);
       const missingSchedule = !Array.isArray((Array.isArray(response) ? response[0] : response)?.coaches)
         || state.payload.coaches.some(coach => !Array.isArray(coach.availability) || !scheduleRole(coach));
+      if (!missingSchedule && Array.isArray(operationDays) && Array.isArray(memberMoves)
+          && moveActor && Array.isArray(originRows) && Array.isArray(resolvedMoves)) {
+        a11VerifiedViews.set(state.payload, sequence);
+      }
       if (missingSchedule || !Array.isArray(operationDays) || !Array.isArray(memberMoves)) {
         const missing = [];
         if (missingSchedule) missing.push("코치 근무표");
@@ -1839,7 +1843,8 @@
     };
     return timetableLessons().find((lesson) => {
       if (String(lesson.id) === String(ignoredLessonId || "")) return false;
-      if (lesson.lessonDate !== date || !overlapBlockingStatuses.has(lesson.status)) return false;
+      if (lesson.lessonDate !== date) return false;
+      if (!overlapBlockingStatuses.has(lesson.status) && !isCheckedInOneDayBooking(lesson)) return false;
       const usesCoach = String(lesson.coachRoleId) === String(coachRoleId)
         || String(lesson.substitute?.coachRoleId || "") === String(coachRoleId);
       return usesCoach && lessonsOverlapEachOther(candidate, lesson);
@@ -2364,6 +2369,134 @@
     preview.textContent = `${hours}시간 이상 남은 수업은 설정한 사유 방식으로 바로 변경됩니다.\n${hours}시간 미만 남은 수업은 ${withinMode === "blocked" ? "앱에서 변경할 수 없습니다." : "담당 코치 승인이 필요합니다."}`;
   }
 
+  // A11: only regular empty cells in this rendered timetable, with no booking action.
+  const a11VerifiedViews = new WeakMap();
+  function mountA11View() {
+    const payload = state.payload;
+    if (!payload || a11VerifiedViews.get(payload) !== state.loadSequence || state.loading || localDemoMode || !state.serverReady) return;
+    const grid = $("#scheduleV2Grid");
+    const pane = document.createElement("details");
+    pane.className = "tn-a11";
+    pane.innerHTML = '<summary>빈 시간만 보기</summary><p>현재 시간표의 코치 빈 칸을 검색합니다. 코트·정원과 실제 예약 가능 여부는 별도 확인이 필요합니다.</p>'
+      + '<div><label>날짜·요일<select></select></label><label>코치<select></select></label>'
+      + '<label>시작부터<input type="time" value="00:00"></label><label>종료까지<input type="time"></label>'
+      + '<label>연속 시간<select><option value="20">20분</option><option value="30">30분</option><option value="40">40분</option><option value="60">60분</option></select></label>'
+      + '<button type="button">시간 검색</button></div><p role="status"></p><ul></ul>';
+    const [day, coach, from, until, length] = pane.querySelectorAll("select,input");
+    const status = pane.querySelector("[role=status]");
+    const list = pane.querySelector("ul");
+    const api = bridge(), client = window.TennisNoteDataClient, generation = state.loadSequence;
+    const daily = state.renderMode === "daily", chosen = state.selectedDate, dailyCoach = state.dailyCoachRoleId;
+    const dates = payload.scheduleDates.filter(d => !daily || d === chosen);
+    const names = new Map();
+    const available = new Map();
+    let timer, expiry, listeners;
+    function clear() {
+      list.replaceChildren();
+      status.textContent = "";
+      clearTimeout(expiry);
+    }
+    function reset() {
+      listeners?.abort();
+      clearInterval(timer);
+      clear();
+      day.replaceChildren();
+      coach.replaceChildren();
+      available.clear();
+      names.clear();
+      pane.open = false;
+    }
+    function current() {
+      try {
+        const actor = currentIntegrityContext();
+        return pane.open && pane.isConnected && navigator.onLine !== false && !document.hidden
+          && !workspace.closest("[hidden],[inert],[aria-hidden=true]") && actor?.branchId === payload.branchId
+          && actor?.actorId && state.engine === "v2" && api === bridge() && client === window.TennisNoteDataClient
+          && currentTimetableScope() === JSON.stringify([actor.actorId, "admin", payload.branchId])
+          && state.payload === payload && state.loadSequence === generation && state.serverReady && !scheduleChanging()
+          && state.selectedDate === chosen && state.dailyCoachRoleId === dailyCoach && state.renderMode === (daily ? "daily" : "weekly");
+      } catch { return false; }
+    }
+    pane.addEventListener("toggle", () => {
+      if (!current()) return reset();
+      listeners = new AbortController();
+      for (const type of ["offline", "pagehide", "visibilitychange", "tennisnote:admin-view-change"]) {
+        window.addEventListener(type, reset, {capture:true, signal:listeners.signal});
+      }
+      day.add(new Option(daily ? "선택한 날" : "표시된 주", ""));
+      for (const d of dates) day.add(new Option(dateLabel(d) + " (" + "일월화수목금토"[new Date(d + "T12:00:00").getDay()] + ")", d));
+      coach.add(new Option("전체 코치", ""));
+      for (const cell of grid.querySelectorAll("button[data-v2-add]:not([data-v2-origin-add]):not([disabled])")) {
+        if (!cell.getClientRects().length || cell.closest("[hidden],[inert],[aria-hidden=true]")) continue;
+        const {date, time, slotCount, coachRoleId:id} = cell.dataset;
+        if (!id || !dates.includes(date) || (daily && dailyCoach && id !== dailyCoach)) continue;
+        const rows = payload.coaches.filter(c => c.roleId === id);
+        if (rows.length !== 1 || !rows[0].name) continue;
+        const n = Number(slotCount || 1);
+        if (!Number.isInteger(n) || n < 1 || n > 144) continue;
+        for (let i=0; i<n; i++) {
+          const start = scheduleMinute(time) + 10*i;
+          if (!(start >= 0 && start < 1440)) continue;
+          const key = JSON.stringify([date,id,start]);
+          available.set(key, {date,id,start});
+        }
+        if (!names.has(id)) {
+          const label = String(rows[0].name) + " · " + (names.size + 1);
+          names.set(id,label);
+          coach.add(new Option(label, id));
+        }
+      }
+      timer = setInterval(() => { if (!current()) reset(); }, 1000);
+    });
+    pane.addEventListener("input",clear);
+    pane.addEventListener("change",clear);
+    pane.querySelector("button").onclick = () => {
+      clear();
+      if (!current()) return reset();
+      const lo = scheduleMinute(from.value || "00:00"), hi = scheduleMinute(until.value || "24:00");
+      const duration = Number(length.value);
+      if (!from.validity.valid || !until.validity.valid || !(lo < hi) || ![20,30,40,60].includes(duration)) {
+        status.textContent = "시작과 종료 시간을 확인해 주세요.";
+        return;
+      }
+      const now = Date.now(), hits = [];
+      try {
+        const lessons = timetableLessons();
+        for (const {date,id,start} of available.values()) {
+          if ((day.value && day.value !== date) || (coach.value && coach.value !== id)
+              || start < lo || start + duration > hi) continue;
+          const startTime = minutesTime(start);
+          if (!(Date.parse(date+"T"+startTime+":00+09:00") > now)) continue;
+          const candidate = {date,startTime,coachRoleId:id,durationMinutes:duration};
+          if (!canStartLessonAt(candidate)) continue;
+          if (lessons.some(row => row.lessonDate === date && row.substituteCoachRoleId === id
+              && lessonsOverlapEachOther(candidate,row))) continue;
+          let changed = false;
+          for (let t=start;t<start+duration;t+=10) {
+            if ((t+20<=start+duration && !available.has(JSON.stringify([date,id,t])))
+                || memberMoveFromSlot(date, minutesTime(t), id) || scheduleLaneTools?.originsAt?.(date, minutesTime(t), id)?.length) {
+              changed = true; break;
+            }
+          }
+          if (!changed) hits.push({date,start,id});
+        }
+      } catch {
+        status.textContent = "시간표를 다시 불러와 주세요.";
+        return;
+      }
+      if (!current()) return reset();
+      hits.sort((a,b) => a.date.localeCompare(b.date) || a.start-b.start);
+      for (const {date,start,id} of hits.slice(0,100)) {
+        const row = document.createElement("li");
+        row.textContent = dateLabel(date)+" "+minutesTime(start)+"–"+(start+duration===1440?"24:00":minutesTime(start+duration))+" · "+names.get(id);
+        list.append(row);
+      }
+      status.textContent = hits.length ? "시작 시각 "+hits.length+"개"+(hits.length>100?" · 빠른 순서로 100개만 표시합니다.":"") : "조건에 맞는 빈 칸이 없습니다.";
+      expiry = setTimeout(clear, 60000 - Date.now()%60000);
+    };
+    grid.prepend(pane);
+  }
+
   function renderWorkspace() {
     refreshAttendanceAccess();
     renderDayTabs();
@@ -2409,6 +2542,7 @@
     renderArchivedHistory();
     renderParallelComparison();
     applyLessonSearchFilter({ scrollToMatch: true });
+    mountA11View();
   }
 
   function lessonEndPassed(lesson = {}, now = new Date()) {

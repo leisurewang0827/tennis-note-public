@@ -241,6 +241,7 @@ function participantLessonRecord(record, context) {
     id: `participant-record-${record.id}`,
     group: actualIssue ? "issue" : processingState.id === "processing_required" ? "feedback" : "done",
     source: "수업 피드백",
+    deskDeductionMismatch: missingDeduction || missingTicket,
     branchId: lesson?.branchId || "",
     member: memberName,
     title: `${lessonDate} ${lessonTime} · ${outcomeLabel}`.replace(/\s+/g, " ").trim(),

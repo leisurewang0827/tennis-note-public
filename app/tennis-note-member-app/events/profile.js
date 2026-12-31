@@ -27,9 +27,24 @@ function bindProfileEvents() {
   $("#profileEditorSheet")?.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-profile-editor]")) closeAppSheet("profileEditorSheet");
   });
-  $("#pushNotificationButton")?.addEventListener("click", async () => {
+  $("#pushNotificationButton")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    if (button.disabled || accountDeletionBlocksNotifications(state.accountDeletionRequest?.status)) return;
+    const mode = recordsPushMode();
+    if (mode === "web" || mode === "pwa") {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      $("#pushNotificationDetail").textContent = open ? recordsPushGuide(mode)
+        : "수업·회원권 알림은 휴대폰 앱에서 받을 수 있습니다.";
+      return;
+    }
+    if (button.dataset.busy) return;
+    button.dataset.busy = "1";
     try {
-      if (state.pushNotifications?.permission === "granted") {
+      if (mode === "denied" || mode === "unsupported") {
+        await syncNativePushRegistration(null, false);
+      } else if (state.pushNotifications?.permission === "granted") {
+        if (!window.confirm("이 기기에서 수업·회원권 알림을 끌까요?")) return;
         await disableNativePushForMember();
       } else {
         localStorage.removeItem(pushPrimerDeferredStorageKey);
@@ -38,6 +53,9 @@ function bindProfileEvents() {
       }
     } catch {
       setPushNotificationState("unknown", "알림 연결 실패", "네트워크와 앱 설정을 확인한 뒤 다시 시도해 주세요.");
+    } finally {
+      delete button.dataset.busy;
+      renderPushNotificationSettings();
     }
   });
   $("#bankNotificationBridgeButton")?.addEventListener("click", () => {

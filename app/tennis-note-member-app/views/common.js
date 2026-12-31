@@ -106,6 +106,7 @@ function membershipTicketCard(ticket = {}, options = {}) {
     ? "환불 접수 · 송금 대기"
     : window.TennisNoteTicketState?.label?.(ticket)
       || (isPendingTicket ? "결제 대기" : isUpcomingTicket ? "시작 예정" : ticket.statusLabel || "사용 중");
+  const recordedPrice = compact ? "" : purchaseIssuedPriceText(ticket);
   const ticketPeriod = ticket.expiresOn
     ? `${ticket.startsOn || "시작일 확인"} ~ ${ticket.expiresOn}`
     : "이용 기간 확인 중";
@@ -136,7 +137,8 @@ function membershipTicketCard(ticket = {}, options = {}) {
           <b>${remainingSessions}<em>회</em></b>
         </div>
         ${compact ? "" : `<div class="membership-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${totalSessions || 1}" aria-valuenow="${usedSessions}" aria-label="회원권 사용 진행률"><span style="width: ${progress}%"></span></div>`}
-        <small class="membership-period">${escapeHtml(ticketPeriod)}${compact ? "" : ` · 총 ${totalSessions} / 사용 ${usedSessions}`}</small>
+        <small class="membership-period">유효 ${escapeHtml(ticketPeriod)}${compact ? "" : ` · 총 ${totalSessions}회 / 사용 ${usedSessions}회`}</small>
+        ${recordedPrice ? `<small class="membership-period">${escapeHtml(recordedPrice)}</small>` : ""}
       </div>
       ${pendingPaymentActions}
       ${isRefundHeld ? '<p class="membership-status-note">송금 완료 또는 접수취소 전까지 수업 차감과 예약 변경이 잠시 정지됩니다.</p>' : ""}
@@ -223,6 +225,7 @@ function purchasePurposeOptionsHtml() {
     flow.purchasePurpose = oneDay ? "one_day" : explicitNewPurchase ? "new_purchase" : returning ? "renew_same" : "new_purchase";
     if (returning && flow.purchasePurpose === "renew_same" && !flow.renewalTicketId) flow.renewalTicketId = returningTicket.id || "";
     const renewal = returning && flow.purchasePurpose === "renew_same";
+    if (!returning && !oneDay) return `<input type="hidden" value="${escapeHtml(flow.purchasePurpose)}" />`;
     const returningLabel = returning ? "재등록" : "등록";
     return `<input type="hidden" value="${escapeHtml(flow.purchasePurpose)}" /><p class="purchase-policy-note"><strong>${renewal ? returningLabel : oneDay ? "원데이" : returning ? "새 회원권 추가" : "등록"}</strong> · ${renewal ? "이전 이용 기록은 보존하고, 결제가 확인되면 같은 회원권에 횟수가 바로 추가됩니다." : returning ? "기존 이용 기록은 그대로 두고 선택한 상품을 새로 추가합니다." : "모든 활성 코치의 실제 가능한 시간을 확인할 수 있습니다."}</p>`;
   }

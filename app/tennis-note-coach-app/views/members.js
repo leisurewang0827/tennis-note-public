@@ -53,7 +53,12 @@ function renderMemberHeader(filter) {
 function renderMemberPager(total, page) {
   const pager = $("#memberPager");
   if (!pager) return;
-  const pages = Math.max(1, Math.ceil(total / memberPageSize));
+  pager.hidden = total <= memberPageSize;
+  if (pager.hidden) {
+    pager.replaceChildren();
+    return;
+  }
+  const pages = Math.ceil(total / memberPageSize);
   pager.innerHTML = `
     <span>10명씩 보기</span>
     <div class="member-page-row">
@@ -61,42 +66,83 @@ function renderMemberPager(total, page) {
     </div>`;
 }
 
+function coachRosterReadState() {
+  if (state.dataMode !== "live" && !state.liveProfileId) return "ready";
+  const offline = state.scheduleV2SyncError || window.TennisNoteDataClient?.isOnline?.() === false;
+  const cache = coachScheduleV2WorkspaceCache;
+  const ws = cache?.workspace;
+  if (ws && (!state.liveProfileId || ws.actor?.userId !== state.liveProfileId
+      || !state.coach?.branchId || ws.branchId !== state.coach.branchId
+      || !currentCoachRoleId() || ws.actor?.coachRoleId !== currentCoachRoleId())) return "unverified";
+  if (!state.liveMembersLoaded) return offline ? "unverified" : "loading";
+  if (!ws) return "unverified";
+  if (offline) return "failed";
+  return Array.isArray(cache.roster?.members) && Array.isArray(cache.roster?.tickets) ? "ready" : "failed";
+}
+
+function coachRestoreMemberControls(controls, filter) {
+  if (!controls) return;
+  const scope = JSON.stringify([state.liveProfileId, state.coach?.branchId, state.coach?.coachRoleId]);
+  if (controls.coachScope === scope) return;
+  controls.coachScope = scope;
+  controls.open = typeof state.memberFiltersOpen === "boolean" ? state.memberFiltersOpen
+    : ["expiring", "paused_pending", "expired"].includes(filter);
+  controls.ontoggle = () => {
+    if (state.memberFiltersOpen === controls.open) return;
+    state.memberFiltersOpen = controls.open;
+    saveSnapshot();
+  };
+}
+
 function renderMembers() {
   ensureMemberLists();
-  importNtrpRequests();
+  const live = state.dataMode === "live" || state.liveProfileId;
+  // The legacy request store matches by name only. Never override a live assessment.
+  if (!live) importNtrpRequests();
+
   const target = $("#memberList");
   if (!target) return;
   const filter = memberFilter();
   const query = memberQuery();
-  const allItems = displayMemberItemsForFilter();
+  const readState = coachRosterReadState();
+  const allItems = ["loading", "unverified"].includes(readState) ? [] : displayMemberItemsForFilter();
   const ticketFilter = state.memberTicketFilter || "all";
   const filteredByControls = allItems.filter((member) => {
     const ticketMatches = ticketFilter === "all" || (ticketFilter === "group" ? isGroupTicket(member) : !isGroupTicket(member));
     return ticketMatches;
   });
   const items = query ? filteredByControls.filter((member) => memberSearchValues(member).includes(query)) : filteredByControls;
-  const page = normalizeMemberPage(items.length);
+  const page = readState === "ready" ? normalizeMemberPage(items.length)
+    : Math.min(Math.max(0, Number(state.memberPage) || 0), Math.max(0, Math.ceil(items.length / memberPageSize) - 1));
   const visible = items.slice(page * memberPageSize, page * memberPageSize + memberPageSize);
   if ($("#memberSearchInput") && $("#memberSearchInput").value !== state.memberQuery) $("#memberSearchInput").value = state.memberQuery || "";
   if ($("#memberSearchClearButton")) $("#memberSearchClearButton").hidden = !query;
   if ($("#memberTicketFilter")) $("#memberTicketFilter").value = ticketFilter;
   $$(".member-filter").forEach((button) => button.classList.toggle("is-active", button.dataset.memberFilter === filter));
   const advancedControls = $("#memberAdvancedControls");
-  if (advancedControls) advancedControls.open = ["expiring", "paused_pending", "expired"].includes(filter);
+  coachRestoreMemberControls(advancedControls, filter);
   if ($("#memberFilterSummary")) {
     const filterLabel = { all: "내 담당 전체", active: "수강중", attention: "확인 필요", expiring: "만료 임박", paused_pending: "휴회·대기", expired: "만료" }[filter];
     const queryLabel = query ? ` · 검색 “${state.memberQuery.trim()}” 적용 중` : "";
-    $("#memberFilterSummary").textContent = `${filterLabel} ${items.length}/${allItems.length}명 · ${page + 1}페이지${queryLabel}`;
+    const summary = readState === "ready" ? `${items.length === allItems.length ? items.length : `${items.length}/${allItems.length}`}명${items.length > memberPageSize ? ` · ${page + 1}페이지` : ""}`
+      : readState === "loading" ? "불러오는 중" : "최신 목록 확인 필요";
+    $("#memberFilterSummary").textContent = `${filterLabel} ${summary}${queryLabel}`;
   }
   const rows = visible
     .map((member) => (filter === "expired" ? renderExpiredMemberCard(member) : renderActiveMemberCard(member)))
     .join("");
-  target.innerHTML = rows || coachEmptyState({
-    title: filter === "expired" ? "만료회원이 없습니다" : "조건에 맞는 담당 회원이 없습니다",
-    reason: query || ticketFilter !== "all"
-      ? "검색어나 필터를 바꾸면 다른 회원을 확인할 수 있습니다."
-      : "관리자가 회원과 코치를 연결하면 이 목록에 표시됩니다.",
-    compact: true,
+  const empty = readState !== "ready"
+    ? (readState === "loading" ? "담당 회원을 불러오는 중입니다" : "담당 회원을 확인하지 못했습니다")
+    : query || ticketFilter !== "all" ? "검색 조건에 맞는 회원이 없습니다"
+    : ({ paused_pending: "휴회·대기 회원이 없습니다", expired: "만료 회원이 없습니다",
+        expiring: "만료 임박 회원이 없습니다", active: "수강 중인 회원이 없습니다",
+        attention: "확인할 회원이 없습니다" }[filter] || "담당 회원이 없습니다");
+  const retry = readState === "failed" || readState === "unverified";
+  target.innerHTML = (rows || coachEmptyState({ title: empty, reason: "", compact: true }))
+    + (retry ? '<button class="small-button" data-coach-roster-retry type="button">다시 불러오기</button>' : "");
+  target.querySelector("[data-coach-roster-retry]")?.addEventListener("click", async event => {
+    event.currentTarget.disabled = true;
+    try { await syncCoachLessonsFromServer(); } finally { renderAll(); }
   });
   renderMemberPager(items.length, page);
 }
@@ -125,7 +171,7 @@ function renderMemberDetailModal(member) {
     </div>
     <section class="member-detail-section member-chart-section">
       <div class="member-chart-heading">
-        <div><strong>수업 차트</strong><span>최근 기록부터 확인합니다.</span></div>
+        <div><strong>수업 차트</strong></div>
         <button class="small-button" type="button" data-refresh-member-chart="${escapeHtml(memberUserId)}">새로고침</button>
       </div>
       ${coachMemberChartPanelMarkup(memberUserId, member.displayName || member.name, 5)}
@@ -156,7 +202,7 @@ function renderMemberDetailModal(member) {
           <label class="member-detail-ntrp">
             <span>코치 측정</span>
             <select data-member-ntrp="${member.sourceMemberId || member.id}" data-member-group-name="${member.groupMemberName || ""}">
-              ${ntrpLevels.map((level) => `<option value="${level}" ${member.coachNtrp === level ? "selected" : ""}>${ntrpNumber(level)}</option>`).join("")}
+              ${ntrpLevels.map((level) => `<option value="${level}" ${coachNtrpKey(member.coachNtrp) === level ? "selected" : ""}>${level}</option>`).join("")}
             </select>
           </label>
         </article>

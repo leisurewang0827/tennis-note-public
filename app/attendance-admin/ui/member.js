@@ -31,6 +31,8 @@ async function openMemberManagementModal(member, action, ticketId = "", director
     $("#memberManagementForm [data-close-member-management]")?.focus();
     return;
   }
+  const lookupScope = directoryRow && JSON.stringify(rosterScope("registration"));
+  const lookup = directoryRow && $("[data-onsite-member-lookup]");
   const initialTicket = [...tickets, ...expiredTickets].find((item) => item.serverTicketId === ticketId) || null;
   if (!targetUserId || !memberManagementActionAllowed(action, initialTicket)) {
     showToast("이 작업을 처리할 권한이 없습니다.");
@@ -41,6 +43,8 @@ async function openMemberManagementModal(member, action, ticketId = "", director
     showToast("최신 회원 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
     return;
   }
+  if (directoryRow && (!lookup?.isConnected || lookup.hidden || $("#memberManagementModal")?.hidden ||
+      !rosterScope("registration") || lookupScope !== JSON.stringify(rosterScope("registration")))) return;
   let refreshedMember = members.find((item) => memberServerUserIds(item).includes(targetUserId));
   if (!refreshedMember && action === "assign" && directoryRow?.user_id === targetUserId) {
     refreshedMember = memberFromAdminDirectoryRow(directoryRow);
@@ -146,7 +150,7 @@ async function openManualMemberModal() {
   syncMemberManagementPaymentFields($("#memberManagementForm"), { forcePrice: true });
   syncMemberRegistrationSummary($("#memberManagementForm"));
   window.TennisNoteInputGuard?.markSaved?.("#memberManagementModal");
-  setTimeout(() => $("[data-onsite-member-lookup] input")?.focus(), 0);
+  setTimeout(() => $("[data-roster-choice]")?.focus(), 0);
 }
 
 function closeMemberManagementModal() {

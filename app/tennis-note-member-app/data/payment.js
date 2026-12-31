@@ -3,6 +3,17 @@
 // 서버(Supabase)에 붙는다. 권한은 여기가 아니라 RLS 정책이 책임진다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
+function groupModeAvailable791(account, mode) {
+  const members = account?.members, me = state.member?.profileId;
+  if (!["representative","separate"].includes(mode) || !me || !account?.id ||
+      account.status !== "active" || account.profileId !== me || account.demoOnly ||
+      account.branchId !== (state.member?.branchId || currentLiveTicket()?.branchId) ||
+      !Array.isArray(members) || members.length !== 2 || members[0]?.userId === members[1]?.userId ||
+      !members.every(m => m?.userId && m.canPay === true) ||
+      !members.some(m => m.userId === me && m.appStatus === "linked")) return false;
+  return mode === "representative" || members.every(m => m.appStatus === "linked");
+}
+
 async function setMemberGroupPaymentMode(mode) { if (mode !== "separate") return;
   const account = state.groupAccount;
   if (!account || preparedPaymentContext || membershipPurchasePaymentInFlight) return;
@@ -85,12 +96,15 @@ async function syncMemberDiscountCouponsFromServer() {
   }
 }
 
+let purchaseQuoteRead = 0;
 async function syncMembershipPricingQuotesFromServer(products = state.liveMembershipProducts) {
   const client = window.TennisNoteDataClient;
+  const request = ++purchaseQuoteRead;
   if (!client?.invokeFunction || !client.getSession?.()?.access_token) {
     state.membershipPricingQuotes = {};
     return false;
   }
+  const member = state.member;
   const targets = (products || []).filter((product) => (
     isOneDayMembershipProduct(product) && product.firstLessonOfferEnabled === true
   ));
@@ -108,7 +122,15 @@ async function syncMembershipPricingQuotesFromServer(products = state.liveMember
       return [String(product.id), null];
     }
   }));
-  state.membershipPricingQuotes = Object.fromEntries(entries.filter(([, quote]) => quote));
+  if (request !== purchaseQuoteRead || member !== state.member || client !== window.TennisNoteDataClient) return false;
+  // Keep the reviewed price book until the existing mandatory group quote is refreshed at checkout.
+  const retained = (products || []).flatMap(product => {
+    const q = membershipPricingQuote(product);
+    return q?.groupCollectionContractVersion === 1 && q.groupAccountId === state.groupAccount?.id
+      && q.mode === state.groupAccount?.paymentMode && pairCheckoutAllowed(state.groupAccount,product)
+      ? [[String(product.id),q]] : [];
+  });
+  state.membershipPricingQuotes = Object.fromEntries([...retained, ...entries.filter(([, quote]) => quote)]);
   return true;
 }
 
@@ -119,6 +141,8 @@ async function prepareServerPayment(product, paymentId, methodId = state.selecte
   }
   if (!pairRenewalGroupReady(product)) throw new Error("group_account_not_available");
   const paymentAmount = purchasePaymentAmount(product, methodId);
+  if (methodId !== state.selectedPaymentMethod || !confirmedGatewayMethod(methodId)
+      || !Number.isSafeInteger(paymentAmount) || paymentAmount <= 0) throw new Error("payment_channel_not_ready");
   const enforcedMethodId = paymentMethodIdForRequest(methodId);
   if (!isPaymentGatewayReady(enforcedMethodId)) throw new Error("payment_channel_not_ready");
   const purchaseFlow = purchaseFlowState();

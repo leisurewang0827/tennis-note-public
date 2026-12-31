@@ -53,17 +53,7 @@ function renderMetrics() {
   const recordGroups = adminRecordGroups();
   const todayLessonCount = adminTodayLessonRows().length;
   const pendingScheduleCount = operationBranchLessons().filter((lesson) => isPendingScheduleLesson(lesson)).length;
-  setMetric("#metricLessons", todayLessonCount, "코치별 시간표 기준");
-  setMetric("#metricMakeups", pendingLessonChangeApprovals().length, "운영 규칙상 승인 요청");
-  const observedRecordCount = recordGroups.pending.length + recordGroups.feedback.length + recordGroups.issue.length;
-  setMetric("#metricNotes", observedRecordCount, adminLayoutSettings.dashboardMode === "summary" ? "조회 자료 기준 · 기록 상세 확인" : "코치 완료 처리 후 차감", adminLayoutSettings.dashboardMode !== "summary" || adminDemoMode || observedRecordCount > 0);
-  const currentBillingMonth = /^\d{4}-\d{2}$/.test(state.billingMonth)
-    ? state.billingMonth
-    : currentBillingMonthKst();
-  const pendingPaymentGroups = groupedBillingAttempts(
-    operationBranchBillings().filter((item) => billingOperationalMonthMatches(item, currentBillingMonth)),
-  ).filter((entry) => ["action", "verifying"].includes(billingFilterGroup(entry.primary)));
-  setMetric("#metricBilling", pendingPaymentGroups.length, adminLayoutSettings.dashboardMode === "summary" ? `${currentBillingMonth} 조회 자료 기준` : "결제/정산 처리 대기", adminLayoutSettings.dashboardMode !== "summary" || dashboardSummaryPaymentReady());
+  renderDeskMetrics(setMetric, recordGroups, metricsReady);
   if ($("#scheduleMetricToday")) $("#scheduleMetricToday").textContent = metricsReady ? `${todayLessonCount}회` : "확인 중";
   if ($("#scheduleMetricPending")) $("#scheduleMetricPending").textContent = metricsReady ? `${pendingScheduleCount}건` : "확인 중";
 }

@@ -781,6 +781,13 @@ async function startProductPayment(productId, options = {}) {
       const checkedGroupQuote = await refreshMemberGroupCheckoutQuote(product, { setup: true });
       if (!ownsEntry()) return;
       paymentAmount = purchasePaymentAmount(product, methodId);
+      if (hadGroupAccount && (!options.confirmedPair ||
+          options.confirmedPair.mode !== checkedGroupQuote.mode ||
+          options.confirmedPair.key !== pairOrderSnapshot(product, methodId)?.key)) {
+        purchaseFlowState().paymentErrorMessage = "파트너와 결제 범위, 금액을 확인해 주세요.";
+        renderMembershipPurchaseFlow();
+        return;
+      }
       if ((checkedGroupQuote?.mode === "representative" || options.confirmedPair?.mode === "representative") && (!hadGroupAccount || !options.confirmedPair ||
           options.confirmedPair.key !== pairOrderSnapshot(product, methodId)?.key ||
           state.groupAccount?.id !== checkedGroupQuote.groupAccountId ||
@@ -830,10 +837,23 @@ async function startProductPayment(productId, options = {}) {
     return;
   }
 
+  if (Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product)
+      && state.groupAccount?.paymentMode === "separate" && !groupModeAvailable791(state.groupAccount, "separate")) {
+    purchaseFlowState().paymentErrorMessage = "각자 결제는 두 분의 앱 연결과 결제 권한이 필요합니다.";
+    renderMembershipPurchaseFlow();
+    return;
+  }
+  const reviewed = purchaseReviewKey(product, methodId);
+  const currentReview = () => ownsEntry() && state.selectedPaymentMethod === methodId
+    && reviewed === purchaseReviewKey(purchaseFlowProduct(),methodId);
   if (methodId === "bank_transfer") {
+    if (!currentReview()) return;
     clearPurchasePaymentError();
     try {
       const prepared = await prepareServerPayment(product, paymentId, methodId);
+      if (!currentReview()) return;
+      if (prepared?.method && prepared.method !== methodId && !["verified","already_verified"].includes(prepared.status))
+        throw new Error("payment_channel_not_ready");
       const effectivePaymentId = String(prepared?.paymentId || paymentId);
       if (["verified", "already_verified"].includes(String(prepared?.status))) {
         const receiptState = String(prepared.fulfillmentState || "group_payment_review_required");
@@ -870,6 +890,7 @@ async function startProductPayment(productId, options = {}) {
       setView("shopView");
       openBankTransferInstructions(prepared, product, paymentAmount);
     } catch (error) {
+      if (!currentReview()) return;
       await applyPaymentPreparationFailure(error);
       const flow = purchaseFlowState();
       const serverCode = String(error?.payload?.code || error?.message || "bank_transfer_request_failed");
@@ -897,7 +918,7 @@ async function startProductPayment(productId, options = {}) {
   try {
     if (!ownsEntry()) return;
     const sdk = await loadPortOneSdk();
-    if (!ownsEntry()) return;
+    if (!currentReview()) return;
     openPaymentConfirmationModal({ product, paymentId, preparedPayment: null, methodId, sdk });
     const context = preparedPaymentContext;
     if (context?.product === product) context.ownsPurchase = ownsPurchase;
@@ -918,10 +939,10 @@ function startCouponBooking(ticketId) {
   void openMemberChangeTimetable(sourceId);
 }
 
-function rawCurrentLiveTickets() {
-  if (!Array.isArray(state.liveTickets) || !state.liveTickets.length) return [];
+function rawCurrentLiveTickets(tickets = state.liveTickets) {
+  if (!Array.isArray(tickets) || !tickets.length) return [];
   const usableTickets = window.TennisNoteTicketState?.split
-    ? window.TennisNoteTicketState.split(state.liveTickets).current
+    ? window.TennisNoteTicketState.split(tickets).current
     : [];
   if (!usableTickets.length) return [];
   return [...usableTickets].filter((ticket) => !ticket.refundHoldId).sort((a, b) => {

@@ -104,9 +104,10 @@ function renderLessonLogs() {
       .join("") || memberEmptyState({
         title: "수업 피드백이 없습니다",
         reason: "수업이 완료되면 코치의 코멘트와 다음 커리큘럼이 여기에 표시됩니다.",
-        action: { label: "다음 수업 확인", homeAction: "makeup", primary: false },
         compact: true,
       });
+  $("#lessonLogs").insertAdjacentHTML("beforeend", `<button type="button" class="small-button"
+    data-records-next>다음 수업 확인</button><p role="status" data-records-next-status hidden></p>`);
   renderListPager("lessonLogsPager", "lesson", lessonPage, lessonItems.length);
 }
 

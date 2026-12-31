@@ -11266,3 +11266,117 @@ body[data-active-member-view="shopView"].purchase-flow-open .tabbar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* M10 M11 M12 M13 M20 | append to member/styles.css */
+.purchase-help, .purchase-by-time { margin: 8px 0; color: var(--ink); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.purchase-by-time summary { cursor: pointer; padding: 12px 4px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.purchase-by-time button, .purchase-simple-filters button, .purchase-family-grid button,
+.purchase-selection-payment select, .purchase-payment-summary, .purchase-step-actions button { min-height: 44px; }
+.purchase-by-time button { margin: 4px; }
+.purchase-selection-row strong, .purchase-selection-row small, .purchase-payment-summary small,
+#paymentConfirmationAmount, #paymentConfirmationProduct, .purchase-product-option small,
+.payment-method-option-copy small { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.45; }
+.purchase-selection-row span, .purchase-payment-summary span, .payment-method-option-copy { min-width: 0; }
+.purchase-selection-payment select { font-size: 16px; max-width: 100%; }
+.purchase-step-actions #purchasePayReason:empty { display: none; }
+.purchase-simple-filters [role="group"] { flex-wrap: wrap; }
+.purchase-selection-payment .purchase-choice-section p { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.purchase-selection-payment .purchase-choice-section { gap: 6px; min-width: 0; }
+.purchase-selection-payment .purchase-choice-section strong { overflow-wrap: anywhere; }
+#membershipPurchaseStep:has(.purchase-choice-section) .purchase-step-actions { position: static; }
+.purchase-by-time { padding: 4px 12px; }
+
+/* Append after member/styles.css. Keep onboarding and in-progress payment flows intact. */
+#membershipProductBrowser[data-records-review] { display:none !important; }
+#recordsConnect, [data-records-next], [data-records-inquiry], [data-records-retry="true"],
+#pushNotificationButton, .records-terms > summary { min-height:44px; min-width:44px; }
+#recordsConnect { width:100%; white-space:normal; }
+#recordsConnect[hidden], #membershipProductFilterDetails[hidden] { display:none !important; }
+.records-terms > summary { cursor:pointer; line-height:44px; }
+.records-terms p, #pushNotificationDetail { overflow-wrap:anywhere; line-height:1.5; }
+#journalComposerSheet :is(input,textarea,select) { font-size:16px; scroll-margin-block:8px; }
+@media (prefers-color-scheme:dark) {
+  #currentMembershipDetails, #currentMembershipDetails .membership-empty-ticket,
+  #currentMembershipDetails .membership-details, #currentMembershipDetails .records-terms,
+  #currentMembershipDetails .membership-other-tickets, #currentMembershipDetails .membership-more-actions > summary {
+    background:#192e2a; border-color:#49625a; color:#ecfaf4;
+  }
+  #currentMembershipDetails :is(.membership-empty-ticket,summary) > :is(strong,small,span),
+  #currentMembershipDetails summary, #currentMembershipDetails .membership-multiple-note {
+    color:#e0f3ec;
+  }
+  #currentMembershipDetails .membership-empty-ticket button :is(strong,small,span) {color:inherit}
+  #currentMembershipDetails .membership-other-tickets > div {background:transparent}
+  #currentMembershipDetails .membership-more-actions > summary {min-height:44px}
+}
+@media (orientation:landscape) and (max-height:500px) {
+  #journalComposerSheet[data-tn-bottom-sheet] { padding-bottom:0; }
+  #journalComposerSheet .sheet-card {
+    width:min(100%, 780px); padding:4px 12px; gap:4px;
+    height:var(--tn-visual-viewport-height,100dvh); max-height:var(--tn-visual-viewport-height,100dvh);
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(128px,25%);
+    grid-template-rows: minmax(44px,auto) minmax(48px,1fr);
+    grid-template-areas:"form head" "form save";
+  }
+  #journalComposerSheet :is(.sheet-handle,.eyebrow,h3) {display:none}
+  #journalComposerSheet .sheet-head {grid-area:head; padding:0; gap:4px; flex-wrap:wrap}
+  #journalComposerSheet .sheet-head button {min-height:44px;min-width:44px}
+  #journalComposerSheet .sheet-scroll {grid-area:form;min-height:0;overflow-y:auto;padding:0 6px 12px}
+  #journalComposerSheet .sheet-actions {grid-area:save;display:flex;flex-direction:column-reverse;
+    justify-content:flex-end;min-height:0;overflow:auto;padding:0;gap:4px}
+  #journalComposerSheet #saveJournal {min-height:48px;flex:none;width:100%;white-space:normal}
+  #journalComposerSheet .journal-composer-form {padding:4px;gap:8px}
+  #journalComposerSheet :is(input,select,textarea) {min-height:44px;max-width:100%}
+  #journalComposerSheet textarea {height:76px}
+}
+
+/* M08 M09 · append after member styles.css */
+#purchaseScheduleSheet :is(.sheet-card,.sheet-scroll,.purchase-schedule-weekbar,.purchase-schedule-grid,.sheet-actions),
+#scheduleGrid :is(.member-desktop-schedule,.member-mobile-availability,.member-available-coach-group) {
+  box-sizing:border-box; min-width:0; max-width:100%;
+}
+#purchaseScheduleSheet .purchase-schedule-weekbar { grid-template-columns:44px minmax(0,1fr) 44px auto; }
+#purchaseScheduleSheet .purchase-schedule-weekbar button { min-height:44px; min-width:44px; }
+#purchaseScheduleSheet :is(.purchase-schedule-weekbar strong,#purchaseScheduleSheetSummary) { white-space:normal; overflow-wrap:anywhere; }
+#purchaseScheduleSheetGrid { width:100%; container-type:inline-size; scroll-padding-inline-start:64px; scroll-snap-type:x mandatory; }
+#purchaseScheduleSheetGrid .purchase-timetable { width:max-content; min-width:100%; }
+#purchaseScheduleSheetGrid .purchase-timetable-row { width:100%; }
+#purchaseScheduleSheetGrid .purchase-timetable-row.is-header strong { scroll-snap-align:none start; }
+#purchaseScheduleSheetGrid .purchase-timetable-time { box-sizing:border-box; background:var(--paper,#fff); }
+#purchaseScheduleSheetGrid .purchase-timetable-cell { min-height:48px; font-size:14px; }
+#purchaseScheduleSheetGrid .slots-list { padding:12px; }
+#purchaseScheduleSheetGrid .slots-list p { margin:0 0 8px; }
+#purchaseScheduleSheetGrid .slots-list section div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr)); gap:6px; margin:8px 0 12px; }
+#purchaseScheduleSheetGrid .slots-list button { border-radius:10px; border:1px solid var(--line,#888); }
+#scheduleGrid .member-mobile-availability .member-mobile-day-strip { grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); }
+#scheduleGrid .member-mobile-availability .member-mobile-day { min-width:44px; }
+#scheduleGrid .member-desktop-schedule { width:100%; scroll-padding-inline-start:74px; scroll-snap-type:x proximity; }
+#scheduleGrid .member-desktop-schedule .member-coach-head-row span { scroll-snap-align:none start; }
+#scheduleGrid .member-full-schedule-action button { min-height:44px; }
+@media (max-width:600px) {
+  #purchaseScheduleSheetGrid .purchase-timetable-row { grid-template-columns:64px !important; grid-auto-flow:column; grid-auto-columns:max(82px,calc((100cqi - 64px) / 3)); }
+  #purchaseScheduleSheet .purchase-schedule-weekbar { font-size:14px; }
+}
+@container (max-width:315px) {
+  #purchaseScheduleSheetGrid .purchase-timetable-row { grid-auto-columns:max(82px,calc((100cqi - 64px) / 2)); }
+}
+#purchaseScheduleSheet, #purchaseScheduleSheet [data-tn-sheet-panel], #purchaseScheduleSheet [data-tn-sheet-scroll],
+#purchaseScheduleSheetGrid { touch-action:pan-x pan-y pinch-zoom; }
+
+@media (max-height:480px) and (orientation:landscape) {
+  #purchaseScheduleSheet [data-tn-sheet-panel] { height:var(--tn-sheet-viewport-height,100dvh); max-height:100dvh; }
+  #purchaseScheduleSheet .purchase-schedule-sheet-head { padding:0 12px 4px; align-items:center; }
+  #purchaseScheduleSheet .purchase-schedule-sheet-head > div { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  #purchaseScheduleSheet .purchase-schedule-sheet-head .eyebrow { display:none; }
+  #purchaseScheduleSheet .purchase-schedule-weekbar { padding-block:4px; }
+  #purchaseScheduleSheetCoachOptions:empty { display:none; }
+  #purchaseScheduleSheet .purchase-schedule-sheet-scroll { padding-block:0; }
+}
+@media (prefers-color-scheme:dark) {
+  #purchaseScheduleSheet { --ink:#edf7f4; --muted:#bbd0ca; --paper:#1c3030; --wash:#102221; --line:#506d6a; color:var(--ink); }
+  #purchaseScheduleSheet :is(.sheet-head,.sheet-actions,.purchase-timetable-time,.purchase-timetable-row.is-header) { background:var(--paper); color:var(--ink); }
+  #purchaseScheduleSheet :is(h3,.eyebrow,#purchaseScheduleSheetProgress) { color:var(--ink); }
+  #purchaseScheduleSheet :is(.purchase-timetable-cell.is-available,.purchase-schedule-weekbar .is-selected) { color:#b4f4df; background:#204942; }
+  #purchaseScheduleSheet .purchase-timetable-cell.is-selected { color:white; background:#12664e; }
+  #purchaseScheduleSheet .purchase-timetable-cell.is-busy { color:var(--muted); background:#293a38; }
+}

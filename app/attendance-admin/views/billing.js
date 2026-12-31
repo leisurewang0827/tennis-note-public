@@ -48,6 +48,13 @@ function renderAdminReviewOnlyRefund() {
 // DOM 을 만지므로 domain/ 과 달리 단위 테스트 대상은 아니다.
 
 function renderCoachSettlementPreview() {
+  retireBillingColumns("coachSettlementPreviewRows");
+  if (!deskCan("settlement.read")) {
+    $("#coachSettlementPreviewRows")?.replaceChildren();
+    $("#adminSettlementHistory")?.setAttribute("hidden","");
+    return;
+  }
+  $("#adminSettlementHistory")?.removeAttribute("hidden");
   renderAdminSettlementHistory();
   if (!["billing", "settings"].includes(state.view)) return;
   if (!adminDemoMode) {
@@ -171,14 +178,14 @@ function renderCoachSettlementPreview() {
 function renderPaymentAdminGateStatus() {
   const target = $("#paymentAdminGateStatus");
   if (!target) return;
-  const ready = adminPaymentCancelReady();
+  const ready = deskCan("refund.approve") && adminPaymentCancelReady();
   const pinSetupRequired = adminPinNeedsSetup();
   const tone = ready ? "good" : adminImportAuthState.loading ? "neutral" : "warn";
   target.innerHTML = `
     <article class="payment-admin-gate-card ${tone}">
       <div>
         <strong>${ready ? "결제취소·환불 가능" : pinSetupRequired ? "위험 작업 잠금 · PIN 설정 필요" : "결제취소·환불 잠금"}</strong>
-        <span>${escapeHtml(ready ? "관리자 로그인과 권한이 확인되어 결제취소와 환불 계산을 진행할 수 있습니다." : adminPaymentCancelBlockedMessage())}</span>
+        <span>${escapeHtml(ready ? "관리자 로그인과 권한이 확인되어 결제취소와 환불 계산을 진행할 수 있습니다." : !deskCan("refund.approve") ? "환불 승인 권한이 필요합니다." : adminPaymentCancelBlockedMessage())}</span>
         ${pinSetupRequired ? '<button class="ghost-button small-button" type="button" data-jump="settings" data-settings-tab="security">보안 설정 열기</button>' : ""}
       </div>
       ${badge(tone, ready ? "관리자 확인됨" : pinSetupRequired ? "PIN 설정 필요" : "관리자 확인 필요")}
@@ -206,6 +213,7 @@ function billingNeedsProcessingDetail(item = {}) {
 }
 
 function billingDangerActionsMarkup(item, index) {
+  if (!deskCan("refund.approve")) return "";
   if (["check", "unverified", "failed", "server_ready"].includes(item.status)) return paymentPendingMoreActions(item, index);
   if (item.status === "paid") return paymentApprovedMoreActions(item, index);
   return "";
@@ -225,7 +233,8 @@ function billingInlineReviewMarkup(item, index, inlineContext, inlineOpen) {
 }
 
 function billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen) {
-  const approval = paymentApprovalDisplay(item);
+  const approval = item.status === "paid" && !item.ticketId && item.purchaseGroupKey
+    ? {detail:"공동 주문의 납부와 발급 내역을 확인하세요."} : paymentApprovalDisplay(item);
   const processing = billingNeedsProcessingDetail(item);
   const sourceDetail = `${escapeHtml(item.item || "결제")}${item.providerPaymentId ? ` · ${escapeHtml(item.providerPaymentId)}` : ""}${item.source ? ` · ${escapeHtml(paymentSourceText(item))}` : ""}`;
   const review = billingInlineReviewMarkup(item, index, inlineContext, inlineOpen);
@@ -233,10 +242,11 @@ function billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen) {
   const reviewOnly = adminReviewOnlyRefundItem(item);
   const danger = reviewOnly ? "" : billingDangerActionsMarkup(item, index);
   // The list can be missing booking fields. Only the server preview decides.
-  const linkNote = !reviewOnly && paymentRequiresTicketRepair(item)
+  const mayReview = deskCan("refund.approve");
+  const linkNote = mayReview && !reviewOnly && paymentRequiresTicketRepair(item)
     ? '<small role="note">목록에서 회원권 연결이 확인되지 않습니다. 환불 계산으로 서버 기록을 먼저 확인하세요.</small>'
     : "";
-  const refund = reviewOnly ? `<button type="button" class="small-button" data-refund-payment="${index}">미발급 검토·내역</button>` : item.status === "paid" ? paymentRefundButtonFor(item, index) : "";
+  const refund = !mayReview ? "" : reviewOnly ? `<button type="button" class="small-button" data-refund-payment="${index}">미발급 검토·내역</button>` : item.status === "paid" ? paymentRefundButtonFor(item, index) : "";
   return `${linkNote}${refund}<details class="payment-row-detail ${processing ? "is-processing" : "is-complete"}">
     <summary>${processing ? "처리 상세" : "상세·위험 작업"}</summary>
     ${approval.detail ? `<p>${escapeHtml(approval.detail)}</p>` : ""}
@@ -252,10 +262,34 @@ function currentBillingMonthKst() {
   return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
 }
 
-function billingMonthSales(items, month) {
-  const monthPaidBillings = items.filter((item) => item.status === "paid" && billingMatchesMonth(item, month));
-  const monthPaidAmount = monthPaidBillings.reduce((sum, item) => sum + Number(item.finalAmount || item.amount || 0), 0);
-  return { monthPaidBillings, monthPaidAmount };
+// Resolve the entire branch first. A later refund or a different month can contradict a paid copy.
+function deskSalesForPeriod(items, ledger, matches) {
+  const eligible = item => item.status === "paid" && billingIncludedInRevenue(item) && matches(item);
+  const keys = new Set(items.filter(eligible).map(deskLedgerKey));
+  const paid = [];
+  let total = 0;
+  for (const row of ledger) {
+    if (row.conflict || row.net === null || !keys.has(deskLedgerKey(row.item))) continue;
+    const amount = deskReceiptAmount(row.item);
+    if (amount === null) continue;
+    paid.push(row.item);
+    total += amount;
+  }
+  return { paid, total:Number.isSafeInteger(total) ? total : null, excluded:keys.size - paid.length };
+}
+
+function billingMonthSales(items, month, ledger = deskLedger(items)) {
+  const result = deskSalesForPeriod(items,ledger,item => billingEffectiveMonth(item) === month);
+  return { monthPaidBillings:result.paid, monthPaidAmount:result.total, excluded:result.excluded };
+}
+
+function deskSalesAmountLabel(amount,excluded) {
+  if (amount === null || excluded) return "확인 필요";
+  return money.format(amount) + "원";
+}
+
+function deskSalesExclusion(count) {
+  return count ? " · 금액·상태 등 미확정 " + count + "건 제외" : "";
 }
 
 function isFrontDeskDeposit(item) {
@@ -272,6 +306,8 @@ function billingGroupsForMonth(items) {
     all, action: [], verifying: [], done: [], refund: [],
   };
   all.forEach((entry) => groups[billingFilterGroup(entry.primary)]?.push(entry));
+  groups.pending = all.filter(({primary}) => ["action","verifying"].includes(billingFilterGroup(primary)));
+  groups.refundPending = groups.refund.filter(({primary}) => !["cancelled","refunded"].includes(primary.status));
   return groups;
 }
 
@@ -286,9 +322,9 @@ function billingPreviousMonthOptions(items, today, excludedMonth) {
   }
   for (const month of [...months.keys()].sort().reverse()) {
     const groups = billingGroupsForMonth(months.get(month));
-    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refund: "취소·환불" })) {
+    for (const [key, label] of Object.entries({ deposit: "입금 확인", action: "확인 필요", verifying: "결제 대기", refundPending: "취소·환불 미처리" })) {
       const entries = groups[key];
-      if (key === "refund" && !entries.some(({ primary }) => !["cancelled", "refunded"].includes(primary.status))) continue;
+
       if (entries.length) options.set(month + "|" + key, month + " " + label + " " + entries.length + "건");
     }
   }
@@ -324,27 +360,31 @@ function renderBillingMonthNavigation(items) {
 }
 
 function renderBilling() {
+  retireBillingColumns("billingRows");
   syncSharedPaymentRequests();
-  state.billingFilter = ["undated", "deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
+  state.billingFilter = ["pending", "sales", "refundPending", "undated", "deposit", "action", "verifying", "done", "refund"].includes(state.billingFilter) ? state.billingFilter : "action";
   state.billingMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.billingMonth)
     ? state.billingMonth
     : currentBillingMonthKst();
-  const branchBillings = operationBranchBillings();
+  const branchBillings = deskBranchPayments();
+  const ledger = deskLedger(branchBillings);
   const operationalMonthBillings = branchBillings.filter((item) => billingOperationalMonthMatches(item, state.billingMonth));
   const billingGroups = billingGroupsForMonth(operationalMonthBillings);
   billingGroups.undated = groupedBillingAttempts(branchBillings.filter((item) => isFrontDeskDeposit(item)
     && !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingEffectiveDate(item).slice(0, 7))));
   const rechargeTargets = operationBranchTickets().filter((ticket) => ticket.remaining <= 1);
-  const { monthPaidBillings, monthPaidAmount } = billingMonthSales(branchBillings, state.billingMonth);
+  const { monthPaidBillings, monthPaidAmount, excluded } = billingMonthSales(branchBillings, state.billingMonth, ledger);
+  if (state.billingFilter === "sales" && !deskCan("sales.total")) state.billingFilter = "pending";
+  billingGroups.sales = deskCan("sales.total") ? groupedBillingAttempts(monthPaidBillings) : [];
+  for (const key of ["sales","refundPending"]) {
+    const tab = document.querySelector('[data-billing-filter="' + key + '"]');
+    if (tab) tab.hidden = state.billingFilter !== key;
+  }
   const undated = $('[data-billing-filter="undated"]');
   if (undated) undated.hidden = !billingGroups.undated.length;
   if (state.billingFilter === "undated" && !billingGroups.undated.length) state.billingFilter = "deposit";
   renderBillingMonthNavigation(branchBillings);
-  const actualPaidBillings = branchBillings.filter((item) => (
-    item.status === "paid"
-    && billingIncludedInRevenue(item)
-    && billingEffectiveDate(item).slice(0, 7) === state.billingMonth
-  ));
+  const actual = deskSalesForPeriod(branchBillings,ledger,item => billingEffectiveDate(item).slice(0,7) === state.billingMonth);
   const excludedDuplicateBillings = branchBillings.filter((item) => (
     String(item.revenueAttributionStatus || "") === "duplicate_excluded"
     && (billingEffectiveMonth(item) === state.billingMonth || billingEffectiveDate(item).slice(0, 7) === state.billingMonth)
@@ -353,25 +393,25 @@ function renderBilling() {
     String(item.revenueAttributionStatus || "") === "cohort_excluded"
     && (billingEffectiveMonth(item) === state.billingMonth || billingEffectiveDate(item).slice(0, 7) === state.billingMonth)
   ));
-  const actualPaidAmount = actualPaidBillings.reduce((sum, item) => sum + Number(item.finalAmount || item.amount || 0), 0);
 
   $("#billingRequestCount").textContent = `${billingGroups.action.length}건`;
   $("#billingCheckCount").textContent = `${billingGroups.verifying.length}건`;
   $("#ticketRechargeCount").textContent = `${rechargeTargets.length}개 회원권`;
   if ($("#billingMonthFilter")) $("#billingMonthFilter").value = state.billingMonth;
   if ($("#billingMonthTotalLabel")) $("#billingMonthTotalLabel").textContent = billingMonthLabel(state.billingMonth);
-  const salesReady = !serverPaymentSyncState.loading && dashboardSummaryPaymentReady();
-  if ($("#billingMonthPaidAmount")) $("#billingMonthPaidAmount").textContent = !salesReady ? "확인 중" : `${money.format(monthPaidAmount)}원`;
-  if ($("#billingMonthPaidCount")) $("#billingMonthPaidCount").textContent = !salesReady ? "매출 자료 확인 필요" : `매출 귀속 ${monthPaidBillings.length}건`;
+  const listReady = deskReadable("billing") && !serverPaymentSyncState.loading && dashboardSummaryPaymentReady();
+  const salesReady = listReady && deskCan("sales.total");
+  if ($("#billingMonthPaidAmount")) $("#billingMonthPaidAmount").textContent = !salesReady ? "확인 중" : deskSalesAmountLabel(monthPaidAmount,excluded);
+  if ($("#billingMonthPaidCount")) $("#billingMonthPaidCount").textContent = !salesReady ? "매출 자료 확인 필요" : `매출 귀속 ${monthPaidBillings.length}건` + deskSalesExclusion(excluded);
   if ($("#billingActualPaidSummary")) {
     const exclusionLabels = [
       excludedDuplicateBillings.length ? `중복 근거 ${excludedDuplicateBillings.length}건` : "",
       excludedCohortBillings.length ? `확정 코호트 외 ${excludedCohortBillings.length}건` : "",
     ].filter(Boolean);
-    $("#billingActualPaidSummary").textContent = !salesReady ? "" : `실제 결제일 기준 ${actualPaidBillings.length}건 · ${money.format(actualPaidAmount)}원${exclusionLabels.length ? ` · ${exclusionLabels.join(" · ")} 제외` : ""}`;
+    $("#billingActualPaidSummary").textContent = !salesReady ? "" : `실제 결제일 기준 ${actual.paid.length}건 · ${deskSalesAmountLabel(actual.total,actual.excluded)}${deskSalesExclusion(actual.excluded)}${exclusionLabels.length ? ` · ${exclusionLabels.join(" · ")} 제외` : ""}`;
   }
   const unconfirmedSettlementCount = operationalMonthBillings.filter((item) => item.settlementSnapshot && settlementBaseAmountForBilling(item) === null).length;
-  if (unconfirmedSettlementCount && $("#billingActualPaidSummary")) {
+  if (salesReady && deskCan("settlement.read") && unconfirmedSettlementCount && $("#billingActualPaidSummary")) {
     $("#billingActualPaidSummary").textContent += ` · 정산 미확정 ${unconfirmedSettlementCount}건은 예상 정산 합계에서 제외`;
   }
   renderPaymentAdminGateStatus();
@@ -381,24 +421,33 @@ function renderBilling() {
   });
   $$('[data-billing-filter]').forEach((button) => button.classList.toggle("is-active", !adminBillingRepairContext && button.dataset.billingFilter === state.billingFilter));
 
+  const onsite = $("#openOnsitePaymentButton");
+  if (onsite) {
+    onsite.toggleAttribute("data-desk-no-collect",!deskCan("payment.collect"));
+    if (!deskCan("payment.collect")) onsite.setAttribute("aria-disabled","true");
+    else if (onsite.dataset.deskDenied) onsite.removeAttribute("aria-disabled");
+    if (!deskCan("payment.collect")) onsite.dataset.deskDenied = "1";
+    else delete onsite.dataset.deskDenied;
+  }
   const syncTarget = $("#serverPaymentSyncStatus");
   if (syncTarget) {
     const syncTone = billingSafeUiTone(serverPaymentSyncState.tone);
     syncTarget.innerHTML = `
       <div class="payment-sync-card ${syncTone}">
-        <span>${escapeHtml(serverPaymentSyncState.message)}</span>
-        ${badge(syncTone, serverPaymentSyncState.loading ? "불러오는 중" : serverPaymentSyncState.loaded ? "확인됨" : "대기")}
+        <span role="status">${escapeHtml(deskSyncLabel(serverPaymentSyncState,listReady))}</span>
+        ${salesReady && !adminDemoMode ? `<details><summary>조회 상세</summary>${escapeHtml(serverPaymentSyncState.message)}</details>` : ""}
       </div>${adminBillingRepairContext ? '<p role="status">회원권 연결 확인 · 전체기간 · 읽기 전용 목록입니다. 기존 월 또는 상태를 선택하면 원래 목록으로 돌아갑니다.</p>' : ""}`;
   }
 
   const repairPaymentKey = adminBillingRepairContext?.paymentKey || "";
   const filteredBillings = repairPaymentKey
-    ? groupedBillingAttempts(operationBranchBillings().filter((item) => billingRecordPaymentKey(item) === repairPaymentKey))
+    ? groupedBillingAttempts(branchBillings.filter((item) => billingRecordPaymentKey(item) === repairPaymentKey))
     : adminBillingRepairContext
-      ? groupedBillingAttempts(operationBranchBillings()).filter((entry) => paymentRequiresTicketRepair(entry.primary))
+      ? groupedBillingAttempts(branchBillings).filter((entry) => paymentRequiresTicketRepair(entry.primary))
       : adminBankTransferOrder
         ? groupedBillingAttempts(branchBillings.filter((item) => String(item.serverPaymentId || "") === adminBankTransferOrder))
         : (billingGroups[state.billingFilter] || []);
+  deskBillingSummary(filteredBillings,state.billingFilter,state.billingMonth,listReady,ledger);
   state.billingPage = normalizeDashboardPage(filteredBillings.length, state.billingPage, billingPageSize);
   const visibleBillings = filteredBillings.slice(
     state.billingPage * billingPageSize,
@@ -409,12 +458,14 @@ function renderBilling() {
       (entry) => {
         const item = entry.primary;
         const index = billings.indexOf(item);
-        const approval = paymentApprovalDisplay(item);
+        const approval = item.status === "paid" && !item.ticketId && !item.oneDayBookingId && item.purchaseGroupKey
+          ? {tone:"neutral",label:"납부 확인 · 공동권 확인",detail:"상대 납부와 발급 여부를 확인하세요."}
+          : paymentApprovalDisplay(item);
         const requested = isFrontDeskDeposit(item)
           ? billingEffectiveDate({ requestedAt: item.requestedAt || item.requested_at, createdAt: item.createdAt || item.created_at }) : "";
         const depositDeadline = String(item.method || "").toLowerCase() === "bank_transfer" && item.status === "server_ready" && item.depositDueAt
           ? notificationDateTimeLabel(item.depositDueAt) : "";
-        const inlineContext = billingMemberTicketContext(item);
+        const inlineContext = deskReadable("members") ? billingMemberTicketContext(item) : {};
         const inlineOpen = !adminBillingRepairContext && state.billingInlineIndex === index
           && Boolean(inlineContext.member && inlineContext.ticket);
         const inlineTicketCount = inlineContext.member
@@ -425,10 +476,10 @@ function renderBilling() {
           <td>${badge(billingSafeUiTone(approval.tone), approval.label)}${approval.detail && billingNeedsProcessingDetail(item) ? `<br><small>${escapeHtml(approval.detail)}</small>` : ""}</td>
           <td><strong>${escapeHtml(item.member || "회원")}</strong><br><small>${paymentEnvironmentBadge(item)}</small></td>
           <td>${billingMembershipDetail(item)}${entry.attemptCount > 1 ? `<br><small>${escapeHtml(billingAttemptSummary(entry))}</small>` : ""}</td>
-          <td><strong>${escapeHtml(window.TennisNotePaymentActivity?.orderLabel?.(item.discountKnown ? item.discountAmount : null) || "쿠폰 여부 미확인 주문금액")} ${money.format(Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(requested ? "신청 " + requested : billingEffectiveDate(item) || "일자 미입력")}</small>${Number(item.discountAmount) > 0 ? `<br><small>${escapeHtml(item.discountTitle || "앱 할인쿠폰")} · ${money.format(Number(item.discountAmount))}원 주문에 반영</small>` : ""}${billingProviderPriceSummary(item)}</td>
-          <td>${isFrontDeskDeposit(item) && window.TennisNoteBankInbox?.reported?.(item.serverPaymentId) ? "<strong>회원 신고 · 입금 미확정</strong><br>" : ""}${paymentConfirmationMarkup(item)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${item.status === "refunded" ? "환불 완료 · " : "취소 완료 · "}${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
-          <td class="payment-sheet-approval">${adminBillingRepairContext ? "기존 목록에서 상세 확인" : `${paymentActionFor(item, index)}${billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen)}`}</td>
-          <td class="billing-settlement-cell"><strong>${escapeHtml(billingCoachLabel(item))}</strong><br>${billingSettlementApprovalMarkup(item)}</td>
+          <td><strong>${escapeHtml(window.TennisNotePaymentActivity?.orderLabel?.(item.discountKnown ? item.discountAmount : null) || "쿠폰 여부 미확인 주문금액")} ${money.format(item.status === "paid" && item.deskZeroFinalAmount === true ? deskReceiptAmount(item) : Number(item.amount) || 0)}원</strong><br><small>${escapeHtml(paymentMethodLabel(item.method))} · ${escapeHtml(requested ? "신청 " + requested : billingEffectiveDate(item) || "일자 미입력")}</small>${Number(item.discountAmount) > 0 ? `<br><small>${escapeHtml(item.discountTitle || "앱 할인쿠폰")} · ${money.format(Number(item.discountAmount))}원 주문에 반영</small>` : ""}${billingProviderPriceSummary(item)}</td>
+          <td>${isFrontDeskDeposit(item) && window.TennisNoteBankInbox?.reported?.(item.serverPaymentId) ? "<strong>회원 신고 · 입금 미확정</strong><br>" : ""}${paymentConfirmationMarkup(item)}${deskPaymentDetail(item,ledger)}${depositDeadline ? `<br><small>입금 기한 ${escapeHtml(depositDeadline)}</small>` : ""}${paymentCancellationAuditDetail(item) ? `<br><small>${item.status === "refunded" ? "환불 완료 · " : "취소 완료 · "}${escapeHtml(paymentCancellationAuditDetail(item))}</small>` : ""}</td>
+          <td class="payment-sheet-approval">${adminBillingRepairContext ? "기존 목록에서 상세 확인" : `${deskPaymentAction(item, index)}${billingRowDetailMarkup(item, index, entry, inlineContext, inlineOpen)}`}</td>
+          <td class="billing-settlement-cell"><strong>${deskCan("settlement.read") ? escapeHtml(billingCoachLabel(item)) : ""}</strong><br>${deskCan("settlement.read") ? billingSettlementApprovalMarkup(item) : ""}</td>
         </tr>
         ${inlineOpen ? `<tr class="member-inline-editor-row member-inline-sheet-row billing-inline-editor-row" data-billing-inline-index="${index}">
           <td colspan="7">${memberQuickEditorMarkup(inlineContext.member, inlineContext.ticket, {
@@ -445,8 +496,11 @@ function renderBilling() {
       ? "결제 내역을 불러오는 중입니다."
       : repairPaymentKey ? "이 결제를 현재 지점에서 찾지 못했습니다. 결제 목록을 새로고침한 뒤 다시 확인해 주세요."
       : adminBillingRepairContext ? "현재 지점에 확인할 연결 대상이 없습니다."
+      : !adminBankTransferOrder && state.billingFilter === "sales" && salesReady && excluded
+        ? "매출로 확인된 내역이 없습니다. 제외된 결제 내역을 새로고침해 주세요."
       : "선택한 달과 상태의 결제 내역이 없습니다."}</td></tr>`;
   renderDashboardPager("#billingPager", filteredBillings.length, state.billingPage, "billing", billingPageSize);
+  if (listReady) mountBillingColumns("billingRows", visibleBillings);
 
   state.rechargePage = normalizeDashboardPage(rechargeTargets.length, state.rechargePage, billingPageSize);
   const visibleRechargeTargets = rechargeTargets.slice(
@@ -498,7 +552,7 @@ function renderPaymentChargeAudit() {
             ${badge(status.tone, status.label)}
           </article>`;
       }).join("")
-    : "<p class='empty-text'>서버 결제 기록을 불러오면 회원권 충전 상태가 표시됩니다.</p>";
+    : "<p class='empty-text'>결제 내역을 불러오면 회원권 충전 상태가 표시됩니다.</p>";
 }
 
 function renderRefundModal() {
@@ -530,7 +584,7 @@ function renderRefundModal() {
     const preview = refundFlowState.preview;
     const policySource = preview.policySnapshotSource === "current_policy_fallback" ? "현재 정책 기준" : "구매 당시 정책";
     target.innerHTML = `
-      ${refundFlowState.memberRequest ? `<div class="refund-fallback-confirmation"><strong>회원 환불 요청</strong><span>${escapeHtml(refundFlowState.memberRequest.reason || "요청 사유 확인")}</span><small>접수 당시 예상 ${money.format(numericValue(refundFlowState.memberRequest.expectedRefundAmount))}원 · 현재 서버 계산과 다시 비교합니다.</small></div>` : ""}
+      ${refundFlowState.memberRequest ? `<div class="refund-fallback-confirmation"><strong>회원 환불 요청</strong><span>${escapeHtml(refundFlowState.memberRequest.reason || "요청 사유 확인")}</span><small>접수 당시 예상 ${money.format(numericValue(refundFlowState.memberRequest.expectedRefundAmount))}원 · 현재 계산과 다시 비교합니다.</small></div>` : ""}
       <div class="refund-target-summary">
         <div>
           <strong>${escapeHtml(preview.memberName || "회원")} · ${escapeHtml(preview.productName || "회원권")}</strong>
@@ -560,6 +614,9 @@ function renderRefundModal() {
   if (confirmButton) {
     confirmButton.disabled = refundFlowState.loading || refundFlowState.submitting || !refundFlowState.preview || refundFlowState.reconcileRequired || refundFlowState.manualPreviewChanged;
     confirmButton.hidden = refundFlowState.reconcileRequired;
+    if (message && confirmButton.disabled && !message.textContent) message.textContent =
+      refundFlowState.submitting || refundFlowState.loading ? "처리 중입니다." :
+      refundFlowState.reconcileRequired ? "기존 환불 결과를 확인하세요." : "대상과 최신 환불액을 먼저 확인하세요.";
     confirmButton.textContent = refundFlowState.submitting
       ? "처리중"
       : refundFlowState.previewNeedsConfirmation
@@ -782,20 +839,22 @@ function paymentApprovedMoreActions(item, index) {
 }
 
 function paymentConfirmationMarkup(item = {}) {
+  const facts = deskPaymentFacts(item);
+  if (item.status === "paid" ? facts.label !== "수납 완료" : !isFrontDeskDeposit(item))
+    return badge("neutral",facts.label);
   const paidAt = paymentAuditDateTimeLabel(item.verifiedAt || item.paidAt);
   if (item.status === "paid") return `${badge("good", "결제 확인됨")}${paidAt ? `<br><small>${escapeHtml(paidAt)}</small>` : ""}`;
   if (item.status === "server_ready" && String(item.method || "").toLowerCase() === "bank_transfer") {
     const depositor = item.depositorName ? ` · ${escapeHtml(item.depositorName)}` : "";
     return `${badge("warn", "직접 입금 확인")}${depositor ? `<br><small>${depositor}</small>` : ""}`;
   }
-  if (["check", "unverified"].includes(item.status)) return badge("warn", "결제사 확인 필요");
-  if (item.status === "server_ready") return badge("neutral", "결제 전");
-  if (item.status === "failed") return badge("danger", "실패");
-  if (["cancelled", "refunded"].includes(item.status)) return badge("neutral", "취소·환불 완료");
-  return badge("neutral", "확인 대기");
+  return badge("neutral",facts.label);
 }
 
 function billingSettlementApprovalMarkup(item = {}) {
+  if (["cancelled","refunded"].includes(item.status) || item.refundedAmount > 0 || item.refundStatus === "failed" ||
+      ["refund_manual_pending","refund_processing","refund_reconcile","cancel_reconcile"].includes(item.status))
+    return '<span class="billing-settlement-pending">취소·환불 반영은 월 정산에서 확인</span>';
   if (item.settlementSnapshot && settlementBaseAmountForBilling(item) === null) {
     return '<span role="status">정산 기준 확인 필요 · 예상 정산 합계에서 제외</span>';
   }
@@ -819,7 +878,38 @@ function memberTicketPaymentStatusMarkup(paymentGrid) {
   </span>`;
 }
 
+// The existing policy reader has already validated the server projection or frozen snapshot.
+function monthlySettlementBasisText(entry,current) {
+  const value = entry.value;
+  if (value.sourceHoldLabel) return " · " + value.sourceHoldLabel;
+  try {
+    if (adminLocalPreviewMode || adminDemoMode || state.view !== "billing" ||
+        !deskScope() || !deskReadable("billing") || !deskCan("settlement.read") ||
+        current !== effectiveSettlementPreview || current.error || current.loading ||
+        !effectiveSettlementPreviewContextIsCurrent(current.context) || !current.results.includes(entry) ||
+        !adminLiveSettlementRole(entry.coach) || !value.ok || value.branchId !== activeOperationBranchId() ||
+        value.coachRoleId !== entry.coach.serverRoleId || value.month !== state.billingMonth ||
+        value.scope?.branchId !== value.branchId || value.scope.coachRoleId !== value.coachRoleId ||
+        value.scope.settlementMonth !== state.billingMonth + "-01" ||
+        !/^[0-9a-f]{64}$/.test(value.sourceFingerprint || "") ||
+        !Number.isSafeInteger(value.estimatedSettlement) || value.estimatedSettlement < 0 ||
+        value.totals?.totalSettlementAmount !== value.estimatedSettlement ||
+        value.totals.ownSettlementAmount !== value.ownSettlement ||
+        value.totals.substituteSettlementAmount !== value.substituteSettlement ||
+        ![value.ownSettlement, value.substituteSettlement].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        value.ownSettlement + value.substituteSettlement !== value.estimatedSettlement) return "";
+    if (value.ruleType === "frozen_confirmation" && value.locked === true &&
+        value.snapshotId && Number.isSafeInteger(value.revision) && value.revision > 0)
+      return " · 월 확정액";
+    if (value.ruleType === "effective_periods" && value.calculationVersion === "r3_effective_settlement_v2" &&
+        !value.locked && Array.isArray(value.lines))
+      return value.confirmationReady ? " · 예상 정산액" : " · 예상 정산액 · 확정 전 확인 필요";
+  } catch { return ""; }
+  return "";
+}
+
 function renderEffectiveSettlementPreview() {
+  retireBillingColumns("coachSettlementPreviewRows");
   ensureAdminSettlementPolicyWatchers();
   const rows = $("#coachSettlementPreviewRows");
   const summary = $("#coachSettlementSummary");
@@ -836,14 +926,14 @@ function renderEffectiveSettlementPreview() {
     return;
   }
   if (current.loading) {
-    rows.innerHTML = '<tr><td colspan="6">적용일별 서버 계산을 확인하고 있습니다.</td></tr>';
+    rows.innerHTML = '<tr><td colspan="6">적용일별 계산을 확인하고 있습니다.</td></tr>';
     if (summary) summary.textContent = "정산 확인 중";
     return;
   }
   if (summary) summary.innerHTML = current.results.map((entry) => `<article>
     <span>${escapeHtml(entry.coach.name)}</span>
     <strong>${entry.error ? "확인 필요" : `${money.format(entry.value.estimatedSettlement)}원`}</strong>
-<small>${escapeHtml(entry.error || `${entry.value.sourceEvidenceLabel && entry.value.settledMinutes === 0 ? "수업 횟수·분은 금액 계산에 사용하지 않음" : `실제 진행 ${entry.value.settledMinutes}분`} · 결제 ${entry.value.paymentCount}건 · 본수업 ${money.format(entry.value.ownSettlement)}원 / 대타 ${money.format(entry.value.substituteSettlement)}원${entry.value.branchSubstituteExpense ? ` · 지점 대타비 ${money.format(entry.value.branchSubstituteExpense)}원` : ""}${entry.value.policyLabel ? ` · ${entry.value.policyLabel}` : ""}${entry.value.sourceEvidenceLabel ? ` · ${entry.value.sourceEvidenceLabel}` : ""}${entry.value.sourceHoldLabel ? ` · ${entry.value.sourceHoldLabel}` : entry.value.confirmationReady ? "" : " · 새 계산 미리보기 / 기존 확정 내역 유지"}`)}</small>
+<small>${escapeHtml(entry.error || `${entry.value.sourceEvidenceLabel && entry.value.settledMinutes === 0 ? "수업 횟수·분은 금액 계산에 사용하지 않음" : `실제 진행 ${entry.value.settledMinutes}분`} · 결제 ${entry.value.paymentCount}건 · 본수업 ${money.format(entry.value.ownSettlement)}원 / 대타 ${money.format(entry.value.substituteSettlement)}원${entry.value.branchSubstituteExpense ? ` · 지점 대타비 ${money.format(entry.value.branchSubstituteExpense)}원` : ""}${entry.value.policyLabel ? ` · ${entry.value.policyLabel}` : ""}${entry.value.sourceEvidenceLabel ? ` · ${entry.value.sourceEvidenceLabel}` : ""}${monthlySettlementBasisText(entry,current)}`)}</small>
   </article>`).join("") || "계산할 코치가 없습니다.";
   const items = current.results.flatMap((entry) => entry.error ? [{ ...entry, row: null }]
     : entry.value.rows.map((row) => ({ ...entry, row })));
@@ -873,7 +963,11 @@ function renderEffectiveSettlementPreview() {
         <td>${escapeHtml(coach.name)}</td><td>${money.format(row.amount)}원</td>
         <td>${escapeHtml(row.method)}<br><small>${Number(row.settledSessions)}회 · 실제 ${Number(row.settledMinutes)}분</small></td>
         <td>날짜별 조건 · 월 최종 반올림</td><td>${money.format(row.estimatedSettlement)}원</td></tr>`;
-    }).join("") || '<tr><td colspan="6">선택한 달의 계산 근거가 없습니다.</td></tr>';
+    }).join("") || (current.results.length && current.results.every(e => !e.error && e.value?.locked === true && !e.value?.sourceHoldLabel &&
+      monthlySettlementBasisText(e,current))
+      ? '<tr><td colspan="6">상세 내역은 확정 이력에서 확인하세요.</td></tr>'
+      : '<tr><td colspan="6">선택한 달의 계산 근거가 없습니다.</td></tr>');
+  mountBillingColumns("coachSettlementPreviewRows");
   rows.querySelectorAll("[data-r3-policy-preview]").forEach((button) => button.addEventListener("click", () => {
     if (button.isConnected === false) return;
     void previewR3SubstituteDecision(button.dataset.r3PolicyPreview, button.dataset.r3PolicyCoach);
@@ -985,7 +1079,7 @@ function renderAdminR3SettlementWriter() {
   const payout = current.payoutState?.payout || null; const active = payout?.activeRecord || null;
   if (payoutDetails) payoutDetails.hidden = current.status !== "CONFIRMED" || !current.scopeState?.confirmation;
   const payoutMessage = $("#adminR3PayoutMessage");
-  if (payoutMessage) payoutMessage.textContent = current.payoutUncertain ? "결과가 불확실합니다. 날짜·방식 변경과 재시도는 최신 서버 확인 전까지 잠겨 있습니다."
+  if (payoutMessage) payoutMessage.textContent = current.payoutUncertain ? "결과가 불확실합니다. 날짜·방식 변경과 재시도는 최신 결과 확인 전까지 잠겨 있습니다."
     : current.payoutLoading ? "수동 기록 상태를 확인하고 있습니다."
     : current.payoutMessage || (active ? "전액 수동 지급 기록이 있습니다. 실제 송금 여부는 별도로 확인해야 합니다."
       : payout?.recordingEnabled === true ? "전액 수동 기록만 지원합니다. 실제 송금·환불은 실행하지 않습니다."
@@ -1045,7 +1139,7 @@ function billingPriceDetails(item = {}) {
   const snapshot = item.settlementSnapshot;
   const provider = snapshot?.provider && typeof snapshot.provider === "object" ? snapshot.provider : {};
   return window.TennisNotePaymentActivity?.details({
-    orderAmount: item.finalAmount ?? item.amount,
+    orderAmount: item.status === "paid" && item.deskZeroFinalAmount === true ? deskReceiptAmount(item) : (item.finalAmount ?? item.amount),
     applicationDiscount: item.discountKnown ? item.discountAmount : null,
     providerDiscount: provider.discount,
     actualPaid: provider.paid,
@@ -1059,4 +1153,155 @@ function billingProviderPriceSummary(item = {}) {
   if (!provider || typeof provider.paid !== "number" || typeof provider.discount !== "number"
     || !Number.isFinite(provider.paid) || !Number.isFinite(provider.discount)) return "<br><small>PG 실결제 확인 필요</small>";
   return `<br><small>결제사 할인 ${money.format(provider.discount)}원 · PG 확인 실결제 ${money.format(provider.paid)}원</small>`;
+}
+
+function deskTicketProgress(item) {
+  if (item.status !== "paid" || item.refundedAmount > 0 || item.refundStatus === "failed") return "";
+  if (item.oneDayBookingId) return "원데이 예약 연결";
+  if (!item.ticketId) return paymentRequiresTicketRepair(item)
+    ? (item.purchaseGroupKey ? "공동권 발급 전 · 상대 납부 확인" : "발급 여부 확인") : "이관 기록";
+  const matches = operationBranchTickets().filter(t => t.branchId === item.branchId && t.serverTicketId === item.ticketId);
+  if (!item.branchId || matches.length !== 1 || !state.liveScheduleLoaded || state.liveScheduleLoading ||
+    String(state.liveScheduleMessage || "").includes("실패") || !operationsViewAllowed("schedule"))
+    return "회원권 연결 · 시간표 확인 필요";
+  const ticket = matches[0];
+  if (isCouponLessonTicket(ticket)) return "회원권 연결 · 개별 예약";
+  if (!ticket.id || !isRegularScheduleTicket(ticket)) return "회원권 연결 · 배정 대상 확인";
+  const remaining = Math.min(getTicketWeeklyCount(ticket), Math.max(0,Number(ticket.remaining || 0)));
+  const scheduled = ticketFutureRegularScheduleCoverage(ticket,adminLocalDateKey(),
+    operationBranchLessons().filter(lesson => lesson.branchId === item.branchId));
+  return "회원권 연결 · " + (remaining > 0 && scheduled >= remaining ? "정규 배정 확인"
+    : remaining > scheduled ? "조회 기간 배정 대기 " + (remaining - scheduled) + "회" : "시간표 확인 필요");
+}
+
+function deskPaymentDetail(item,ledger) {
+  const facts = deskPaymentFacts(item);
+  const label = [deskTicketProgress(item),deskGroupSummary(item,ledger),
+    facts.net !== null && item.refundedAmount > 0 ? "환불 후 " + money.format(facts.net) + "원" : ""]
+    .filter(Boolean).map(value => escapeHtml(value));
+  return label.length ? "<br><small>" + label.join("<br>") + "</small>" : "";
+}
+
+function deskBillingSummary(items,filter,month,ready,branchLedger) {
+  const target = $("#deskBillingScope");
+  if (!target) return;
+  const selected = new Set(items.map(entry => deskLedgerKey(entry.primary)));
+  const ledger = branchLedger.filter(row => selected.has(deskLedgerKey(row.item)));
+  const text = adminBillingRepairContext ? "회원권 연결 확인 · 전체 기간" : adminBankTransferOrder ? "알림에서 선택한 주문"
+    : filter === "undated" ? "날짜 미확인 입금" : month + " · " + ({
+      pending:"결제 확인 전체", deposit:"입금 확인", action:"확인 필요", verifying:"결제 대기",
+      done:"완료", refund:"취소·환불", refundPending:"취소·환불 미처리", sales:"매출 귀속"
+    }[filter] || "조회 목록");
+  const origin = deskNav.at(-1);
+  const expected = !adminBillingRepairContext && !adminBankTransferOrder && origin?.target === "billing" &&
+    origin.scope && origin.scope === deskScope() ? origin.expected : null;
+  const updated = expected && expected.filter === filter && expected.month === month &&
+    expected.count !== null && ready && (expected.count !== items.length || expected.at !== serverPaymentSyncState.lastLoadedAt);
+  const settled = ledger.filter(row => row.net !== null);
+  const unresolved = ledger.length - settled.length;
+  const sum = settled.reduce((total,row) => total + row.net,0);
+  target.textContent = activeOperationBranchName() + " · " + text + " · " +
+    (ready ? "전체 " + items.length + "건" : "조회 중이거나 일부 자료만 확인됨") +
+    (ready && deskCan("sales.total") && settled.length && Number.isSafeInteger(sum) ? " · 확인된 순수납 " + money.format(sum) + "원" : "") +
+    (ready && unresolved ? " · 미확정 " + unresolved + "건 제외" : "") +
+    (updated ? " · 대시보드 조회 후 새로 확인한 내역입니다" : "");
+}
+
+function deskSyncLabel(sync,ready) {
+  const checked = sync.lastLoadedAt ? new Date(sync.lastLoadedAt) : null;
+  const time = checked && Number.isFinite(checked.getTime()) ? checked.toLocaleString("ko-KR",{ timeZone:"Asia/Seoul",
+    month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false }) : "";
+  return (time ? "마지막 확인 " + time + " · " : "") + (sync.loading ? "확인 중" : ready ? "확인 완료"
+    : sync.tone === "danger" ? "확인 실패 · 결제 내역을 새로고침하세요" : "전체 내역을 확인하려면 새로고침하세요");
+}
+
+function deskPaymentAction(item,index) {
+  if (!deskCan("payment.collect") && ["check","unverified","draft","server_ready","failed","paid"].includes(item.status))
+    return '<small>조회 전용 · 수납 권한 필요</small>';
+  if (["refund_manual_pending","refund_processing","refund_reconcile","cancel_reconcile"].includes(item.status) && !deskCan("refund.approve"))
+    return '<small>조회 전용 · 환불 승인 권한 필요</small>';
+  if (item.status === "server_ready" && item.method === "bank_transfer" && !isFrontDeskDeposit(item))
+    return '<small role="status">입금 상태 확인 중 · 다시 승인하지 마세요.</small>';
+  if (item.status === "paid" && !item.ticketId && !item.oneDayBookingId && item.purchaseGroupKey)
+    return '<small role="status">공동권 발급 상태를 확인하세요. 다시 승인하지 마세요.</small>';
+  return paymentActionFor(item,index);
+}
+
+// A06: presentation only. Retire only this picker's markers before an existing redraw.
+const billingColumnPickers = new Map();
+function retireBillingColumns(id) {
+  const cleanup = billingColumnPickers.get(id);
+  if (cleanup) cleanup();
+}
+
+function mountBillingColumns(id, entries) {
+  try {
+    const body = document.getElementById(id);
+    const table = body?.closest("table");
+    const head = table?.tHead?.rows[0];
+    const payment = id === "billingRows";
+    const labels = payment ? ["상태","회원","상품·회원권","결제","확인","처리","코치·정산"]
+      : ["회원","담당/진행 코치","실결제","정산 기준","방식","최종 정산"];
+    const at = payment ? 2 : 4;
+    const optional = payment ? "product" : "method";
+    if (!head || table.tHead.rows.length !== 1 || table.tBodies.length !== 1 ||
+        head.cells.length !== labels.length || labels.some((label,i) => head.cells[i].textContent.trim() !== label) ||
+        !body.rows.length || !window.TNRosterTable?.mount) return;
+    const rows = Array.from(body.rows);
+    const cells = [head, ...rows].map(row => row.cells[at]);
+    if ([head,...rows].some(row => row.cells.length !== labels.length ||
+        Array.from(row.cells).some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) ||
+        cells.some(cell => cell.hidden || cell.hasAttribute("data-ledger-off") ||
+          getComputedStyle(cell).display === "none" || cell.querySelector("button,input,a,select,[role],.payment-link-warning"))) return;
+    if (payment) {
+      if (entries.length !== rows.length || entries.some(({primary:item,attemptCount},i) =>
+          attemptCount !== 1 || item.status !== "paid" || !item.ticketId || item.approvalPending ||
+          item.oneDayBookingId || item.purchaseGroupKey || item.method === "bank_transfer" ||
+          item.refundedAmount > 0 || (item.refundStatus && item.refundStatus !== "none") ||
+          billingNeedsProcessingDetail(item) || !rows[i].querySelector(".billing-settlement-cell strong") ||
+          !cells[i+1].querySelector("strong"))) return;
+    } else if (cells.slice(1).some(cell => cell.children.length || cell.textContent.trim() !== "날짜별 조건 · 월 최종 반올림")) return;
+
+    const current = () => {
+      try {
+        if (adminDemoMode || adminLocalPreviewMode || state.view !== "billing" || !deskReadable("billing") ||
+            !deskCan("settlement.read") || rows.length !== body.rows.length ||
+            rows.some((row,i) => row !== body.rows[i] || row.cells[at] !== cells[i+1])) return null;
+        if (payment) {
+          if (state.billingFilter !== "done" || adminBillingRepairContext || adminBankTransferOrder ||
+              !dashboardSummaryPaymentReady() || entries.some(e => e.primary.branchId !== activeOperationBranchId())) return null;
+        } else if (!effectiveSettlementPreviewContextIsCurrent(effectiveSettlementPreview.context)) return null;
+        const user = deskScope();
+        return user ? {user,branch:activeOperationBranchId(),role:operationsRole(),table:"a06-safe-v1-" + id} : null;
+      } catch { return null; }
+    };
+    const scope = current();
+    if (!scope) return;
+    const host = document.createElement("div");
+    const unfold = () => cells.forEach(cell => cell.removeAttribute("data-ledger-off"));
+    const cleanup = () => {
+      if (billingColumnPickers.get(id) !== cleanup) return;
+      billingColumnPickers.delete(id);
+      host.remove();
+      unfold();
+    };
+    retireBillingColumns(id);
+    billingColumnPickers.set(id,cleanup);
+    table.before(host);
+    const check = () => { if (current()?.user !== scope.user) cleanup(); };
+    for (const type of ["click","focusin","change"]) host.addEventListener(type,check,true);
+    const columns = [
+      {id:"amount",label:payment ? "결제" : "최종 정산",initial:true,fixed:true},
+      {id:optional,label:labels[at],initial:true},
+    ];
+    const result = window.TNRosterTable.mount(host, {
+      scope, current, columns, allowed:["amount",optional],
+      apply(selected) {
+        if (billingColumnPickers.get(id) !== cleanup) return;
+        if (current()?.user !== scope.user) return cleanup();
+        cells.forEach(cell => cell.toggleAttribute("data-ledger-off", !selected.includes(optional)));
+      },
+    });
+    result?.catch(cleanup);
+  } catch { retireBillingColumns(id); }
 }

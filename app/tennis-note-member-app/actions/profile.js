@@ -1,3 +1,15 @@
+// Compare only numeric NTRP spellings. Never round an unlisted level to a different one.
+function recordsLevel(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^[0-9](?:[.]0+|[.]50*)?$/.test(raw)) return raw;
+  return Number(raw).toFixed(1);
+}
+
+function recordsSameLevel(left, right) {
+  return left === right || (left != null && right != null
+    && /^[0-9][.][05]$/.test(recordsLevel(left)) && recordsLevel(left) === recordsLevel(right));
+}
+
 // 프로필·NTRP·계정 삭제를 저장하고 요청하는 함수들.
 //
 // 사용자가 누른 것을 처리한다. 화면을 읽고 서버를 부르고 상태를 바꾼다.
@@ -102,6 +114,7 @@ async function readSavedSelfProfileExactly(client, owner, targetProfile, values,
     || normalizeIdentityText(row.nickname) !== normalizeIdentityText(saved.profile.nickname)
     || Object.keys(values).some((key) => key === "ntrp_requested"
       ? !row.ntrp_requested_at || row.ntrp_requested_at !== saved.profile.ntrp_requested_at
+      : key === "self_ntrp" ? !recordsSameLevel(row[key], values[key])
       : key === "ntrp_survey"
         ? JSON.stringify(Object.entries(row[key] || {}).sort()) !== JSON.stringify(Object.entries(values[key] || {}).sort())
         : row[key] !== values[key])) throw new Error("profile_durable_readback_unconfirmed");
@@ -140,6 +153,7 @@ async function updateMemberProfileOnServer(values = {}, identity = null) {
       || normalizeIdentityText(saved.profile.nickname) !== normalizeIdentityText(targetProfile.nickname)
       || (targetProfile.phone !== expectedPhone && saved.phoneVerified !== true)
       || Object.keys(values).some((key) => key === "ntrp_requested" ? !saved.profile.ntrp_requested_at
+        : key === "self_ntrp" ? !recordsSameLevel(saved.profile[key], values[key])
         : key === "ntrp_survey" ? JSON.stringify(Object.entries(saved.profile[key] || {}).sort()) !== JSON.stringify(Object.entries(values[key]).sort())
           : saved.profile[key] !== values[key])) throw new Error("profile_atomic_readback_unconfirmed");
     const durableProfile = await readSavedSelfProfileExactly(client, owner, identity ? targetProfile : null, values, saved);
@@ -151,7 +165,7 @@ async function updateMemberProfileOnServer(values = {}, identity = null) {
       dominant_hand: ["hand", profile.dominant_hand || ""], backhand_style: ["backhand", profile.backhand_style || ""],
       tennis_started_on: ["startedAt", profile.tennis_started_on || ""],
       tennis_goal: ["goal", profile.tennis_goal || ""], play_style_memo: ["styleMemo", profile.play_style_memo || ""],
-      self_ntrp: ["selfNtrp", profile.self_ntrp == null ? "" : String(profile.self_ntrp)],
+      self_ntrp: ["selfNtrp", recordsLevel(profile.self_ntrp)],
       ntrp_survey: ["ntrpSurvey", profile.ntrp_survey || {}],
       ntrp_requested: ["ntrpCheckRequested", Boolean(profile.ntrp_requested_at)],
     };

@@ -99,6 +99,86 @@ function memberScheduleTimes(policy = loadAdminSchedulePolicy()) {
   return makeMemberTimeRange(startText, endText);
 }
 
+// M14. Keep product-specific rules in place. Touching intervals do not overlap.
+function slotsDoNotOverlap(rows) {
+  const ranges = [];
+  return rows.every(row => {
+    const date = row?.lessonDate || (row?.day && memberScheduleDateForDay(row.day));
+    const clock = purchaseClock(row?.startTime || row?.time);
+    const duration = Number(row?.durationMinutes);
+    if (!purchaseOverrideDate(date) || !clock || !Number.isInteger(duration) || duration <= 0) return false;
+    const start = minutesFromTime(clock);
+    const end = start + duration;
+    if (end > 1440 || ranges.some(other => other.date === date && start < other.end && other.start < end)) return false;
+    ranges.push({ date, start, end });
+    return true;
+  });
+}
+
+function slotsInitialAllowed(selected, lesson) {
+  const options = memberScheduleOptions();
+  const rows = selected.map(id => options.find(row => row.id === id && row.status === "available"));
+  if (slotsDoNotOverlap([...rows, lesson])) return true;
+  showToast("시간이 겹치지 않는 수업을 선택해 주세요.");
+  return false;
+}
+
+function slotsOtherCoach(row, coach) {
+  const id = coach.serverRoleId || coach.roleId || coach.id;
+  return Boolean(id && [row.originalCoachRoleId, row.substituteCoachRoleId, row.substitute?.coachRoleId].includes(id));
+}
+
+// Supplement existing product, anchor, assigned-coach and break checks with dated rules.
+function slotsMemberWindow(source, branchId, policy, coach, date, time, duration, operations) {
+  const start = minutesFromTime(time);
+  const end = start + duration;
+  const inBranch = row => !(row.branchId || row.branch_id) || (row.branchId || row.branch_id) === branchId;
+  const role = coach.serverRoleId || coach.roleId || coach.id;
+  const raw = source?.coaches?.find(row => (row.roleId || row.id) === role && inBranch(row));
+  if (!purchaseOverrideDate(date) || !purchaseClock(time) || !Number.isInteger(duration) || duration <= 0 || end > 1440
+      || (source && (!raw || !inBranch(source))) || !inBranch(coach)) return false;
+  const branch = source?.branches?.find(row => row.id === branchId) || source;
+  const opens = branch?.openStart || policy.openStart;
+  const closes = branch?.openEnd || policy.openEnd;
+  if (!purchaseClock(opens) || (!purchaseClock(closes) && closes !== "24:00")
+      || start < minutesFromTime(opens) || end > minutesFromTime(closes)) return false;
+  const onDate = (row, from, until) => (!from || (purchaseOverrideDate(from) && from <= date))
+    && (!until || (purchaseOverrideDate(until) && date <= until));
+  const interval = row => {
+    const a = row.startTime || row.start_time;
+    const b = row.endTime || row.end_time;
+    if (!purchaseClock(a) || (!purchaseClock(b) && b !== "24:00") || !(minutesFromTime(a) < minutesFromTime(b))) return null;
+    return { from:minutesFromTime(a), to:minutesFromTime(b) };
+  };
+  if (raw) {
+    if ((raw.status && !["approved","active"].includes(raw.status))
+        || (raw.employmentStatus || raw.employment_status || "active") !== "active"
+        || raw.archivedAt || raw.deletedAt || raw.archived_at || raw.deleted_at
+        || !onDate(raw, raw.employmentStartedOn || raw.employment_started_on, raw.employmentEndedOn || raw.employment_ended_on)) return false;
+    let works = false;
+    for (const row of raw.availability || []) {
+      if (Number(row.dayOfWeek ?? row.day_of_week) !== new Date(date).getUTCDay()
+          || !onDate(row, row.effectiveFrom || row.effective_from, row.effectiveTo || row.effective_to)) continue;
+      const span = interval(row);
+      if (!span) return false;
+      if (row.type === "available") {
+        if (start >= span.from && end <= span.to) works = true;
+      } else if (start < span.to && end > span.from) return false;
+    }
+    if (!works) return false;
+  }
+  const closures = (source?.closures || []).filter(row => (row.date || row.closure_date) === date && inBranch(row));
+  for (const row of [...operations, ...closures.map(row => ({...row, mode:"closed"}))]) {
+    if (!inBranch(row) || row.mode === "normal") continue;
+    const span = interval(row);
+    if (!span) return false;
+    if (row.mode === "shortened") {
+      if (start < span.from || end > span.to) return false;
+    } else if (row.mode !== "closed" || (row.allDay ?? row.all_day) !== false
+        || (start < span.to && end > span.from)) return false;
+  }
+  return true;
+}
 function hasMemberCoachLessonAt(scheduleLessons, day, time, coach, durationMinutes = 10, policy = loadAdminSchedulePolicy()) {
   const slotStart = minutesFromTime(time);
   const slotEnd = slotStart + durationMinutes;
@@ -107,7 +187,7 @@ function hasMemberCoachLessonAt(scheduleLessons, day, time, coach, durationMinut
     const lessonStatus = String(lesson.serverStatus || lesson.status || "").toLowerCase();
     if (["cancelled", "canceled", "absence", "absent", "makeup_due"].includes(lessonStatus)) return false;
     const lessonCoach = memberLessonCoach(lesson, policy);
-    if (lessonCoach.id !== coach.id) return false;
+    if (lessonCoach.id !== coach.id && !slotsOtherCoach(lesson, coach)) return false;
     const lessonStart = minutesFromTime(lesson.time);
     const lessonEnd = lessonStart + lessonDuration(lesson);
     return slotStart < lessonEnd && slotEnd > lessonStart;
@@ -185,13 +265,17 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
   const requestPolicy = isMakeupDue || isCouponBooking || isRegularInitialBooking
     ? "auto"
     : memberChangePolicyForLesson(sourceLesson);
+  const workspace = typeof memberScheduleMemory === "undefined" ? null : memberScheduleMemory.workspaceEntry?.workspace;
+  if (workspace?.slotsOperationReadFailed || (state.dataMode === "live" && (!workspace
+      || workspace.actorUserId !== state.member?.profileId))) return result;
   days.forEach((day) => {
     const isWeekend = ["토", "일"].includes(day);
     if ((scheduleScope === "weekday" && isWeekend) || (scheduleScope === "weekend" && !isWeekend)) return;
     const lessonDate = memberScheduleDateForDay(day);
     if (!lessonDate) return;
-    const operations = isMakeupDue ? (state.scheduleOperationDays || []).filter(operation =>
-      operation.date === lessonDate && (!operation.branchId || operation.branchId === makeupTicket?.branchId)) : [];
+    const branch = sourceLesson.branchId || makeupTicket?.branchId || state.member?.branchId;
+    const operations = (state.scheduleOperationDays || []).filter(operation =>
+      (operation.date || operation.operation_date) === lessonDate && (!operation.branchId || operation.branchId === branch));
     if (makeupTicket && ((makeupTicket.startsOn && lessonDate < makeupTicket.startsOn)
       || (makeupTicket.expiresOn && lessonDate > makeupTicket.expiresOn))) return;
     if (sourceLesson.startsOn && lessonDate < sourceLesson.startsOn) return;
@@ -203,14 +287,8 @@ function generatedMemberAvailableSlots(scheduleLessons, policy, selectedLesson =
     ).filter((coach) => initialCoachSelection || coach.id === sourceCoach.id);
     coaches.forEach((coach) => {
       memberCoachBookableTimes(coach, day, durationMinutes).forEach((time) => {
-        if (new Date(`${lessonDate}T${time}:00`).getTime() <= Date.now()) return;
-        if (operations.some(operation => {
-          if (operation.mode === "closed" && operation.allDay === false && operation.startTime && operation.endTime) {
-            const start = minutesFromTime(time);
-            return start < minutesFromTime(operation.endTime) && start + durationMinutes > minutesFromTime(operation.startTime);
-          }
-          return !purchaseOperationAllowsSlot(operation, time, durationMinutes);
-        })) return;
+        if (Date.parse(`${lessonDate}T${time}:00+09:00`) <= Date.now()
+            || !slotsMemberWindow(workspace, branch, policy, coach, lessonDate, time, durationMinutes, operations)) return;
         if (memberBreakRuleOverlaps(policy, day, time, durationMinutes)) return;
         if (!isMemberCoachWorking(coach, day, time, durationMinutes)) return;
         if (memberSlotHasRenewalPriority(lessonDate, time, coach.serverRoleId || coach.id, durationMinutes)) return;
@@ -414,6 +492,8 @@ function memberChangeCandidateRange(source = null, week = activeMemberWeek()) {
 
 function memberChangeCandidateInActiveWeek(candidate = {}) {
   const week = activeMemberWeek();
+  if (state.dataMode === "live" && (memberScheduleMemory.workspaceEntry?.workspace?.slotsOperationReadFailed
+      || (candidate.branchId && state.member?.branchId && candidate.branchId !== state.member.branchId))) return false;
   const lessonDate = String(candidate.lessonDate || "");
   return Boolean(lessonDate && lessonDate >= week.startDate && lessonDate <= week.endDate)
     && !memberSlotHasRenewalPriority(lessonDate, candidate.time, candidate.coachRoleId, candidate.durationMinutes);
@@ -811,19 +891,23 @@ function purchaseAvailableScheduleSlots(product = purchaseFlowProduct()) {
     return roleId === sourceCoachId;
   });
   const slots = [];
+  const directory = purchaseDirectoryForCurrentProduct(product);
   for (let dateKey = start; dateKey <= end;) {
     const day = purchaseDateDay(dateKey);
     const dateScope = ["토", "일"].includes(day) ? "weekend" : "weekday";
-    const operation = purchaseScheduleOperationForDate(dateKey);
     if (scopes.has(dateScope)
-      && !(durationMinutes === 30 && dateScope === "weekend")
-      && operation?.mode !== "closed") {
+      && !(durationMinutes === 30 && dateScope === "weekend")) {
       coaches.forEach((coach) => {
         purchaseTimesForDate(coach, dateKey, durationMinutes).forEach((time) => {
-          if (new Date(`${dateKey}T${time}:00`).getTime() <= now) return;
-          if (!purchaseOperationAllowsSlot(operation, time, durationMinutes)) return;
+          if (Date.parse(`${dateKey}T${time}:00+09:00`) <= now) return;
+          if (!slotsMemberWindow(directory, directory?.branchId, policy, coach, dateKey, time, durationMinutes,
+              (directory?.operationDays || state.scheduleOperationDays || []).filter(row => (row.date || row.operation_date) === dateKey))) return;
           if (!purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey)) return;
           if (purchaseHasCoachLessonAtDate(scheduleLessons, dateKey, time, coach, durationMinutes, policy)) return;
+          if (scheduleLessons.some(row => row.lessonDate === dateKey && slotsOtherCoach(row, coach)
+              && !["cancelled","canceled","absence","absent","makeup_due","available"].includes(row.serverStatus || row.status)
+              && minutesFromTime(time) < minutesFromTime(row.time) + lessonDuration(row)
+              && minutesFromTime(row.time) < minutesFromTime(time) + durationMinutes)) return;
           if (!purchaseSlotInsideAnchorWindow(scheduleLessons, product, dateKey, time, coach, policy)) return;
           const roleId = String(coach.serverRoleId || coach.roleId || coach.id || "");
           if (!roleId) return;

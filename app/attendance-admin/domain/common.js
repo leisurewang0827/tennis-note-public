@@ -684,18 +684,30 @@ function managementReportListMarkup(items = [], emptyMessage = "현재 확인이
     </article>`).join("");
 }
 
-function adminDriveReportErrorState(error) {
-  const code = String(error?.payload?.code || error?.message || "drive_report_read_failed");
-  if (code.includes("drive_report_not_configured") || code.includes("drive_report_sources_invalid")) {
-    return { status: "not_configured", message: "서버의 Drive 읽기 전용 연결값이 아직 없습니다." };
-  }
-  if (code.includes("drive_report_source_not_found")) {
-    return { status: "unavailable", message: "선택한 지점과 월의 Drive 집계 설정이 없습니다." };
-  }
-  if (error?.status === 401 || error?.status === 403) {
-    return { status: "error", message: "대표 관리자 권한으로 다시 로그인해 주세요." };
-  }
-  return { status: "error", message: "Drive 원본 권한, 집계 셀 또는 서버 연결을 확인해 주세요." };
+let driveFailureOwner = "";
+function currentDriveFailureScope() {
+  try {
+    if (adminDemoMode || adminLocalPreviewMode || state.view !== "reports" ||
+        !deskReadable("reports") || adminPinNeedsSetup() ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(state.managementReportMonth) ||
+        (typeof adminAccess !== "undefined" && adminAccess?.can?.("report.read") !== true)) return "";
+    const current = deskScope();
+    return current ? JSON.stringify([current,adminProfileReadSerial,state.managementReportMonth]) : "";
+  } catch { return ""; }
+}
+
+function adminDriveReportErrorState(error, started) {
+  const failed = {status:"error",message:"장부를 불러오지 못했습니다. 연결 상태를 확인해 주세요."};
+  driveFailureOwner = started || "";
+  if (!started || started !== currentDriveFailureScope()) return failed;
+  if (error?.status === 401) return {status:"login_required",message:"로그인 상태를 확인해 주세요."};
+  if (error?.status === 403) return {status:"denied",message:"현재 장부를 조회할 권한이 없습니다."};
+  const code = error?.payload?.code || error?.message;
+  if (code === "drive_report_not_configured" || code === "drive_report_sources_invalid")
+    return {status:"not_configured",message:"서버의 Drive 읽기 전용 연결값을 확인해 주세요."};
+  if (code === "drive_report_source_not_found")
+    return {status:"unavailable",message:"선택한 지점과 월의 Drive 집계 설정이 없습니다."};
+  return failed;
 }
 
 function favoriteBreakFromRule(rule) {
@@ -2698,6 +2710,12 @@ function managementDriveReportStatusInfo() {
   if (adminDriveReportState.loading || status === "loading") {
     return { label: "Drive 확인 중", detail: "집계 셀을 읽고 있습니다.", tone: "neutral", pillTone: "" };
   }
+  if (["denied","login_required","unavailable","not_configured","error"].includes(status) && driveFailureOwner &&
+      driveFailureOwner !== currentDriveFailureScope())
+    return {label:"다시 확인 필요",detail:"현재 지점과 조회 월을 확인해 주세요.",tone:"warning",pillTone:"warn"};
+  if (status === "denied" || status === "login_required")
+    return {label:status === "denied" ? "장부 조회 권한 없음" : "로그인 확인 필요",
+      detail:adminDriveReportState.message,tone:"warning",pillTone:"danger"};
   if (status === "fresh") {
     return { label: "최신 자료", detail: "읽기 전용 집계 정상", tone: "ready", pillTone: "ready" };
   }
@@ -2720,7 +2738,12 @@ function managementDriveReportStatusInfo() {
 }
 
 function managementDriveReportMetric(id) {
-  const value = Number(adminDriveReportState.snapshot?.metrics?.[id]);
+  const raw = adminDriveReportState.snapshot?.metrics?.[id];
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
+  const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -2742,6 +2765,9 @@ function managementDriveFinanceRows() {
   const operatingProfit = managementDriveReportMetric("operatingProfit");
   const debtBalance = managementDriveReportMetric("debtBalance");
   const startupCost = managementDriveReportMetric("startupCost");
+  const reportAvailable = ["fresh", "stale", "provisional"].includes(adminDriveReportState.status);
+  const missingCost = reportAvailable && (totalCost === null || operatingProfit === null);
+  const missingDebt = reportAvailable && (debtBalance === null || startupCost === null);
   const hasSnapshot = Boolean(adminDriveReportState.snapshot && ["fresh", "stale", "provisional"].includes(adminDriveReportState.status));
   return [
     {
@@ -2755,19 +2781,19 @@ function managementDriveFinanceRows() {
       label: "비용·영업이익",
       value: totalCost !== null && operatingProfit !== null
         ? `비용 ${money.format(totalCost)}원 · 이익 ${money.format(operatingProfit)}원`
-        : statusInfo.label,
+        : missingCost ? "집계값 미확인" : statusInfo.label,
       detail: hasSnapshot ? "Google Sheets 집계 셀 · 원본 행 비저장" : "장부 원본을 DB에 저장하지 않는 읽기 전용 집계",
-      tone: totalCost !== null && operatingProfit !== null ? statusInfo.tone : "neutral",
-      needsAttention: adminDriveReportState.status !== "fresh",
+      tone: totalCost !== null && operatingProfit !== null ? statusInfo.tone : missingCost ? "warning" : "neutral",
+      needsAttention: missingCost || adminDriveReportState.status !== "fresh",
     },
     {
       label: "대출·창업비",
       value: debtBalance !== null && startupCost !== null
         ? `대출 ${money.format(debtBalance)}원 · 창업비 ${money.format(startupCost)}원`
-        : statusInfo.label,
+        : missingDebt ? "집계값 미확인" : statusInfo.label,
       detail: hasSnapshot ? "대표 관리자에게만 노출되는 집계값" : "관리자 권한의 서버 어댑터 연결 필요",
-      tone: debtBalance !== null && startupCost !== null ? statusInfo.tone : "neutral",
-      needsAttention: adminDriveReportState.status !== "fresh",
+      tone: debtBalance !== null && startupCost !== null ? statusInfo.tone : missingDebt ? "warning" : "neutral",
+      needsAttention: missingDebt || adminDriveReportState.status !== "fresh",
     },
   ];
 }

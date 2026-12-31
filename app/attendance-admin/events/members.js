@@ -71,7 +71,8 @@ function bindMembersEvents() {
   $("#exportMembersButton")?.addEventListener("click", exportVisibleMembers);
   $("#toggleMemberTableView")?.addEventListener("click", () => {
     state.memberTableView = state.memberTableView === "detail" ? "simple" : "detail";
-    renderMemberTableViewMode();
+    if ($("#memberDirectoryTable")?.dataset.roster) renderMembers();
+    else renderMemberTableViewMode();
     saveSnapshot();
   });
   $("#memberListSearch")?.addEventListener("input", (event) => {
@@ -112,10 +113,12 @@ function bindMembersEvents() {
     saveSnapshot();
   });
   $("#memberTicketGridFilter")?.addEventListener("change", (event) => {
+    const changedPage = state.memberListPage !== 0;
     state.memberTicketGridFilter = event.target.value;
     state.memberListPage = 0;
     state.selectedMemberId = null;
     renderMembers();
+    if (changedPage) void loadAdminMemberDirectoryPage();
     saveSnapshot();
   });
   $("#downloadMemberImportTemplateButton")?.addEventListener("click", downloadImportTemplate);

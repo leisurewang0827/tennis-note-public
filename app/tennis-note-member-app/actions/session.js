@@ -318,14 +318,37 @@ async function applySupabaseMemberSession(showNotice = false) {
     };
     rememberRecentLoginProvider(state.member.provider);
     state.coachModeAllowed = state.member.coachApproved;
+    const entryMember = state.member;
+    const entrySearch = location.search;
     await window.TennisNoteR4CoachEntry?.refresh({user,profile,coachRole,attempt:r4EntryAttempt});
-    if (r4EntryAttempt !== undefined && !window.TennisNoteR4CoachEntry.accepts(r4EntryAttempt)) return false;
-    if (!stillCurrent() || state.member?.authUserId !== owner || state.member?.profileId !== (profile?.id || "")) return false;
+    const entryCurrent = () => stillCurrent() && state.member === entryMember
+      && entryMember.authUserId === owner && entryMember.profileId === (profile?.id || "")
+      && (r4EntryAttempt === undefined || window.TennisNoteR4CoachEntry.accepts(r4EntryAttempt));
+    if (!entryCurrent()) return false;
+    // The directory can defer an automatic coach redirect, never an explicit login choice.
+    const hint = branchHint797();
+    let useMemberEntry = false;
+    if (hint && !client.getSession()?.loginHome && profile?.status === "active" && profile.id
+        && profile.role === "member" && canUseCoachMode()
+        && (window.TennisNoteR4CoachEntry?.requested()
+          || (!new URLSearchParams(entrySearch).has("mode") && shouldOpenCoachModeByDefault()))) {
+      const current = () => entryCurrent() && location.search === entrySearch
+        && entryMember.role === "member" && entryMember.status === "active" && canUseCoachMode();
+      try {
+        const names = await readBranchDirectory797({client}, current);
+        useMemberEntry = names.has(hint);
+      } catch {
+        // Keep the normal route when the current list cannot confirm this suggestion.
+      }
+      if (!current()) return false;
+    }
     const loginHome = client.takeLoginHome?.(session);
     if (loginHome) {
       // Never treat a choice of destination as a grant of coach access.
       window.TennisNoteR4CoachEntry?.remember(false);
       const url = new URL(location.href);
+      // Stripping a conflicting mode must not turn a rejected hint into a valid one.
+      if (!hint) url.searchParams.delete("signupBranch");
       url.searchParams.delete("mode");
       url.searchParams.delete("view");
       history.replaceState(history.state, "", url.pathname + url.search + url.hash);
@@ -334,12 +357,13 @@ async function applySupabaseMemberSession(showNotice = false) {
         return true;
       }
       sessionStorage.setItem(appModePreferenceKey, "member");
+    } else if (useMemberEntry) {
+      window.TennisNoteR4CoachEntry?.remember(false);
     } else if (window.TennisNoteR4CoachEntry?.requested() && canUseCoachMode()) {
       window.TennisNoteR4CoachEntry.remember(false);
       openCoachMode();
       return true;
-    }
-    if (!loginHome && shouldOpenCoachModeByDefault()) {
+    } else if (shouldOpenCoachModeByDefault()) {
       openCoachMode();
       return true;
     }

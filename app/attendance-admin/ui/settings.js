@@ -93,10 +93,111 @@ function showPolicySnapshotPreview(policyId) {
 }
 
 function openSettingsWorkspace(tab) {
+  if (tab === "membership") return deskOpenSection("products");
   if (!requestAdminUnlock("settings", () => openSettingsWorkspace(tab))) return;
   state.settingsTab = tab;
   setView("settings", { skipLock: true });
   renderSettingsTabs();
   void ensureAdminViewData("settings", tab);
   $("#settingsView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+let deskNavSerial = 0;
+const deskNav = [];
+function deskRemember(target,trigger) {
+  const origin = state.view;
+  const entry = {token:++deskNavSerial,origin,target,trigger,scope:deskScope(),y:window.scrollY,
+    saved:{billingMonth:state.billingMonth,billingFilter:state.billingFilter,billingPage:state.billingPage,
+      settlementPage:state.settlementPage,adminTaskPage:state.adminTaskPage}};
+  deskNav.push(entry);
+  history.pushState({...history.state,deskRoute:entry.token},"");
+  return entry;
+}
+
+function deskBack() {
+  const top = deskNav.at(-1);
+  if (top && history.state?.deskRoute === top.token) history.back();
+  else deskClearList();
+}
+
+function deskRestore() {
+  const top = deskNav.at(-1);
+  if (!top || top.token === history.state?.deskRoute) return;
+  deskNav.pop();
+  deskClearList();
+  if (!top.scope || deskScope() !== top.scope || !operationsViewAllowed(top.origin)) {
+    deskNav.length = 0;
+    return;
+  }
+  if (top.target !== "list" && state.view !== top.target) return;
+  if (state.view !== top.origin) {
+    const restore = () => {
+      if (deskScope() !== top.scope || !deskReadable(top.origin) || state.view !== top.target) return;
+      if (state.billingMonth !== top.saved.billingMonth) resetAdminSettlementHistory();
+      Object.assign(state,top.saved);
+      adminViewRenderCache.delete(top.origin);
+      setView(top.origin);
+      saveSnapshot();
+    };
+    if (requestAdminUnlock(top.origin, restore)) restore();
+  }
+  requestAnimationFrame(() => {
+    if (state.view !== top.origin || deskScope() !== top.scope) return;
+    if (top.drill && top.origin === "dashboard") {
+      const {key,filter,task} = top.drill;
+      const button = key === "task" ? $$("[data-desk-task]").find(el => el.dataset.deskTask === task)
+        : document.querySelector('[data-dashboard-widget="metric-' + key + '"]');
+      const dest = key === "records" ? "notes" : key === "task" ? top.target : "schedule";
+      if (button && !button.hidden && deskReadable(dest) && deskNav.at(-1)?.target === "list") {
+        button.click();
+        if (deskList?.key === key && filter) deskShowList(deskList,filter,true);
+      }
+    }
+    top.trigger?.focus({preventScroll:true});
+    window.scrollTo(0,top.y);
+  });
+}
+
+function deskOpenBilling(scope,month,filter,count=null) {
+  if (!scope || scope !== deskScope() || state.view !== "dashboard" || !operationsViewAllowed("billing") ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+      !["pending","deposit","refundPending","action","verifying","sales"].includes(filter)) return;
+  if (!requestAdminUnlock("billing",() => deskOpenBilling(scope,month,filter,count))) return;
+  const entry = deskRemember("billing",document.activeElement);
+  entry.expected = {month,filter,count,at:serverPaymentSyncState.lastLoadedAt};
+  if (month !== state.billingMonth) resetAdminSettlementHistory();
+  Object.assign(state,{billingFilter:filter,billingPage:0,billingInlineIndex:null,billingMonth:month,settlementPage:0});
+  adminBankTransferOrder = "";
+  adminViewRenderCache.delete("billing");
+  setView("billing");
+  if (state.view !== "billing") return deskBack();
+  document.querySelector('[data-billing-filter="' + filter + '"]')?.focus();
+}
+
+function deskOpenSection(section,scope=deskScope()) {
+  if (!scope || scope !== deskScope() || !operationsViewAllowed("settings") ||
+      !["products","discounts","policies"].includes(section)) return;
+  if (!requestAdminUnlock("settings",() => deskOpenSection(section,scope))) return;
+  if (isAdminLockActive() && adminLockSettings.lockedViews.includes("settings") && adminPinNeedsSetup()) {
+    state.settingsTab = "security";
+    setView("settings");
+    return;
+  }
+  if (state.view === "billing") deskRemember("settings",document.activeElement);
+  state.settingsTab = "membership";
+  state.membershipSettingsSection = section;
+  if (section === "discounts") state.discountView = "policies";
+  adminViewRenderCache.delete("settings");
+  setView("settings");
+  if (state.view !== "settings") return;
+  renderSettingsTabs();
+  const panel = {products:".product-settings-panel",discounts:".discount-policy-panel",policies:".policy-version-panel"}[section];
+  requestAnimationFrame(() => {
+    const destination = document.querySelector(panel);
+    if (!destination || destination.hidden || scope !== deskScope() || state.view !== "settings") return;
+    const heading = destination.querySelector("h2") || destination;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    destination.scrollIntoView({block:"start"});
+  });
 }

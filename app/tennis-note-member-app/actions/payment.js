@@ -202,6 +202,10 @@ function applyPurchaseScheduleSlot(selectedSlot = {}) {
         return false;
       }
     } else {
+      if (requiredCount > 1 && !slotsDoNotOverlap([...flow.preferredSchedules, nextSchedule])) {
+        showToast("시간이 겹치지 않는 수업을 선택해 주세요.");
+        return false;
+      }
       flow.preferredSchedules.push(nextSchedule);
     }
   }

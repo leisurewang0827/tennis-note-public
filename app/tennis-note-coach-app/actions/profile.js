@@ -46,9 +46,13 @@ function updateCoachPhoto(file) {
   reader.readAsDataURL(file);
 }
 
+const coachLevelSaving = new WeakSet();
 async function updateMemberNtrp(memberId, value, groupName = "") {
   const member = state.members.find((item) => item.id === memberId);
-  if (!member) return;
+  if (!member || coachLevelSaving.has(member)) return;
+  const key = coachNtrpKey(value);
+  if (key === "측정 전" && value !== key) return;
+  value = key;
   const previousValue = member.coachNtrp;
   const previousRequest = member.ntrpRequest;
   if (groupName) {
@@ -60,25 +64,32 @@ async function updateMemberNtrp(memberId, value, groupName = "") {
     member.coachNtrp = value;
   }
   member.ntrpRequest = value === "측정 전" ? "요청" : "완료";
-  const request = state.ntrpRequests.find((item) => item.member === (groupName || member.name));
-  if (request) {
-    request.coachNtrp = value;
-    request.status = value === "측정 전" ? "측정 요청" : "측정 완료";
-    exportNtrpResult(request);
-  }
-  if (!groupName && member.serverUserId && window.TennisNoteDataClient?.rpc) {
+  if (!groupName && member.serverUserId) {
+    coachLevelSaving.add(member);
     try {
-      await window.TennisNoteDataClient.rpc("tn_coach_update_member_ntrp", {
+      const result = await window.TennisNoteDataClient.rpc("tn_coach_update_member_ntrp", {
         target_user_id: member.serverUserId,
         target_coach_ntrp: value === "측정 전" ? null : Number(value),
       });
 
+      if (result === false || result?.ok === false) throw new Error("rejected");
+      if (!state.members.includes(member)) return;
       showToast(value === "측정 전" ? "NTRP 측정 요청 상태로 변경" : "코치 NTRP 저장 완료");
     } catch (error) {
       member.coachNtrp = previousValue;
       member.ntrpRequest = previousRequest;
-      showToast(`NTRP 서버 저장 실패: ${error?.message || "server_error"}`);
+      showToast("코치 평가를 저장하지 못했습니다.");
+      renderMembers();
+      return;
+    } finally {
+      coachLevelSaving.delete(member);
     }
+  }
+  const request = !(state.dataMode === "live" || state.liveProfileId) && state.ntrpRequests.find((item) => item.member === (groupName || member.name));
+  if (request) {
+    request.coachNtrp = value;
+    request.status = value === "측정 전" ? "측정 요청" : "측정 완료";
+    exportNtrpResult(request);
   }
   renderMembers();
   saveSnapshot();

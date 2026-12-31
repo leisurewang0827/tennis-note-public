@@ -183,6 +183,14 @@ let pendingCoachModalHistoryCloseId = "";
 let queuedCoachModalOpenId = "";
 let nativeCoachBackListenerReady = false;
 
+function coachCardDebitLabel(participants) {
+  if (participants.length > 1) return "개인별 차감 확인";
+  const item = participants[0];
+  if (Number(item?.deductedSessions) > 0) return `${Number(item.deductedSessions)}회 차감`;
+  return item?.recordStatus === "final" && item.deductionRequestedKnown
+    && item.deductionRequested === false && Number(item.deductedSessions) === 0 ? "차감 없음" : "차감 확인 필요";
+}
+
 function coachLessonCardState(lesson = {}, now = new Date()) {
   const participants = Array.isArray(lesson.v2Participants) ? lesson.v2Participants : [];
   const sameDayAbsences = Array.isArray(lesson.memberSameDayAbsences) ? lesson.memberSameDayAbsences : [];
@@ -199,8 +207,6 @@ function coachLessonCardState(lesson = {}, now = new Date()) {
     };
   }
   const processing = coachLessonProcessingState(lesson, now);
-  const deducted = Number(lesson.deductedSessions) > 0
-    || participants.some((participant) => Number(participant.deductedSessions) > 0);
   const className = {
     released: "record-neutral",
     approval: "record-approval",
@@ -212,15 +218,10 @@ function coachLessonCardState(lesson = {}, now = new Date()) {
     cancelled: "record-neutral",
     holiday: "record-neutral",
   }[processing.id] || "record-planned";
-  const label = processing.id === "released"
-    ? "차감 없음 · 예약 가능"
-    : processing.id === "no_show"
-      ? `노쇼 · ${deducted ? "1회 차감" : "차감 없음"}`
-      : processing.id === "absence"
-        ? `불참 · ${deducted ? "1회 차감" : "차감 없음"}`
-        : processing.contextLabel
-          ? `${processing.contextLabel} · ${processing.label}`
-          : processing.label;
+  const label = processing.id === "released" ? "차감 없음 · 예약 가능"
+    : ["no_show", "absence"].includes(processing.id)
+      ? `${processing.id === "no_show" ? "노쇼" : "불참"} · ${coachCardDebitLabel(participants)}`
+    : processing.contextLabel ? `${processing.contextLabel} · ${processing.label}` : processing.label;
   return {
     ...processing,
     label: announcedAbsences.length
@@ -325,6 +326,11 @@ function cancelFinalFeedbackRevision(lessonId) {
 }
 
 async function saveFinalFeedbackRevision(lessonId) {
+  const lesson = ensureCoachLessonRecord(lessonId);
+  return coachWithLessonWrite(lesson?.serverLessonId, () => coachReviseFeedbackOnce(lessonId));
+}
+
+async function coachReviseFeedbackOnce(lessonId) {
   const lesson = ensureCoachLessonRecord(lessonId);
   if (!lesson || !lesson.serverLessonId || !canProcessLesson(lesson) || !lesson.feedbackRevisionKey) return;
   const rows = $$('[data-feedback-revision-row]');

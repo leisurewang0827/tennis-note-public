@@ -1,0 +1,27 @@
+/* A01 A02 A03 A06 A12 A13 A14 A17 A20 · scope all desk additions */
+#deskList[hidden], #billingView .desk-column-hidden, #billingView [data-billing-filter][hidden] { display:none !important; }
+#deskList { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 16px; align-items:center; padding:16px; border-radius:12px; }
+#deskList h2 { margin:0; font-size:18px; }
+#deskList :is(ul,small,p) { grid-column:1/-1; overflow-wrap:anywhere; line-height:1.5; }
+#deskList ul { padding:0; margin:0; list-style:none; max-height:38vh; overflow:auto; }
+#deskList li { padding:10px 0; border-top:1px solid var(--line); font-size:15px; }
+#deskList :is(select,button), #billingView .billing-settings-actions button, #settingsView .membership-settings-switcher .segment,
+#billingView .billing-status-tabs .segment, #billingView .desk-help summary, [data-roster-ledger="desk"] summary,
+#serverPaymentSyncStatus summary { min-height:44px; max-width:100%; white-space:normal; line-height:1.4; }
+#deskList select { width:100%; min-width:0; font-size:16px; }
+#deskList small, #deskBillingScope, .desk-help { font-size:14px; line-height:1.5; }
+#deskBillingScope { margin:6px 0; font-weight:600; }
+#billingView .desk-help summary, #serverPaymentSyncStatus summary { cursor:pointer; padding:10px 0; }
+#billingView .billing-settings-actions, #billingView .billing-status-tabs, #settingsView .membership-settings-switcher .segmented-control { display:flex; flex-wrap:wrap; max-width:100%; }
+#settingsView .membership-settings-switcher .segment { flex:1 0 auto; }
+#settingsView [data-membership-panel] { scroll-margin-top:86px; }
+#settingsView [data-membership-panel][hidden] { display:none !important; }
+@media(max-width:600px) {
+  #deskList { grid-template-columns:minmax(0,1fr); }
+  #billingView .billing-status-tabs { width:100%; }
+  #billingView .billing-status-tabs .segment { flex:1 1 128px; }
+  #billingView .billing-settings-actions { gap:6px; }
+  #billingView .billing-settings-actions button { flex:1 1 90px; padding-inline:6px; }
+}
+
+#openOnsitePaymentButton[data-desk-no-collect]::after { content:" · 수납 권한 필요"; }

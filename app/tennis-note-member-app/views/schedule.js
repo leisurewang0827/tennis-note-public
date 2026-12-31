@@ -145,7 +145,9 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
     state.selectedScheduleDay = availableLessons[0].day;
     state.memberAvailabilityAutoDayKey = availabilityKey;
   }
-  const selectedDay = selectedMemberScheduleDay();
+  const visibleDays = days.filter(day => state.memberScheduleFullView || availableLessons.some(row => row.day === day));
+  const preferredDay = selectedMemberScheduleDay();
+  const selectedDay = visibleDays.includes(preferredDay) ? preferredDay : visibleDays[0] || preferredDay;
   if (state.memberScheduleMode === "availability") {
     const loadState = memberChangeCandidateUiState(
       memberInlineChangeSources().find((lesson) => lesson.id === state.selectedMemberChangeSourceId),
@@ -168,11 +170,12 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
     return `
       <div class="member-mobile-schedule member-mobile-availability">
         <div class="member-mobile-day-strip" aria-label="신청 날짜 선택">
-          ${days.map((day) => {
+          ${visibleDays.map((day) => {
             const count = availableLessons.filter((lesson) => lesson.day === day).length;
             return `<button class="member-mobile-day ${day === selectedDay ? "is-active" : ""}" type="button" data-member-schedule-day="${day}"><strong>${day}</strong><span>${memberScheduleDateLabel(day)}</span><b>${count || "-"}</b></button>`;
           }).join("")}
         </div>
+        ${availableLessons.length ? `<small role="status">다음 가능일 ${memberScheduleDateLabel(availableLessons[0].day)} · ${source?.regularInitialBooking ? state.regularInitialSelections.length + "/" + source.frequencyPerWeek + " 선택" : selectedLessons.length + "개 가능"}</small>` : ""}
         ${renderMemberScheduleOperationNotice(selectedDay)}
         <div class="member-available-coach-groups" aria-live="polite">
           ${groupedByCoach.size
@@ -182,8 +185,8 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
                   <div class="member-available-time-grid">
                     ${candidates.map((lesson) => `
                       <button class="member-available-time" type="button" data-lesson="${escapeHtml(lesson.id)}" aria-label="${escapeHtml(lessonDateTimeLabel(lesson))} ${escapeHtml(coach)} 신청">
-                        <strong>${escapeHtml(lesson.time)}</strong>
-                        <span>${lesson.policy === "coach" ? "승인 필요" : "선택"}</span>
+                        <strong>${lesson.time < "12:00" ? "오전" : "오후"} ${escapeHtml(lesson.time)}</strong>
+                        <span>${state.regularInitialSelections.includes(lesson.id) ? "선택됨" : lesson.policy === "coach" ? "승인 필요" : "선택"}</span>
                         <small>${escapeHtml(memberCandidateWindowLabel(lesson))}</small>
                       </button>`).join("")}
                   </div>
@@ -429,7 +432,7 @@ function renderRegularInitialScheduleBar() {
           ? selected.map((lesson) => `${lesson.day} ${lesson.time}`).join(" · ")
           : "시간표의 가능한 칸을 눌러주세요."}</small>
       </div>
-      <button class="primary-button" type="button" data-confirm-initial-schedule ${selected.length === requiredCount ? "" : "disabled"}>확정</button>
+      <button class="primary-button" type="button" data-confirm-initial-schedule ${selected.length === requiredCount && slotsDoNotOverlap(selected) ? "" : "disabled"}>확정</button>
     </section>`;
 }
 
@@ -457,7 +460,6 @@ function renderDynamicMemberSchedule() {
     <button class="ghost-button schedule-week-arrow" type="button" data-change-member-week="-1" ${state.activeMemberWeekIndex <= memberScheduleMinWeekOffset ? "disabled" : ""} aria-label="이전 주" title="이전 주">&lt;</button>
     <div class="schedule-period-summary">
       <strong>${activeWeek.range}</strong>
-      <span>관리자 근무시간 기준</span>
     </div>
     <button class="ghost-button schedule-week-arrow" type="button" data-change-member-week="1" ${state.activeMemberWeekIndex >= memberScheduleMaxWeekOffset ? "disabled" : ""} aria-label="다음 주" title="다음 주">&gt;</button>
     <div class="member-week-quick-nav" role="group" aria-label="가까운 주차 선택">
@@ -764,7 +766,7 @@ function renderAvailableSlots() {
     $("#changePolicyNote").textContent = isRegularInitialBooking
       ? isPausedResumeBooking
         ? `주 ${requiredCount}회분의 시간을 선택하면 휴회를 마치고 정규시간이 확정됩니다.`
-        : `주 ${requiredCount}회분의 시간을 선택하면 정규시간이 확정됩니다. 같은 날도 선택할 수 있습니다.`
+        : `주 ${requiredCount}회분의 시간을 선택하면 정규시간이 확정됩니다.${requiredCount > 1 ? " 시간이 겹치지 않게 선택해 주세요." : ""}`
       : isMakeupDue
         ? "불참 처리된 수업의 보강입니다. 시간을 선택하면 즉시 예약됩니다."
         : isCouponBooking
@@ -855,4 +857,35 @@ function renderSelectedMemberScheduleWeek() {
   renderSchedule();
   renderSelects();
   renderAvailableSlots();
+}
+
+// M09. Only actionable times, plus selected times that now need attention.
+function slotsPurchaseList(slots, selections, dates, weekStart, coachRoleId, name) {
+  const selected = new Map(selections.map(row => [purchaseScheduleKey(row),row]));
+  const groups = new Map();
+  const next = slots.find(row => row.lessonDate >= weekStart);
+  for (const slot of slots) {
+    if (!dates.includes(slot.lessonDate)) continue;
+    if (!groups.has(slot.lessonDate)) groups.set(slot.lessonDate, []);
+    const key = purchaseScheduleKey(slot);
+    const chosen = selected.delete(key);
+    groups.get(slot.lessonDate).push({...slot, chosen});
+  }
+  for (const slot of selected.values()) {
+    if (!dates.includes(slot.lessonDate)) continue;
+    if (!groups.has(slot.lessonDate)) groups.set(slot.lessonDate, []);
+    groups.get(slot.lessonDate).push({...slot, time:slot.startTime, conflict:true});
+  }
+  const heading = next ? `다음 가능일 ${escapeHtml(purchaseDateLabel(next.lessonDate))}` : "조회 기간에 가능한 시간이 없습니다.";
+  return `<div class="slots-list"><p role="status">${groups.size ? "" : "이번 주 빈 시간 없음 · "}${heading}</p>${
+    [...groups.keys()].sort().map(date => `<section><strong>${escapeHtml(purchaseDateLabel(date))}</strong><div>${
+      groups.get(date).sort((a,b) => a.time.localeCompare(b.time)).map(row => {
+        const state = row.conflict ? "conflict" : row.chosen ? "selected" : "available";
+        const label = `${row.time < "12:00" ? "오전" : "오후"} ${row.time}${row.conflict ? " 다시 선택" : row.chosen ? " 선택됨" : ""}`;
+        return `<button type="button" class="purchase-timetable-cell is-${state}" data-purchase-slot="${escapeHtml(row.id || "selected")}"
+          data-purchase-slot-date="${escapeHtml(date)}" data-purchase-slot-day="${escapeHtml(purchaseDateDay(date))}"
+          data-purchase-slot-time="${escapeHtml(row.time)}" data-purchase-slot-coach="${escapeHtml(coachRoleId)}"
+          data-purchase-slot-coach-name="${escapeHtml(name || "담당 코치")}" aria-pressed="${Boolean(row.chosen)}"
+          aria-label="${escapeHtml(purchaseDateLabel(date) + " " + label)}">${escapeHtml(label)}</button>`;
+      }).join("")}</div></section>`).join("")}</div>`;
 }

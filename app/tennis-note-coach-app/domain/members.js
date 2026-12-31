@@ -59,6 +59,8 @@ function memberSearchValues(member) {
     member.note,
     member.selfNtrp,
     member.coachNtrp,
+    ntrpNumber(member.selfNtrp),
+    ntrpNumber(member.coachNtrp),
     member.ntrpRequest,
     maskPhone(memberContactFor(member)).slice(-4),
   ]

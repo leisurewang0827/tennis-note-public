@@ -145,3 +145,70 @@ function adminSettlementHistoryPayloadIsExact(value, scope) {
   const responseState = value.reconciliation == null ? "PENDING" : String(value.reconciliation.status || "").toUpperCase();
   return adminHistoryPayloadIsExact({ ...value, state: responseState }, scope);
 }
+
+// A17. Read model only. Never infer a payer from a name, a ticket, or the group price.
+function deskPaymentFacts(item) {
+  const amount = deskReceiptAmount(item);
+  const returned = Number(item.refundedAmount ?? 0);
+  const status = item.status;
+  const valid = Number.isSafeInteger(amount) && amount >= 0 && Number.isSafeInteger(returned)
+    && returned >= 0 && returned <= amount;
+  const pending = ["refund_manual_pending", "refund_processing", "refund_reconcile", "cancel_reconcile"].includes(status)
+    || ["processing", "reconcile_required"].includes(item.refundStatus);
+  if (status === "cancelled") return { label:"취소 완료", net:0 };
+  if (pending) return { label:status === "refund_manual_pending" ? "환불 송금 대기"
+    : status.endsWith("reconcile") || item.refundStatus === "reconcile_required" ? "취소·환불 결과 확인" : "환불 처리 중", net:null };
+  if (item.refundStatus === "failed") return { label:"환불 결과 확인 필요", net:null };
+  if (status === "refunded" || (status === "paid" && returned > 0)) {
+    if (!valid || !returned) return { label:"환불액 확인 필요", net:null };
+    return { label:returned === amount ? "전액 환불" : "부분 환불", net:amount - returned };
+  }
+  if (status === "paid") return { label:valid ? "수납 완료" : "수납액 확인 필요", net:valid ? amount : null };
+  if (item.bankTransferState === "confirmation_failed") return { label:"입금 확인 · 발급 확인 필요", net:null };
+  if (item.approvalPending || item.bankTransferState === "confirming" || ["check","unverified"].includes(status))
+    return { label:"수납 확인 중", net:null };
+  return { label:["draft","server_ready"].includes(status) ? "미수 · 납부 대기" : "수납 미확정", net:null };
+}
+
+function deskReceiptAmount(item) {
+  if (item.deskZeroFinalAmount === true) return 0;
+  const raw = item.finalAmount ?? item.amount;
+  if (typeof raw !== "number" && !(typeof raw === "string" && /^\d+$/.test(raw.trim()))) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function deskLedgerKey(item) {
+  const id = item.serverPaymentId || item.providerPaymentId;
+  return id ? JSON.stringify([item.branchId, item.serverPaymentId ? "local" : "provider", id]) : item;
+}
+
+// A paid row can be repeated by multiple projections. A conflicting copy stays unresolved.
+function deskLedger(items) {
+  const seen = new Map();
+  for (const item of items) {
+    const key = deskLedgerKey(item);
+    const previous = seen.get(key);
+    if (!previous) seen.set(key,{ item, ...deskPaymentFacts(item) });
+    else if (previous.item.serverUserId !== item.serverUserId || previous.item.purchaseGroupKey !== item.purchaseGroupKey ||
+      previous.item.status !== item.status || previous.item.ticketId !== item.ticketId ||
+      (item.status === "paid" && (deskReceiptAmount(previous.item) !== deskReceiptAmount(item) ||
+        billingIncludedInRevenue(previous.item) !== billingIncludedInRevenue(item) ||
+        billingEffectiveMonth(previous.item) !== billingEffectiveMonth(item) ||
+        billingEffectiveDate(previous.item).slice(0,7) !== billingEffectiveDate(item).slice(0,7))) ||
+      previous.net !== deskPaymentFacts(item).net || previous.label !== deskPaymentFacts(item).label) {
+      seen.set(key,{ item, label:"내역 불일치 · 다시 확인", net:null, conflict:true });
+    }
+  }
+  return [...seen.values()];
+}
+
+function deskGroupSummary(item, ledger) {
+  if (!item.purchaseGroupKey || !item.branchId) return "";
+  const payments = ledger.filter(row => row.item.branchId === item.branchId &&
+    row.item.purchaseGroupKey === item.purchaseGroupKey);
+  const paid = new Set(payments.filter(row => row.item.serverUserId && row.net > 0)
+    .map(row => row.item.serverUserId));
+  return "공동 주문 · 조회된 납부자 " + paid.size + "명" +
+    (payments.some(row => row.net === null) ? " · 미확정 내역 있음" : "");
+}

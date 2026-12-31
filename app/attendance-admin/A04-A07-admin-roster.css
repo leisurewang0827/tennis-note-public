@@ -1,0 +1,73 @@
+/* Append after admin/styles.css. */
+#tnRoster, .tn-columns > div, .tn-roster-choice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+#tnRoster { margin: 12px 0; font-size: 14px; line-height: 1.5; }
+#tnRoster > [role=status] { flex-basis: 100%; font-weight: 600; }
+#tnRoster select, .tn-columns button, .tn-columns summary, .tn-columns label,
+.tn-roster-choice button, #memberDirectoryTable .tn-subtotal, #memberDirectoryTable details summary {
+  min-height: 44px; padding: 9px 12px; cursor: pointer; font-size: 16px;
+  border: 1px solid #899b9866; border-radius: 10px; color: inherit; background: transparent;
+}
+.tn-columns label { display: inline-flex; align-items: center; gap: 6px; }
+.tn-columns > div { padding: 8px 0; }
+.tn-columns input { width: 18px; height: 18px; accent-color: #13745d; }
+.tn-roster-choice button { flex: 1; }
+.tn-roster-choice [aria-pressed=true], #memberDirectoryTable .tn-subtotal {
+  background: #12806615; border-color: #17876d; font-weight: 700;
+}
+#memberDirectoryTable .tn-subtotal::before { content: "▸  "; }
+#memberDirectoryTable .tn-subtotal[aria-expanded=true]::before { content: "▾  "; }
+#membersView #memberDirectoryTable[data-roster] { min-width: 100%; width: max-content; table-layout: auto; }
+#membersView #memberDirectoryTable[data-roster] :is(th,td) { font-size: 14px; line-height: 1.5; }
+#membersView #memberDirectoryTable[data-roster] button { min-height: 44px; }
+#memberDirectoryTable[data-roster=member] details { min-width: 180px; white-space: normal; max-width: 300px; }
+#memberDirectoryTable[data-roster=member] details div { padding-block: 6px; }
+#membersView #memberDirectoryTable [data-roster-off], #membersView #tnRoster[hidden], #tnRoster select[hidden],
+#membersView #toggleMemberTableView[hidden], #memberManagementModalContent :is([data-onsite-member-lookup], #memberManagementForm)[hidden],
+.tn-columns:not([open]) > div { display: none !important; }
+#memberManagementForm .tn-roster-payment { margin-top: 12px; }
+#memberManagementModalContent:has(.tn-roster-choice) :is(input:not([type=checkbox],[type=radio]), select, button),
+#memberManagementForm:has(.tn-roster-payment) :is(input:not([type=checkbox],[type=radio]), select, button) {
+  min-height: 44px; font-size: 16px;
+}
+#memberManagementForm:has(.tn-roster-payment) button[type=submit] { min-height: 48px; }
+@media (max-width: 600px) {
+  #tnRoster > div { flex-basis: 100%; }
+  #memberManagementForm:has(.tn-roster-payment) .member-management-form-grid { grid-template-columns: minmax(0, 1fr); }
+  #memberManagementForm:has(.tn-roster-payment) .member-management-form-grid > * { grid-column: 1; min-width: 0; }
+}
+#membersView #memberDirectoryTable[data-roster-compact] .member-row-actions > :not(.member-row-manage) { display:none; }
+#memberDirectoryTable[data-roster] .member-name-column > small { display:block; white-space:normal; max-width:140px; }
+#memberDirectoryTable[data-roster] .tn-subtotal { white-space:normal; max-width:calc(100vw - 60px); text-align:left; }
+#memberDirectoryTable[data-roster] details summary { font-size:14px; }
+#membersView #toggleMemberTableView { min-height:44px; }
+#tnRoster { word-break:keep-all; }
+#tnRoster select { background-color:var(--paper); color:var(--ink); }
+#tnRoster option { color:var(--ink); background-color:var(--paper); }
+#memberManagementModalContent .member-manual-create-identity { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+#memberManagementForm :is(.member-simple-ticket-fields,.member-manual-create-identity) > .form-field { align-content:start; }
+#memberManagementForm .member-manual-create-identity input:not([type=hidden]) { height:44px; }
+#memberManagementForm [data-manual-primary-phone-status]:empty { display:none; }
+#memberManagementForm .member-profile-optional { background:var(--panel); color:var(--ink); }
+.tn-roster-choice { margin-top:12px; }
+#memberManagementForm:has(.tn-roster-payment) .member-inline-schedule-row { grid-template-columns:54px minmax(0,1fr) 124px; }
+#memberManagementForm:has(.tn-roster-payment) .member-inline-day-tabs { grid-template-columns:repeat(7,minmax(44px,1fr)); }
+html[data-theme=dark] #memberManagementForm:has(.tn-roster-payment) :is(.member-create-step-help,.member-create-schedule,.member-payment-derived strong,.member-registration-summary,.member-management-rule,.member-management-warning) {
+  background:var(--wash); color:var(--ink); border-color:var(--line);
+}
+html[data-theme=dark] #memberManagementForm:has(.tn-roster-payment) :is(.member-inline-schedule-heading,.member-create-step-help,.member-registration-summary,.member-create-schedule) :is(span,strong,small,dt,dd,label) { color:var(--ink); }
+@media(max-width:720px){
+  #membersView #memberDirectoryTable[data-roster] :is(.member-name-column,.member-select-column) { position:static; }
+  #memberManagementModalContent .member-manual-create-identity { grid-template-columns:minmax(0,1fr); }
+  #memberManagementForm:has(.tn-roster-payment) .member-inline-schedule-row { grid-template-columns:minmax(0,1fr); }
+  #memberManagementForm:has(.tn-roster-payment) .member-inline-day-tabs { display:flex; flex-wrap:wrap; gap:4px; }
+  #memberManagementForm:has(.tn-roster-payment) .member-inline-day-chip { min-width:44px; }
+}
+:is(#billingRows,#coachSettlementPreviewRows) [data-ledger-off],
+table:has(:is(#billingRows,#coachSettlementPreviewRows)) th[data-ledger-off] { display:none !important; }
+[data-roster-ledger] .tn-columns { margin-block:10px; }
+#memberDirectoryTable .tn-subtotal { word-break:keep-all; }
+@media(max-width:600px){
+  #memberDirectoryTable[data-roster=member] details { width:180px; overflow-wrap:anywhere; }
+}

@@ -282,7 +282,56 @@ function renderMemberManagementControls(member) {
     </div>`;
 }
 
-function bindOnsiteMemberLookup(root) {
+function bindRosterRegistration(root, isCreate) {
+  const form = root.querySelector("#memberManagementForm");
+  const scope = JSON.stringify(rosterScope("registration"));
+  const valid = () => (adminLocalPreviewMode || scope !== "null") && scope === JSON.stringify(rosterScope("registration"))
+    && form.isConnected && !$("#memberManagementModal")?.hidden;
+  // Reorder the original controls in-place. Hidden verified payments and partner controls stay intact.
+  const grid = form.querySelector(".member-simple-ticket-fields");
+  const schedule = form.querySelector("[data-member-create-schedule]");
+  if (grid && schedule) {
+    schedule.querySelector(".member-inline-schedule-heading strong").textContent = "첫 수업 · 정규 요일과 시간";
+    const payment = document.createElement("div");
+    payment.className = "member-management-form-grid tn-roster-payment";
+    const fields = Array.from(grid.children);
+    const start = fields.indexOf(form.elements.paymentRecordState);
+    const end = fields.indexOf(grid.querySelector("[data-manual-member-partner-field]"));
+    if (start >= 0 && end > start) {
+      payment.append(...fields.slice(start, end));
+      schedule.after(payment);
+    }
+  }
+  form.addEventListener("submit", event => {
+    if (valid() && !form.hidden && (!isCreate || form.dataset.rosterChoice === "new")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showToast("현재 지점과 회원을 다시 선택해 주세요.");
+  }, true);
+  if (!isCreate) return;
+  const lookup = root.querySelector("[data-onsite-member-lookup]");
+  const choices = root.querySelectorAll("[data-roster-choice]");
+  const input = lookup.querySelector("input");
+  lookup.hidden = form.hidden = true;
+  for (const button of choices) {
+    button.onclick = () => {
+      if (!valid() || form.dataset.purchaseSubmitting === "true" || lookup.inFlight) return;
+      const choice = button.dataset.rosterChoice;
+      for (const item of choices) item.setAttribute("aria-pressed", String(item === button));
+      const existing = choice === "existing";
+      form.dataset.rosterChoice = choice;
+      lookup.hidden = !existing;
+      form.hidden = existing;
+      const hint = root.querySelector(".member-management-summary small");
+      if (hint) hint.textContent = existing ? "검색 결과에서 연락처와 코치를 확인하세요." : "이름과 휴대전화로 중복 여부를 확인합니다.";
+      input.dispatchEvent(new Event("input", { bubbles: false }));
+      (existing ? input : form.elements.memberName)?.focus();
+    };
+  }
+  bindOnsiteMemberLookup(root, valid);
+}
+
+function bindOnsiteMemberLookup(root, valid) {
   const lookup = root.querySelector("[data-onsite-member-lookup]");
   if (!lookup) return;
   const input = lookup.querySelector("input");
@@ -300,31 +349,36 @@ function bindOnsiteMemberLookup(root) {
     searchButton.click();
   });
   searchButton.addEventListener("click", async () => {
-    if (selecting) return;
+    if (selecting || !valid() || lookup.hidden) return;
     const query = input.value.trim();
     const branchId = activeOperationBranchId() || null;
     const request = ++requestNumber;
-    if (query.length < 2) {
-      results.textContent = "이름을 두 글자 이상 입력해 주세요.";
+    if (query.length < 2 || (/^\d+$/.test(query) && query.length < 4)) {
+      results.textContent = "이름 두 글자 이상 또는 전화번호 끝 4자리를 입력하세요.";
       return;
     }
     results.textContent = "회원 검색 중…";
     try {
       const eligible = await searchOnsiteRegistrationMembers(branchId, query);
-      if (request !== requestNumber || !lookup.isConnected) return;
+      if (request !== requestNumber || !lookup.isConnected || lookup.hidden || !valid()) return;
       if (branchId !== (activeOperationBranchId() || null)) {
         results.textContent = "지점이 변경됐습니다. 다시 검색해 주세요.";
         return;
       }
-      results.textContent = eligible.length ? "" : "등록할 수 있는 회원을 찾지 못했습니다.";
-      for (const row of eligible) {
+      const distinct = [...new Map(eligible.map(row => [row.user_id, row])).values()];
+      const label = row => [row.name, normalizedMemberPhone(row.phone).slice(-4), row.coach_name].join("|");
+      const ambiguous = distinct.filter(row => distinct.some(other => row !== other && label(other) === label(row)));
+      results.textContent = ambiguous.length ? "이름·전화 끝자리·코치가 같아 구분할 수 없는 회원은 회원 목록에서 먼저 확인하세요."
+        : distinct.length ? "" : "등록할 수 있는 회원을 찾지 못했습니다.";
+      for (const row of distinct) {
+        if (ambiguous.includes(row)) continue;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "secondary-button";
         const suffix = normalizedMemberPhone(row.phone).slice(-4);
         button.textContent = [row.name, suffix && `전화 끝 ${suffix}`, row.coach_name].filter(Boolean).join(" · ");
         button.addEventListener("click", async () => {
-          if (selecting) return;
+          if (selecting || !valid() || lookup.hidden || request !== requestNumber) return;
           if (branchId !== (activeOperationBranchId() || null)) {
             results.textContent = "지점이 변경됐습니다. 다시 검색해 주세요.";
             return;
@@ -332,20 +386,22 @@ function bindOnsiteMemberLookup(root) {
           const draft = root.querySelector("#memberManagementForm");
           if (draft?.dataset.dirty === "true" && !window.confirm("입력 중인 신규 회원 정보를 지우고 기존 회원을 선택할까요?")) return;
           const member = { serverUserId: row.user_id };
-          selecting = true;
+          lookup.inFlight = selecting = true;
           button.disabled = true;
           try {
             await openMemberManagementModal(member, "assign", "", row);
           } finally {
-            selecting = false;
+            lookup.inFlight = selecting = false;
             if (button.isConnected) button.disabled = false;
           }
         });
         results.append(button);
       }
-    } catch {
-      if (request === requestNumber && lookup.isConnected) {
-        results.textContent = "회원 검색에 실패했습니다. 다시 검색해 주세요.";
+    } catch (error) {
+      if (request === requestNumber && lookup.isConnected && !lookup.hidden && valid()) {
+        results.textContent = error?.message === "member_lookup_narrow_search"
+          ? "검색 결과가 많습니다. 이름이나 전화번호를 더 입력해 주세요."
+          : "회원 검색에 실패했습니다. 다시 검색해 주세요.";
       }
     }
   });
@@ -482,7 +538,7 @@ function renderMemberManagementModal() {
       <p class="member-management-rule">새 로그인 성공 전까지 현재 연결은 유지됩니다. 같은 이름만으로 자동 연결하지 않으며, 전화번호가 일치하는 한 명만 전환할 수 있습니다.</p>`;
   } else if (isCreate) {
     actionFields = products.length && coachRoles.length ? `
-      <p class="member-create-step-help"><strong>신규 회원 등록</strong> 이름·휴대전화·회원권·코치·결제만 확인하고 한 번에 저장합니다.</p>
+      <p class="member-create-step-help"><strong>신규 회원 등록</strong> 회원권과 첫 수업을 함께 확인하세요.</p>
       <div class="member-management-form-grid member-manual-create-identity">
         ${memberManualRegistrationFields()}
       </div>
@@ -575,12 +631,16 @@ function renderMemberManagementModal() {
 
   target.innerHTML = `
     <div class="member-management-summary">
-      <span>${escapeHtml(member.name)}</span>
-      <strong>${memberManagementActionLabel(action)}</strong>
-      <small>${ticket ? `${escapeHtml(getTicketDisplayProduct(ticket) || ticket.product)} · ${ticketUsageLabel(ticket)}` : isCreate ? "실서버 회원·회원권 동시 등록" : memberStatusLabel(member)}</small>
+      <span>${isCreate ? "회원 등록" : escapeHtml(member.name)}</span>
+      <strong>${isCreate ? "회원 및 회원권 등록" : memberManagementActionLabel(action)}</strong>
+      ${action === "assign" ? `<small>${escapeHtml(maskMemberPhone(member.phone))}</small>` : ""}
+      <small>${ticket ? `${escapeHtml(getTicketDisplayProduct(ticket) || ticket.product)} · ${ticketUsageLabel(ticket)}` : isCreate ? "기존 회원 또는 신규 회원을 선택하세요." : memberStatusLabel(member)}</small>
     </div>
-    ${isCreate ? `<section class="member-link-control" data-onsite-member-lookup>
-      <label class="form-field"><span>기존 회원 이름 검색</span><div class="member-link-search-row">
+    ${isCreate ? `<div class="tn-roster-choice" role="group" aria-label="회원 등록 구분">
+      <button type="button" data-roster-choice="existing" aria-pressed="false">기존 회원</button>
+      <button type="button" data-roster-choice="new" aria-pressed="false">신규 회원</button>
+    </div><section class="member-link-control" data-onsite-member-lookup hidden>
+      <label class="form-field"><span>이름 또는 연락처 검색</span><div class="member-link-search-row">
         <input type="search" autocomplete="off" placeholder="이름 또는 전화번호 끝 4자리" />
         <button class="secondary-button" type="button" data-onsite-member-search>검색</button>
       </div></label>
@@ -594,7 +654,7 @@ function renderMemberManagementModal() {
         <button class="${isCreate && (!products.length || !coachRoles.length) ? "ghost-button" : destructive ? "danger-button" : "primary-button"}" type="submit" ${(((["assign", "reenroll"].includes(action) || isCreate) && (!products.length || !coachRoles.length)) || (action === "force_delete" && !memberManagementModalState.forceDeletePreview?.ok) || (action === "close" && !memberManagementModalState.closePreview?.ok)) ? "disabled" : ""}>${isCreate && (!products.length || !coachRoles.length) ? "등록 준비 필요" : isCreate ? "회원 등록 확정" : submitLabel}</button>
       </div>
     </form>`;
-  if (isCreate) bindOnsiteMemberLookup(target);
+  if (isCreate || action === "assign") bindRosterRegistration(target, isCreate);
 }
 
 function renderMemberEditorModeBar() {
@@ -986,7 +1046,352 @@ function setupBranchReviewQueue() {
   return refresh;
 }
 
+// A05–07. Preserve the legacy ticket actions and editor. Only project the loaded page.
+function rosterScope(table) {
+  if (adminLocalPreviewMode || adminImportAuthState.loading || !operationsAccessReady()
+      || operationsRole() !== "admin" || !activeOperationBranchId() || !adminImportAuthState.user?.id) return null;
+  return { user: adminImportAuthState.user.id, role: operationsRole(), branch: activeOperationBranchId(), table };
+}
+
+function rosterIdentity(member) {
+  return member.serverUserId ? "user:" + member.serverUserId : "local:" + member.id;
+}
+
+function rosterTicketId(ticket) {
+  return ticket.serverTicketId ? "ticket:" + ticket.serverTicketId : "local:" + ticket.id;
+}
+
+function rosterSummary(rows) {
+  const members = new Set(), tickets = new Map();
+  for (const row of rows) {
+    for (const person of row.people) members.add(rosterIdentity(person));
+    for (const ticket of row.tickets) tickets.set(rosterTicketId(ticket), ticket);
+  }
+  let remaining = 0, unknown = 0, expired = 0, upcoming = 0;
+  for (const ticket of tickets.values()) {
+    const status = window.TennisNoteTicketState?.derive(ticket);
+    if (status === "current" && Number.isSafeInteger(Number(ticket.remaining)) && Number(ticket.remaining) > 0)
+      remaining += Number(ticket.remaining);
+    else if (["expired", "exhausted"].includes(status)) expired++;
+    else if (status === "upcoming") upcoming++;
+    else if (!status || status === "unknown" || status === "current") unknown++;
+  }
+  return [members.size + "명", tickets.size + "권", "사용 가능 " + remaining + "회",
+    expired && "만료·소진 " + expired + "권", upcoming && "시작 전 " + upcoming + "권",
+    unknown && "확인 필요 " + unknown + "권"].filter(Boolean).join(" · ");
+}
+
+function rosterMemberRow(entry) {
+  const { member, tr, tickets } = entry;
+  if (!tickets.length) return tr;
+  const cells = tr.cells;
+  for (const index of [1,4,5,6,7,8,9,10,11,12,13,14,15]) cells[index].replaceChildren();
+  cells[1].innerHTML = memberStatusBadge(member);
+  const history = window.TNRosterTable.unique([...tickets, ...memberTicketHistory(member).filter(t =>
+    t.status !== "voided" && (t.serverTicketId || t.id) && (!t.branchId || t.branchId === activeOperationBranchId())
+    && (!ticketUsesPerParticipantGroupOwnership(t) || memberServerUserIds(member).includes(t.serverUserId)
+      || memberHasActiveGroupTicketLink(member, t)))], rosterTicketId);
+  const details = document.createElement("details");
+  const title = document.createElement("summary");
+  title.textContent = "목록 " + tickets.length + "권 · 발급 이력 " + history.length + "권";
+  details.append(title);
+  for (const ticket of history) {
+    const prior = history.some(prev => prev !== ticket && ticket.purchased && prev.expires
+      && prev.expires < ticket.purchased && memberTicketsUseSameRenewalPlan(prev, ticket));
+    const line = document.createElement("div");
+    line.textContent = [memberTicketLifecyclePositionLabel(member, ticket),
+      getTicketDisplayProduct(ticket) || ticket.product, ticket.actualLessonStart || ticket.purchased || "시작일 미상",
+      "~", ticket.expires || "만료일 미상", memberTicketStatusLabel(ticket), prior ? "· 같은 상품·코치 재등록 후보" : ""].join(" ");
+    details.append(line);
+  }
+  cells[4].append(details);
+  cells[6].textContent = [...new Set(tickets.map(t => memberTicketCoachLabel(member, t)))].join(" · ");
+  cells[10].textContent = rosterSummary([entry]).split(" · ").slice(2).join(" · ");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.selectMember = member.id;
+  button.textContent = "회원 상세";
+  button.className = "small-button";
+  cells[15].append(button);
+  tr.querySelector("[data-select-member][data-member-ticket]")?.removeAttribute("data-member-ticket");
+  tr.removeAttribute("data-member-ticket-row");
+  tr.removeAttribute("title");
+  tr.classList.remove("is-possible-duplicate", "is-review-needed");
+  return tr;
+}
+
+// A19. Read only the ungrouped page already displayed. Never change bulk targets.
+function mountTicketFindA19(bar, body, rows) {
+  const directory = adminMemberDirectoryState;
+  const { signature, requestId, rows: users } = directory;
+  const source = adminLiveDataState.tickets;
+  const proof = adminImportAuthState.deskProof;
+  const branch = activeOperationBranchId();
+  const viewer = JSON.stringify(rosterScope("members"));
+  const scope = deskScope();
+  const cache = adminOperationalCacheScope();
+  const clock = window.TennisNoteTicketState;
+  const today = clock?.localDateKey();
+  function current() {
+    return scope && cache && proof && today && branch && !adminLocalPreviewMode &&
+      state.view === "members" && state.memberFilter === "active" && !state.inlineMemberId &&
+      bar.mode === "ticket" && !bar.group && !bar.hidden && bar.isConnected && body.isConnected &&
+      !document.hidden && navigator.onLine && deskReadable("members") && deskScope() === scope &&
+      viewer === JSON.stringify(rosterScope("members")) && proof === adminImportAuthState.deskProof &&
+      adminLiveDataState.operationalCacheScope === cache && cache === adminOperationalCacheScope() &&
+      source === adminLiveDataState.tickets && Array.isArray(source) &&
+      directory === adminMemberDirectoryState && directory.loaded && !directory.error && !directory.loading &&
+      users === directory.rows && Array.isArray(users) && requestId === directory.requestId &&
+      signature === directory.signature && signature === adminMemberDirectorySignature() &&
+      clock.localDateKey() === today;
+  }
+  if (!rows.length || !current()) return;
+  const panel = document.createElement("details");
+  panel.style.cssText = "flex-basis:100%;min-width:0";
+  panel.innerHTML = '<summary style="min-height:44px;padding:10px 0;font-size:16px;cursor:pointer">이 페이지에서 만료일·잔여 횟수 찾기</summary>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px"><label>만료일 기준 <input type="date" autocomplete="off">까지</label>' +
+    '<label>잔여 <input type="number" min="1" step="1" autocomplete="off">회 이하</label></div>' +
+    '<output aria-live="polite"></output>';
+  const [end, left] = panel.querySelectorAll("input");
+  const status = panel.querySelector("output");
+  end.min = today;
+  for (const input of [end,left]) input.style.cssText = "max-width:100%;width:" + (input === end ? 165 : 80) + "px;min-height:44px;font-size:16px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px";
+  bar.append(panel);
+  const effects = [];
+  let poll;
+  const clear = () => {
+    for (const effect of effects.splice(0)) effect.cancel();
+    status.textContent = "";
+  };
+  function close() {
+    clearInterval(poll);
+    clear();
+    end.value = left.value = "";
+    panel.open = false;
+  }
+  function find() {
+    clear();
+    if (!panel.open || !panel.isConnected || !current()) return close();
+    const cap = left.valueAsNumber;
+    if ((!end.value && !left.value) || !end.validity.valid || !left.validity.valid ||
+        (left.value && !Number.isSafeInteger(cap))) {
+      status.textContent = "오늘부터 확인할 만료일이나 잔여 횟수를 입력하세요. 두 조건을 입력하면 모두 적용합니다.";
+      return;
+    }
+    const visible = cell => cell && !cell.hasAttribute("data-roster-off") && cell.getClientRects().length && getComputedStyle(cell).visibility === "visible";
+    const date = x => typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) &&
+      Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10) === x;
+    const index = new Map();
+    for (const t of source) if (t?.serverTicketId && t.branchId === branch)
+      index.set(t.serverTicketId,index.has(t.serverTicketId) ? null : t);
+    const hits = [];
+    let eligible = 0;
+    for (const {tr,member,tickets} of rows) {
+      const t = tickets[0], id = t?.serverTicketId;
+      if (!id || tr.parentElement !== body || tr.dataset.memberTicketRow !== id ||
+          tr.dataset.memberId !== String(member.id) || !visible(tr) || tr.cells.length !== 16 ||
+          !visible(tr.cells[10]) || (end.value && !visible(tr.cells[9]))) continue;
+      const user = users.filter(u => u.user_id === t.serverUserId);
+      const original = index.get(id);
+      if (!original || user.length !== 1 || user[0].user_status !== "active" ||
+          (user[0].branch_id && user[0].branch_id !== branch) || !t.serverUserId ||
+          t.serverUserId !== member.serverUserId || t.branchId !== branch ||
+          !Number.isFinite(Date.parse(t.serverUpdatedAt)) ||
+          !["serverUserId","serverUpdatedAt","purchased","expires","total","used","remaining","status"].every(k => t[k] === original[k]) ||
+          !date(t.purchased) || !date(t.expires) || t.purchased > today || t.expires < today ||
+          t.status !== "active" || clock.derive(t,today) !== "current" ||
+          ![t.total,t.used,t.remaining].every(Number.isSafeInteger) ||
+          t.used < 0 || t.remaining < 1 || t.total !== t.used + t.remaining) continue;
+      eligible++;
+      if ((!end.value || t.expires <= end.value) && (!left.value || t.remaining <= cap)) hits.push(tr);
+    }
+    if (!eligible) {
+      status.textContent = "확인 가능한 회원권이 없습니다. 해당 열을 펼치고 회원권 상태를 확인하세요.";
+      return;
+    }
+    for (const tr of hits) {
+      for (const cell of [tr.cells[2],tr.cells[10]]) {
+        if (visible(cell)) effects.push(cell.animate([{outline:"3px solid currentColor",outlineOffset:"-3px"}],{duration:1,fill:"forwards"}));
+      }
+    }
+    status.textContent = "표에서 확인한 사용 중 회원권 " + eligible + "개 중 " + hits.length +
+      "개 일치 · 확인 제외 " + (rows.length - eligible) + "개. 선택과 합계는 그대로입니다.";
+  }
+  panel.oninput = find;
+  panel.ontoggle = () => {
+    clearInterval(poll);
+    if (!panel.open) return close();
+    find();
+    if (!panel.open) return;
+    const shape = () => rows.map(r => [r.tr.cells[9]?.offsetWidth,r.tr.cells[10]?.offsetWidth]).join("/");
+    let prior = shape();
+    poll = setInterval(() => {
+      if (!panel.isConnected || !current()) return close();
+      const next = shape();
+      if (next !== prior) { prior = next; find(); }
+    }, 300);
+  };
+}
+
+function rosterDirectory(body, records, pending, pageNote) {
+  const table = body.closest("table");
+  const toggle = $("#toggleMemberTableView");
+  const shared = window.TNRosterTable;
+  if (!table || !shared) return;
+  let bar = $("#tnRoster");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "tnRoster";
+    (table.closest(".member-table-scroll") || table).before(bar);
+  }
+  bar.replaceChildren();
+  const head = Array.from(table.tHead.rows[0].cells);
+  const usage = head.find(c => c.classList.contains("member-usage-column"));
+  if (usage) usage.textContent = "총/사용/잔여";
+  table.style.removeProperty("--member-select-width");
+  head.forEach(cell => cell.removeAttribute("data-roster-off"));
+  table.removeAttribute("data-roster");
+  table.removeAttribute("data-roster-compact");
+  if (toggle) toggle.hidden = false;
+  const scope = rosterScope("members");
+  const context = JSON.stringify(scope);
+  if (bar.context !== context) {
+    bar.context = context;
+    bar.mode = "ticket";
+    bar.group = "";
+  }
+  bar.hidden = !scope || state.memberFilter === "journal" || !!state.inlineMemberId || !!body.querySelector("[data-member-inline-form]");
+  if (bar.hidden) return;
+  const byMember = bar.mode === "member";
+  const entries = new Map(), byTicket = new Map();
+  const originals = Array.from(body.rows);
+  if ((records.length && records.length !== originals.length) || records.some(r => r.ticket && !(r.ticket.serverTicketId || r.ticket.id))) {
+    bar.hidden = false;
+    bar.textContent = "목록 식별 정보가 불완전해 합계를 표시할 수 없습니다.";
+    return;
+  }
+  records.forEach(({ member, ticket }, i) => {
+    const key = rosterIdentity(member);
+    const tr = originals[i];
+    if (!entries.has(key)) entries.set(key, { key, member, tr, people: [member], tickets: [] });
+    if (!ticket || !(ticket.serverTicketId || ticket.id)) return;
+    const id = rosterTicketId(ticket);
+    const entry = entries.get(key);
+    if (!entry.tickets.some(t => rosterTicketId(t) === id)) entry.tickets.push(ticket);
+    if (!byTicket.has(id)) byTicket.set(id, { key: id, member, tr, people: [], tickets: [ticket] });
+    const item = byTicket.get(id);
+    if (!item.people.some(p => rosterIdentity(p) === key)) item.people.push(member);
+    // Use the actual holder for existing actions, even if a participant appeared first.
+    if (ticket.serverUserId && ticket.serverUserId === member.serverUserId) Object.assign(item, { member, tr });
+  });
+  const rows = [...(byMember ? entries : byTicket).values()];
+  const noTicket = [...entries.values()].filter(e => !e.tickets.length);
+  const bucket = row => {
+    if (bar.group === "member") return rosterIdentity(row.member);
+    if (bar.group === "ticket") return row.key;
+    if (bar.group === "coach") {
+      const t = row.tickets[0];
+      return t.coachRoleId ? "role:" + t.coachRoleId : t.coachId ? "coach:" + t.coachId : "unknown";
+    }
+    return "";
+  };
+  const model = shared.group(rows, r => r.key, bucket, rosterSummary);
+  const options = byMember ? "" : '<option value="ticket">회원권별</option><option value="coach">코치별</option>';
+  bar.innerHTML = `<select aria-label="목록 기준"><option value="member">회원 기준</option><option value="ticket">회원권 기준</option></select>
+    <select aria-label="묶어보기"><option value="">묶지 않음</option><option value="member">회원별</option>${options}</select>
+    <div data-roster-picker></div><span role="status"></span>`;
+  const [unit, group] = bar.querySelectorAll("select");
+  unit.value = bar.mode;
+  group.value = bar.group;
+  // A member row can include a joint ticket also visible on another member.
+  // Only the unique ticket projection may be subtotalled.
+  group.disabled = group.hidden = byMember;
+  unit.onchange = group.onchange = event => {
+    if (unit.parentNode !== bar || JSON.stringify(rosterScope("members")) !== context || dirtyMemberInlineForms().length) {
+      unit.value = bar.mode;
+      group.value = bar.group;
+      return;
+    }
+    bar.mode = unit.value;
+    bar.group = event.target === unit || byMember ? "" : group.value;
+    renderMembers();
+    bar.querySelectorAll("select")[event.target === unit ? 0 : 1]?.focus();
+  };
+  const page = state.memberListPage + 1;
+  bar.lastElementChild.textContent = pending ? `${page}페이지 불러오는 중`
+    : `${page}페이지 · ${pageNote || "현재 페이지 합계"}  ` + model.total
+    + (!byMember && noTicket.length ? " · 별도 표시 " + noTicket.length + "명(권 없음)" : "")
+    + (bar.group ? " · 회원 수는 중복 제외" : "")
+    + ([...byTicket.values()].some(row => row.people.length > 1) ? " · 공동권은 페이지 내 한 번만 합산" : "");
+  if (records.length) {
+    body.replaceChildren();
+    for (const [index, section] of model.groups.entries()) {
+      const first = section.rows[0];
+      const groupRows = section.rows.map(row => {
+        if (byMember) return rosterMemberRow(row);
+        if (row.people.length > 1) {
+          const info = document.createElement("small");
+          info.textContent = "공동권 · " + row.people.map(p => p.name).join(", ");
+          row.tr.cells[2].append(info);
+        }
+        return row.tr;
+      });
+      if (bar.group) {
+        const title = bar.group === "member" ? first.member.name :
+          bar.group === "ticket" ? getTicketDisplayProduct(first.tickets[0]) || "회원권" :
+          section.key === "unknown" ? "코치 미확인" : memberTicketCoachLabel(first.member, first.tickets[0]);
+        const heading = body.insertRow().insertCell();
+        heading.colSpan = head.length;
+        const expander = document.createElement("button");
+        expander.type = "button";
+        expander.className = "tn-subtotal";
+        expander.setAttribute("aria-expanded", "true");
+        expander.textContent = (index + 1) + ". " + title + "  ·  소계 " + section.subtotal;
+        expander.onclick = () => {
+          const hide = expander.getAttribute("aria-expanded") === "true";
+          groupRows.forEach(row => row.toggleAttribute("data-roster-off", hide));
+          expander.setAttribute("aria-expanded", String(!hide));
+        };
+        heading.append(expander);
+      }
+      body.append(...groupRows);
+    }
+    if (!byMember && noTicket.length) {
+      const label = body.insertRow().insertCell();
+      label.colSpan = head.length;
+      label.textContent = "회원권 없음 · 합계 제외";
+      body.append(...noTicket.map(e => e.tr));
+    }
+  }
+  if (!pending && !byMember && !bar.group) mountTicketFindA19(bar, body, rows);
+  if (toggle) toggle.hidden = byMember;
+  if (usage && byMember) usage.textContent = "잔여·상태";
+  const ids = ["select","status","name","auth","product","scope","coach","partner","start","end","usage","paid","method","amount","settlement","actions"];
+  const compact = ["select","status","name","product","coach","usage","actions"];
+  const allowed = byMember ? [...compact, "auth"] : ids;
+  const simple = state.memberTableView !== "detail";
+  const tableKey = byMember ? "roster.member" : simple ? "roster.ticket.simple" : "roster.ticket.detail";
+  const initial = byMember ? compact : simple ? ["name","auth","product","usage","method","amount","actions"] : ids;
+  const columns = head.map((cell, i) => ({ id: ids[i], label: i === 0 ? "선택" : cell.textContent.trim(),
+    fixed: ["name","product","actions"].includes(ids[i]), initial: initial.includes(ids[i]) }));
+  table.dataset.roster = bar.mode;
+  table.classList.remove("is-simple");
+  table.toggleAttribute("data-roster-compact", simple && !byMember);
+  table.classList.toggle("is-detail", !simple || byMember);
+  shared.mount(bar.querySelector("[data-roster-picker]"), {
+    scope: rosterScope(tableKey), current: () => rosterScope(tableKey), columns, allowed,
+    apply(selected) {
+      table.style.setProperty("--member-select-width", selected.includes("select") ? "42px" : "0px");
+      for (const row of [table.tHead.rows[0], ...body.rows]) {
+        if (row.cells.length !== ids.length) continue;
+        Array.from(row.cells).forEach((cell, i) => cell.toggleAttribute("data-roster-off", !selected.includes(ids[i])));
+      }
+    },
+  });
+}
+
 function renderMembers(options = {}) {
+  const actorContext = alignMemberDirectoryContext();
   setupBranchReviewQueue();
   const branchMembers = operationBranchMembers();
   const coachFilter = $("#memberCoachFilter");
@@ -1029,7 +1434,7 @@ function renderMembers(options = {}) {
   const filterCopy = memberFilterCopy[state.memberFilter] || memberFilterCopy.active;
   if ($("#memberFilterSummary")) {
     $("#memberFilterSummary").textContent = serverDirectoryPending
-      ? `${filteredTotal}명 · ${state.memberListPage + 1}페이지 불러오는 중`
+      ? `${state.memberListPage + 1}페이지 불러오는 중`
       : `${filteredTotal}${filterCopy.summary}`;
   }
   const hasMemberListFilter = Boolean(
@@ -1042,7 +1447,7 @@ function renderMembers(options = {}) {
   renderMemberStatusCounts();
   renderMemberFilterSections();
   renderMemberEditorModeBar();
-  renderMemberTableViewMode();
+
 
   const selectedIndex = filtered.findIndex((member) => member.id === state.selectedMemberId);
   if (!serverDirectoryReady && selectedIndex >= 0) state.memberListPage = Math.floor(selectedIndex / memberListPageSize);
@@ -1063,13 +1468,19 @@ function renderMembers(options = {}) {
 
   const memberRows = $("#memberRows");
   memberRows?.setAttribute("aria-busy", String(serverDirectoryPending));
-  const preserveList = options.preserveList === true && memberRows?.children.length;
+  const rosterContext = JSON.stringify([actorContext, rosterScope("members"), adminMemberDirectorySignature(),
+    state.memberTicketGridFilter, state.memberCoachFilter, state.memberTableView, serverDirectoryPending, serverDirectoryReady]);
+  const preserveList = options.preserveList === true && memberRows?.children.length && memberRows.rosterContext === rosterContext;
+  if (!preserveList || !$("#memberDirectoryTable")?.dataset.roster) renderMemberTableViewMode();
+  if (!preserveList) memberRows.rosterContext = rosterContext;
+  const records = [];
   if (!preserveList) {
     memberRows.innerHTML = serverDirectoryPending
       ? '<tr><td colspan="16" class="empty-text">서버 회원 목록을 확인하고 있습니다.</td></tr>'
       : visibleMembers.length ? visibleMembers
       .map((member) => {
-      const editableTickets = memberDirectoryTickets(member);
+      const editableTickets = memberDirectoryTickets(member).filter(t =>
+        !t.branchId || !activeOperationBranchId() || t.branchId === activeOperationBranchId());
       const displayedTickets = (editableTickets.length ? editableTickets : [null])
         .filter((ticket) => memberTicketGridMatches(member, ticket));
       const possibleDuplicateTicketIds = memberPossibleDuplicateTicketIds(editableTickets);
@@ -1077,6 +1488,7 @@ function renderMembers(options = {}) {
       const selectedIds = selectedMemberIdSet();
       const listStatus = memberListStatus(member);
       if (listStatus === "journal") {
+        records.push({ member, ticket: null });
         return `<tr class="app-signup-member-row" data-member-id="${member.id}">
           <td colspan="16">
             <article class="app-signup-member-card">
@@ -1102,6 +1514,7 @@ function renderMembers(options = {}) {
         </tr>`;
       }
       return displayedTickets.map((rowTicket, ticketIndex) => {
+        records.push({ member, ticket: rowTicket });
         const ticketId = String(rowTicket?.serverTicketId || "");
         const possibleDuplicate = possibleDuplicateTicketIds.has(ticketId);
         const renewalOverlap = renewalOverlapTicketIds.has(ticketId);
@@ -1177,6 +1590,13 @@ function renderMembers(options = {}) {
       }).join("");
       })
       .join("") : `<tr><td colspan="16" class="empty-text">${filterCopy.empty}</td></tr>`;
+    const expectedMembers = Math.max(0, Math.min(memberListPageSize, filteredTotal - state.memberListPage * memberListPageSize));
+    const resolved = new Set(visibleMembers.map(rosterIdentity)).size;
+    const pageNote = serverDirectoryReady && resolved !== expectedMembers
+      ? `회원 ${expectedMembers}명 중 ${resolved}명 확인 · 표시분 소계`
+      : serverDirectoryExpected && adminMemberDirectoryState.error ? "서버 조회 실패 · 기기 목록 소계"
+      : state.memberTicketGridFilter && state.memberTicketGridFilter !== "all" ? "처리 상태 필터 적용 · 표시분 소계" : "";
+    rosterDirectory(memberRows, records, serverDirectoryPending, pageNote);
     if (!memberRows.children.length) {
       memberRows.innerHTML = '<tr><td colspan="16" class="empty-text">선택한 처리 상태에 해당하는 회원권이 없습니다.</td></tr>';
     }

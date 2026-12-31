@@ -11,10 +11,9 @@ function renderCoachAccessMessage() {
 function renderSummary() {
   const note = $("#recordRequiredNote");
   if (!note) return;
-  note.hidden = todayTaskTab() !== "records";
-  const loading = (state.dataMode === "live" || state.liveProfileId) && !coachPendingAuthorityReady();
-  const count = ownPendingLessonLogs().length + ownPendingFeedbackRequests().length;
-  note.textContent = loading ? "서버에서 기록할 수업을 확인하고 있습니다." : count ? "수업을 선택해 피드백과 차감 상태를 확인하세요." : "기록할 수업이 없습니다.";
+  const { from, to } = state.pendingLessonAuthority || {};
+  note.hidden = todayTaskTab() !== "records" || coachRecordStatusFilter() === "completed" || !coachPendingAuthorityReady();
+  note.textContent = from && to ? `담당 수업 · ${from} ~ ${to}` : "담당 수업";
 }
 
 function renderCoachModeList() {
@@ -66,26 +65,37 @@ function renderTodayLessons() {
   const schedulePolicy = loadCoachSchedulePolicy();
   const ownLessons = coachDisplayLessons([...ownTodayLessons()]).sort(compareTodayLessonsByNearest);
   const transferredLessons = transferredTodayLessons();
-  const ownMakeups = ownPendingMakeupRequests();
-  const changes759 = renderCoachChanges759();
-  const pendingRecordCount = ownPendingLessonLogs().length + ownPendingFeedbackRequests().length;
+  const scope = activeScheduleWeek();
+  const waiting = ownPendingMakeupRequests().map(r =>
+    `<button class="makeup-alert-card" type="button" data-open-makeup-detail="${escapeHtml(r.id)}"><strong>승인 대기 · ${escapeHtml(r.member || "회원")}</strong><span>${escapeHtml(r.original || "기존 수업")} → ${escapeHtml(r.requested || "시간 확인 필요")}</span></button>`);
+  const changes759 = [...waiting, ...renderCoachChanges759()];
+  const live = state.dataMode === "live" || state.liveProfileId;
+  const unavailable = live && (!state.liveLessonsLoaded || state.scheduleV2SyncError);
+  const workspace = coachScheduleV2WorkspaceCache?.workspace;
+  const partialChanges = workspace?.pendingChangeIncomplete || workspace?.finishedChangeIncomplete;
+  const changesUnknown = unavailable || partialChanges || state.carryReadError;
+  const outsideToday = live && !unavailable && (!workspace || workspace.actor?.userId !== state.liveProfileId
+    || workspace.actor?.coachRoleId !== currentCoachRoleId() || workspace.branchId !== state.coach?.branchId
+    || !workspace.from || !workspace.to || workspace.from > localDateKey() || workspace.to < localDateKey());
+  const pendingRecordCount = live && (!coachPendingAuthorityReady() || unavailable) ? "—" : pendingRecordTotal();
   const lessonTimes = [...new Set(ownLessons.map((lesson) => lesson.time))].sort((a, b) => a.localeCompare(b));
   const activeTab = todayTaskTab();
-  if ($("#recordRequiredNote")) $("#recordRequiredNote").hidden = activeTab !== "records";
-  const visibleLessonTimes = todayTaskVisibleItems(lessonTimes, "lessons");
+  const visibleLessons = todayTaskVisibleItems(ownLessons, "lessons");
+  const visibleLessonTimes = lessonTimes.filter(time => visibleLessons.some(item => item.time === time));
   const visibleChanges = todayTaskVisibleItems(changes759, "changes");
   $("#todayLessons").innerHTML = `
-    ${ownMakeups.length ? '<details class="today-task-section"><summary>시간 변경 승인 요청 '+ownMakeups.length+'건</summary><div class="makeup-alert-list">'+ownMakeups.map(r => '<button class="makeup-alert-card" type="button" data-open-makeup-detail="'+escapeHtml(r.id)+'"><strong>'+escapeHtml(r.member || "회원")+'</strong><span>'+escapeHtml(r.original || "기존 수업")+' → '+escapeHtml(r.requested)+'</span></button>').join("")+'</div></details>' : ""}
-    ${renderTodayTaskTabs({ lessonCount: ownLessons.length, changeCount: changes759.length, recordCount: pendingRecordCount })}
+    ${renderTodayTaskTabs({ lessonCount: unavailable || outsideToday ? "—" : ownLessons.length, changeCount: changesUnknown ? "—" : changes759.length, recordCount: pendingRecordCount })}
+    ${outsideToday && activeTab === "lessons" ? '<p role="status">현재 조회 범위에 오늘이 없습니다. 레슨표에서 오늘을 선택해 주세요.</p>' : ""}
+    ${unavailable ? `<p role="status">${state.scheduleV2SyncError ? "최신 수업을 확인하지 못했습니다. 레슨표를 새로고침하세요." : "수업을 불러오는 중입니다."}</p>` : ""}
     ${
       activeTab === "lessons"
         ? `<section class="today-task-section" aria-label="오늘 레슨 스케줄 확인">
-            <div class="today-task-title"><strong>오늘 수업</strong></div>
+            <div class="today-task-title"><strong>${localDateKey()} · 내 수업</strong></div>
             <div class="today-vertical-board" aria-label="오늘 내 수업 세로 시간표">
-              ${lessonTimes.length
+              ${outsideToday || (unavailable && !lessonTimes.length) ? "" : lessonTimes.length
                 ? visibleLessonTimes
                     .map((time) => {
-                      const lessons = ownLessons.filter((lesson) => lesson.time === time);
+                      const lessons = visibleLessons.filter((lesson) => lesson.time === time);
                       return `
                         <section class="today-time-row">
                           <div class="today-time">${time}</div>
@@ -94,9 +104,9 @@ function renderTodayLessons() {
                               .map(
                                 (lesson) => `
                                   <button class="board-lesson lesson-source lesson-kind-${coachLessonVisualKind(lesson)} ${coachColorClass(lesson.coach)} ${coachLessonStateClass(lesson)} ${lesson.remaining <= 2 ? "needs-renewal" : ""}" style="${coachLessonColorStyle(lesson, schedulePolicy)}" type="button" ${coachScheduleLessonActionAttrs(lesson)}>
-                                    <strong>${lesson.member}</strong>
+                                    <strong>${escapeHtml(lesson.member)}</strong>
                                     <span>${lesson.displayTimeRange ? `${escapeHtml(lesson.displayTimeRange)} · ` : ""}${recentLogForLesson(lesson)?.nextCurriculumId ? `오늘 목표 · ${escapeHtml(selectedCurriculum(recentLogForLesson(lesson).nextCurriculumId).title)}` : `${lesson.type} · ${lessonDurationUsageLabel(lesson)}`}${lesson.isSubstitute ? ` · 대타 · 원 담당 ${lesson.originalCoach || "확인"}` : ""}</span>
-                                    <small class="schedule-card-note">${escapeHtml(coachLessonCardState(lesson).label)}</small>
+                                    <small class="schedule-card-note">${escapeHtml(coachLessonCardState(lesson).label)}</small>${coachOutcomeMarkup(lesson)}
                                   </button>`,
                               )
                               .join("") || "<p class='empty-text'>이 시간에 확정된 레슨은 없습니다.</p>"}
@@ -111,27 +121,28 @@ function renderTodayLessons() {
                     compact: true,
                   })}
             </div>
-            ${transferredLessons.length ? `
+            ${!outsideToday && transferredLessons.length ? `
               <div class="substitute-transfer-list" aria-label="대타 코치 처리 일정">
                 ${transferredLessons.map((lesson) => `
                   <article>
-                    <strong>${lesson.time} · ${lesson.member}</strong>
-                    <span>대타선생님 ${lesson.coach} 처리 일정</span>
+                    <strong>${escapeHtml(lesson.time)} · ${escapeHtml(lesson.member)}</strong>
+                    <span>대타 코치 ${escapeHtml(lesson.coach)} 처리 일정</span>
                   </article>`).join("")}
               </div>` : ""}
-            ${todayTaskToggleButton(lessonTimes, "lessons")}
+            ${outsideToday ? "" : todayTaskToggleButton(ownLessons, "lessons")}
           </section>`
         : ""
     }
     ${
       activeTab === "changes"
         ? `<section class="today-task-section" aria-label="수업 변경 내역">
-            <div class="today-task-title"><strong>수업 변경 내역</strong></div>
+            <div class="today-task-title"><strong>승인 대기 ${unavailable || workspace?.pendingChangeIncomplete ? "확인 필요" : `${waiting.length}건`} · 변경 이력 ${scope.startDate} ~ ${scope.endDate}</strong></div>
             <div class="makeup-alert-list" aria-live="polite">
-              ${visibleChanges.join("") || (state.carryReadError ? "" : coachEmptyState({
-                title: "수업 변경 내역이 없습니다", reason: "변경이 생기면 이전 시간과 새 시간을 함께 보여드려요.",
+              ${visibleChanges.join("") || (changesUnknown ? "" : coachEmptyState({
+                title: "변경 요청과 이력이 없습니다", reason: "",
                 action: {label:"전체 레슨표 보기",view:"fullScheduleView",primary:false}, compact:true,
               }))}
+              ${partialChanges ? '<p role="status">변경 요청 전체를 확인하지 못했습니다. 레슨표를 새로고침하세요.</p>' : ""}
               ${state.carryReadError ? '<p role="status">이월 내역을 불러오지 못했습니다. 시간표를 새로고침하세요.</p>' : ""}
             </div>
             ${todayTaskToggleButton(changes759, "changes")}
@@ -201,7 +212,6 @@ function renderAll() {
   renderCoachModeList();
   renderCoachProfile();
   renderCoachPushNotificationSettings();
-  renderSummary();
   renderTodayLessons();
   renderFullSchedule();
   renderMembers();

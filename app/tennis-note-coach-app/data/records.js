@@ -4,6 +4,13 @@
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
 async function processCoachAttendance(lessonId, outcome, deduct) {
+  if (!["absence", "no_show"].includes(outcome) || typeof deduct !== "boolean") return false;
+  const lesson = ensureCoachLessonRecord(lessonId);
+  if (!canProcessLesson(lesson)) return false;
+  return coachWithLessonWrite(lesson.serverLessonId, () => coachApplyAttendanceOnce(lessonId, outcome, deduct));
+}
+
+async function coachApplyAttendanceOnce(lessonId, outcome, deduct) {
   const lesson = ensureCoachLessonRecord(lessonId);
   if (lesson?.attendanceInFlight) return;
   const isAbsence = outcome === "absence";
@@ -46,7 +53,7 @@ async function processCoachAttendance(lessonId, outcome, deduct) {
   lesson.validationMessage = `${label} 처리와 회원권 상태를 확인하고 있습니다.`;
   renderLessonEditModal();
   try {
-    await client.rpc("tn_apply_coach_attendance_choice", {
+    const result = await client.rpc("tn_apply_coach_attendance_choice", {
       target_lesson_id: lesson.serverLessonId,
       target_outcome: outcome,
       target_deduct: deduct,
@@ -54,12 +61,13 @@ async function processCoachAttendance(lessonId, outcome, deduct) {
       target_expected_revision: lesson.attendanceChoice.preview.revision,
       target_operation_key: lesson.attendanceOperation.key,
     });
+    if (!result || result.ok === false) throw new Error("attendance_result_unconfirmed");
     window.TennisNoteInputGuard?.markSaved?.("#lessonEditModal");
     closeLessonEditor();
     coachScheduleV2WorkspaceCache = null;
-    await syncCoachLessonsFromServer();
+    const refreshed = await syncCoachLessonsFromServer().catch(() => false);
     renderAll();
-    showToast(`${label} · ${deduct ? "횟수 차감" : "차감 없음"} 처리 완료${isAbsence && !deduct ? " · 보강 가능" : ""}`);
+    showToast(refreshed ? `${label} 처리 결과를 수업에서 확인하세요.` : "저장 후 조회 실패 · 다시 처리하기 전에 레슨표를 새로고침하세요.");
   } catch (error) {
     const code = String(error?.payload?.message || error?.payload?.code || error?.message || "server_error");
     lesson.validationMessage = code.includes("ticket_units_unavailable") || code.includes("ticket_unavailable")
@@ -80,6 +88,13 @@ async function processCoachAttendance(lessonId, outcome, deduct) {
 }
 
 async function restoreCoachLessonAbsence(entitlementId) {
+  const item = state.makeupEntitlements.find(row => row.id === entitlementId);
+  if (!item || (item.branchId && item.branchId !== state.coach?.branchId)
+    || (item.coachRoleId && item.coachRoleId !== currentCoachRoleId())) return false;
+  return coachWithLessonWrite(item.sourceLessonId || entitlementId, () => coachRestoreAbsenceOnce(entitlementId));
+}
+
+async function coachRestoreAbsenceOnce(entitlementId) {
   const entitlement = state.makeupEntitlements.find((item) => item.id === entitlementId);
   if (!entitlement || !["open", "booked"].includes(entitlement.status)) return;
   const cancelBookedMakeup = entitlement.status === "booked";
@@ -94,14 +109,15 @@ async function restoreCoachLessonAbsence(entitlementId) {
     return;
   }
   try {
-    await client.rpc("tn_restore_absent_lesson", {
+    const restored = await client.rpc("tn_restore_absent_lesson", {
       target_entitlement_id: entitlement.id,
       target_reason: "회원 참석 재확인",
       target_cancel_booked_makeup: cancelBookedMakeup,
     });
-    await syncCoachLessonsFromServer();
+    if (restored === false || restored?.ok === false) throw new Error("restore_unconfirmed");
+    const refreshed = await syncCoachLessonsFromServer().catch(() => false);
     renderAll();
-    showToast("원래 정규수업 복원 완료");
+    showToast(refreshed ? "복원 결과를 레슨표에서 확인하세요." : "복원 결과 조회 실패 · 레슨표를 새로고침하세요.");
   } catch (error) {
     const code = String(error?.payload?.message || error?.payload?.code || error?.message || "server_error");
     const message = code.includes("absence_original_slot_occupied")

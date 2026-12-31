@@ -143,13 +143,14 @@ function toggleTodayTaskList(tab) {
 }
 
 function openCoachSettlement() {
+  if (!ownReport797.valid()) { ownReport797.revoke(); showToast("지점과 코치 권한을 다시 확인해 주세요."); return; }
   if (document.body.dataset.activeView !== "membersView") setView("membersView", { pushHistory: true });
   state.coachSettlement = null;
   state.coachSettlementLoading = true;
   renderCoachSettlement();
   openCoachModal("coachSettlementModal");
   ensureCoachSettlementPolicyWatcher();
-  void coachSettlementPolicyWatcher.refresh();
+  void coachSettlementPolicyWatcher?.refresh();
   void syncCoachSettlementHistoryFromServer();
 }
 
@@ -201,6 +202,10 @@ function openLinkedLog(id) {
 
 function openLessonEditor(id) {
   const lesson = ensureCoachLessonRecord(id);
+  if (!lesson) {
+    showToast("수업이 취소되었거나 변경되었습니다. 레슨표를 다시 확인하세요.");
+    return;
+  }
   const lessonModal = $("#lessonEditModal");
   if (lessonModal) lessonModal.dataset.tnInputGuard = `coach-lesson-record:${id}`;
   state.coachQuickAdd = null;
@@ -533,7 +538,8 @@ function openCurriculumDetail(id) {
 }
 
 function toggleCurriculumFavorite(id) {
-  const favorites = new Set(state.favoriteCurriculums || []);
+  id = canonicalCurriculumId(id);
+  const favorites = new Set((state.favoriteCurriculums || []).map(canonicalCurriculumId));
   if (favorites.has(id)) favorites.delete(id);
   else favorites.add(id);
   state.favoriteCurriculums = [...favorites];

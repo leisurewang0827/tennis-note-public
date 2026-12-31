@@ -7,6 +7,16 @@
 //  원래 순서 그대로 유지한다. stopImmediatePropagation 은 쓰이지 않는다.)
 
 function bindBillingEvents() {
+  $("#deskDiscountShortcut")?.addEventListener("click",() => deskOpenSection("discounts"));
+  window.addEventListener("popstate",deskRestore);
+  window.addEventListener("tennisnote:admin-view-change",({detail}) => {
+    if (detail.view !== "dashboard") deskClearList();
+    const top = deskNav.at(-1);
+    if (top && (top.scope !== deskScope() || (top.target !== detail.view && !(top.target === "list" && detail.view === "dashboard")))) {
+      deskNav.length = 0;
+    }
+  });
+  window.addEventListener("pagehide",() => { deskClearList(); deskNav.length = 0; });
   $("#adminSettlementHistoryCoach")?.addEventListener("change", (event) => {
     resetAdminSettlementHistory();
     adminSettlementHistory.coachRoleId = event.target.value;
@@ -20,7 +30,10 @@ function bindBillingEvents() {
   $("#adminR3PayoutDate")?.addEventListener("change", () => renderAdminSettlementHistory());
   $("#adminR3PayoutMethod")?.addEventListener("change", () => renderAdminSettlementHistory());
   $("#adminR3PayoutReverseReason")?.addEventListener("change", () => renderAdminSettlementHistory());
-  $("#openOnsitePaymentButton")?.addEventListener("click", openOnsitePaymentModal);
+  $("#openOnsitePaymentButton")?.addEventListener("click",event => {
+    if (deskReadable("billing") && deskCan("payment.collect")) openOnsitePaymentModal(event);
+    else showToast("수납 권한과 잠금 상태를 확인하세요.");
+  });
   $$("[data-close-onsite-payment]").forEach((button) => button.addEventListener("click", closeOnsitePaymentModal));
   $("#onsitePaymentModal")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeOnsitePaymentModal();

@@ -225,6 +225,13 @@ function updateLogCompletionUi(log) {
 }
 
 async function confirmLog(id, options = {}) {
+  const log = state.lessonLogs.find(item => item.id === id);
+  if (!log) return false;
+  if (log.status === "확인 완료") return true;
+  return coachWithLessonWrite(log.serverLessonId || id, () => coachConfirmLogOnce(id, options));
+}
+
+async function coachConfirmLogOnce(id, options) {
   const log = options.skipDraft
     ? state.lessonLogs.find((item) => item.id === id)
     : updateLogDraft(id);
@@ -389,6 +396,7 @@ async function confirmLog(id, options = {}) {
           target_member_journal_id: log.serverJournalId || null,
         });
       }
+      if (!serverResult || serverResult.ok === false) throw new Error("lesson_result_unconfirmed");
     } catch (error) {
       if (client.isOfflineError?.(error)) {
         log.status = "동기화 대기";
@@ -406,13 +414,37 @@ async function confirmLog(id, options = {}) {
       return false;
     }
   }
+  // A replay acknowledgement may describe only the current delta (zero).
+  // Reconcile by lesson identity before reporting completion or a balance.
+  if (log.serverLessonId && serverResult?.idempotent) {
+    const scope = [state.liveProfileId, state.coach?.branchId, currentCoachRoleId()];
+    const synced = await syncCoachScheduleV2({ force: true }).catch(() => false);
+    if (scope[0] !== state.liveProfileId || scope[1] !== state.coach?.branchId || scope[2] !== currentCoachRoleId()) return false;
+    const fresh = synced && state.liveLessons.find(row => row.serverLessonId === log.serverLessonId);
+    const current = state.lessonLogs.find(row => row.id === log.id && row.serverLessonId === log.serverLessonId) || log;
+    current.serverDeductionIdempotent = true;
+    const confirmed = fresh && canProcessLesson(fresh) && fresh.serverStatus === "completed"
+      && fresh.v2Participants?.length && fresh.v2Participants.every(row => row.recordStatus === "final");
+    if (confirmed) {
+      const amounts = fresh.v2Participants.map(row => Number(row.deductedSessions));
+      if (amounts.every(units => Number.isFinite(units) && units >= 0)) {
+        current.deductedSessions = amounts.reduce((sum, units) => sum + units, 0);
+        current.serverDeducted = current.deductedSessions > 0;
+      }
+    }
+    current.status = confirmed ? "확인 완료" : "확인 대기";
+    current.validationMessage = confirmed ? "" : "저장 결과 확인 필요 · 다시 처리하기 전에 레슨표를 새로고침하세요.";
+    if (current !== log) log.validationMessage = current.validationMessage;
+    saveSnapshot();
+    renderAll();
+    return Boolean(confirmed);
+  }
   log.status = "확인 완료";
   log.completedAt = new Date().toISOString();
   log.memberVisibleSummary = participantResults.length > 1
     ? `${participantResults.length}명 다음 커리큘럼 등록 완료`
     : `다음 수업 등록 완료: ${nextStep.id} · ${nextStep.title}`;
   log.curriculumRegistered = true;
-  log.serverDeducted = Boolean(serverResult?.ok);
   log.serverDeductionIdempotent = Boolean(serverResult?.idempotent);
   const lesson = state.liveLessons.find((item) => (
     log.serverLessonId
@@ -425,13 +457,12 @@ async function confirmLog(id, options = {}) {
   ));
   const v2ParticipantResults = Array.isArray(serverResult?.participants) ? serverResult.participants : [];
   const v2DeductedSessions = v2ParticipantResults.reduce((total, participant) => total + (Number(participant.deductedSessions) || 0), 0);
-  const deductedSessions = v2ParticipantResults.length
-    ? v2DeductedSessions
-    : Number(serverResult?.deductedSessions || 0) || Math.max(
-      1,
-      Math.ceil(Number(lesson?.durationMinutes || 20) / Number(lesson?.ticketLessonMinutes || lesson?.durationMinutes || 20)),
-    );
+  const explicitUnits = serverResult?.deductedSessions;
+  const deductedSessions = v2ParticipantResults.length ? v2DeductedSessions
+    : explicitUnits != null && Number.isFinite(Number(explicitUnits)) ? Math.max(0, Number(explicitUnits))
+    : log.serverLessonId ? null : Math.max(1, Math.ceil(Number(lesson?.durationMinutes || 20) / Number(lesson?.ticketLessonMinutes || lesson?.durationMinutes || 20)));
   log.deductedSessions = deductedSessions;
+  log.serverDeducted = Boolean(log.serverLessonId && deductedSessions > 0);
   exportConfirmedLog(log);
   if (lesson && v2ParticipantResults.length) {
     const resultsByUserId = new Map(v2ParticipantResults.map((participant) => [participant.userId, participant]));
@@ -440,15 +471,15 @@ async function confirmLog(id, options = {}) {
       ...(resultsByUserId.get(participant.userId) || {}),
     }));
     const primaryResult = v2ParticipantResults.find((participant) => participant.ticketId === lesson.ticketId) || v2ParticipantResults[0];
-    if (Number.isFinite(Number(primaryResult?.remainingSessions))) {
+    if (primaryResult?.remainingSessions != null && Number.isFinite(Number(primaryResult.remainingSessions))) {
       lesson.remaining = Number(primaryResult.remainingSessions);
       lesson.usedSessions = Math.max(0, Number(lesson.totalSessions || 0) - lesson.remaining);
     }
     lesson.deductedSessions = Math.max(0, ...v2ParticipantResults.map((participant) => Number(participant.deductedSessions) || 0));
-  } else if (lesson && Number.isFinite(Number(serverResult?.remainingSessions))) {
+  } else if (lesson && serverResult?.remainingSessions != null && Number.isFinite(Number(serverResult.remainingSessions))) {
     lesson.remaining = Number(serverResult.remainingSessions);
     lesson.usedSessions = Number(serverResult.usedSessions) || lesson.usedSessions || 0;
-  } else if (lesson && lesson.remaining > 0) {
+  } else if (lesson && !log.serverLessonId && lesson.remaining > 0) {
     lesson.remaining = Math.max(0, lesson.remaining - deductedSessions);
   }
   if (lesson) {

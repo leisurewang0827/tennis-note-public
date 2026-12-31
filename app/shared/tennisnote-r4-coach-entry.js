@@ -37,6 +37,8 @@
     const who = user?.id;
     if (!uuid(who) || !uuid(profile?.id) || client.sessionSubject() !== who) return false;
     if (coachRole?.status === "approved") return false; // 기존 전역 코치 판정은 그대로 둔다.
+    // M03 · scoped coach links are for an active member profile only.
+    if (profile.role !== "member" || profile.status !== "active") return false;
     try {
       const branches = await Promise.race([
         client.rpc("tn_r4_my_scoped_coach_branches", {}, { requireCurrentSession: true, retryAuth: false }),

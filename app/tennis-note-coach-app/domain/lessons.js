@@ -48,8 +48,23 @@ function adminLessonsForCoachApp() {
 
 function ensureCoachLessonRecord(id) {
   let lesson = state.todayLessons.find((item) => item.id === id);
+  // A cached editor can outlive a cancellation. Keep the draft intact,
+  // but never reopen it over a newer cancelled occurrence.
+  if (state.dataMode === "live" || state.liveProfileId) {
+    const row = (state.liveLessons || []).find(item => item.id === id);
+    const serverId = row?.serverLessonId || lesson?.serverLessonId;
+    if (serverId && !lesson?.oneDayBooking && !row?.oneDayBooking) {
+      const workspace = scheduleV2CoachWorkspace();
+      const raw = workspace?.lessons?.find(item => item.id === serverId);
+      const cancelled = status => ["cancelled", "canceled", "취소"].includes(status);
+      if (cancelled(raw?.status) || cancelled(row?.serverStatus) || cancelled(row?.status)
+        || (!row && lesson && workspace?.from && workspace?.to
+          && lesson.lessonDate >= workspace.from && lesson.lessonDate <= workspace.to)) return null;
+    }
+  }
   if (lesson) return lesson;
-  const source = weekLessons().find((item) => item.id === id);
+  const source = weekLessons().find((item) => item.id === id)
+    || ownTodayLessons().find(item => item.id === id && (canProcessLesson(item) || canRescheduleLesson(item)));
   if (!source) return null;
   lesson = { ...source };
   state.todayLessons.push(lesson);
@@ -65,6 +80,8 @@ function lessonBelongsToCurrentCoach(lesson = {}) {
 }
 
 function lessonAssignedToCurrentCoachForTasks(lesson = {}) {
+  if (lesson.branchId && lesson.branchId !== state.coach?.branchId) return false;
+  if ((state.dataMode === "live" || state.liveProfileId) && (!state.coach?.branchId || !currentCoachRoleId())) return false;
   const roleId = currentCoachRoleId();
   const lessonRoleId = String(lesson.coachRoleId || lesson.coach_role_id || "").trim();
   const substituteRoleId = String(lesson.substituteCoachRoleId || lesson.substitute_coach_role_id || "").trim();
@@ -78,10 +95,18 @@ function lessonAssignedToCurrentCoachForTasks(lesson = {}) {
   return lessonBelongsToCurrentCoach(lesson);
 }
 
+// The week picker belongs to the timetable, not the today dashboard.
+function coachTodayRows() {
+  if (!state.liveLessonsLoaded && state.dataMode !== "live" && !state.liveProfileId) return weekLessons();
+  const today = localDateKey();
+  return (state.liveLessons || []).filter(lesson => lesson.lessonDate === today
+    && (!lesson.branchId || lesson.branchId === state.coach?.branchId)
+    && !lesson.releasedRegularSlot && !lesson.pastReadOnlyHistory
+    && !["cancelled", "holiday"].includes(lesson.serverStatus || lesson.status));
+}
+
 function ownTodayLessons() {
-  const currentLessons = state.liveLessonsLoaded || state.dataMode === "live"
-    ? weekLessons().filter((lesson) => lesson.lessonDate === localDateKey())
-    : weekLessons();
+  const currentLessons = coachTodayRows();
   return currentLessons.filter((lesson) => (
     lessonAssignedToCurrentCoachForTasks(lesson)
     && !lesson.releasedMakeupSlot
@@ -136,12 +161,10 @@ function lessonOutcomeGuardMessage() {
 }
 
 function transferredTodayLessons() {
-  const currentLessons = state.liveLessonsLoaded || state.dataMode === "live"
-    ? weekLessons().filter((lesson) => lesson.lessonDate === localDateKey())
-    : weekLessons();
+  const currentLessons = coachTodayRows();
   return currentLessons.filter((lesson) => (
     lesson.isSubstitute
-    && canonicalCoachName(lesson.originalCoach) === currentCoachName()
+    && (currentCoachRoleId() ? lesson.originalCoachRoleId === currentCoachRoleId() : canonicalCoachName(lesson.originalCoach) === currentCoachName())
     && canonicalCoachName(lesson.coach) !== currentCoachName()
     && !lesson.releasedMakeupSlot
   ));
@@ -333,6 +356,7 @@ function coachPastAbsenceDetailContext(entitlementId, expectedSlot) {
 
 function coachScheduleLessonActionAttrs(lesson = {}) {
   const segmentAttrs = coachDisplaySegmentAttrs(lesson);
+  if (lesson.branchId && lesson.branchId !== state.coach?.branchId) return 'disabled aria-label="지점 확인 필요"';
   if (lesson.oneDayBooking) {
     const assigned = currentCoachRoleId() && String(lesson.coachRoleId || "") === currentCoachRoleId();
     return assigned && lesson.serverOneDayBookingId
@@ -340,7 +364,7 @@ function coachScheduleLessonActionAttrs(lesson = {}) {
       : `disabled aria-label="원데이 예약 읽기 전용"`;
   }
   if (!canProcessLesson(lesson) && !canRescheduleLesson(lesson)) {
-    return `disabled aria-label="${lesson.member || "회원"} 다른 코치 수업 읽기 전용"`;
+    return `disabled aria-label="${escapeHtml(lesson.member || "회원")} 다른 코치 수업 읽기 전용"`;
   }
   if (lesson.pastAbsenceGroup === true) {
     return coachPastAbsenceDetailContext(lesson.id,lesson)

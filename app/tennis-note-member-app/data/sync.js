@@ -89,6 +89,9 @@ async function readMemberLessonsFromServer(profile = null, options = {}) {
 async function syncMemberNotificationsFromServer(profile = null) {
   const client = window.TennisNoteDataClient;
   const profileId = profile?.id || state.member?.profileId || "";
+  const notifyMember = state.member;
+  const notifyOwner = phoneVerificationOwner();
+  if (profileId !== notifyOwner.profileId || !memberOwnsSessionProfile(notifyOwner)) return false;
   if (!client?.readiness?.().ready || !client.selectRows || !profileId) return false;
   try {
     const rows = await client.selectRows("tn_notifications", {
@@ -97,6 +100,7 @@ async function syncMemberNotificationsFromServer(profile = null) {
       order: "sent_at.desc.nullslast,created_at.desc,id.desc",
       limit: 20,
     });
+    if (state.member !== notifyMember || !memberOwnsSessionProfile(notifyOwner)) return false;
     const notifications = (rows || [])
       .filter((row) => row.channel === "app" && row.status === "sent")
       .filter((row, index, all) => all.findIndex((other) => other.id === row.id) === index)
@@ -326,7 +330,7 @@ async function hydrateMemberWorkspaceSessionSnapshots(client, workspace = {}, pr
 async function syncMemberScheduleV2(profile = null, options = {}) {
   const client = window.TennisNoteDataClient;
   const requestId = options.requestId || ++memberScheduleMemory.sequence;
-  const home = !options.week && activeMemberViewId() === "homeView";
+  const home = !options.week && (activeMemberViewId() === "homeView" || options.recordsNext === true);
   const context = memberScheduleV2Context(profile, home ? { startDate: localDateKey() } : options.week || activeMemberWeek());
   context.home = home;
   if (home) context.key = `home:${context.key}`;
@@ -398,6 +402,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
     const operationDays = incompleteDays
       ? (Array.isArray(workspace.operationDays) ? workspace.operationDays : [])
       : operationRows.flat();
+    workspace.slotsOperationReadFailed = incompleteDays;
     workspace.operationDays = operationDays;
     state.scheduleOperationDays = operationDays;
     if (incompleteDays) showToast("운영일 조회에 실패했습니다. 시간표를 새로고침해 주세요.");
@@ -446,7 +451,7 @@ async function syncMemberScheduleV2(profile = null, options = {}) {
 }
 
 async function syncMemberLessonsFromServer(profile = null, options = {}) {
-  const home = !options.week && activeMemberViewId() === "homeView";
+  const home = !options.week && (activeMemberViewId() === "homeView" || options.recordsNext === true);
   if (!home) {
     return readMemberLessonsFromServer(profile, options);
   }
@@ -886,14 +891,18 @@ async function syncMemberHoldingPolicyFromServer() {
 
 async function syncLiveMembershipProductsFromServer() {
   const client = window.TennisNoteDataClient;
-  if (!client?.readiness?.().ready || !client.selectRows) return false;
+  if (!client?.readiness?.().ready || !client.selectRows) {
+    if (state.dataMode === "live" && Array.isArray(state.liveMembershipProducts)) failedPurchaseCatalogues.add(state.liveMembershipProducts);
+    return false;
+  }
   try {
     const rows = await client.selectRows("tn_membership_products", {
       select: "id,branch_id,product_code,name,lesson_minutes,machine_minutes,frequency_per_week,total_sessions,group_size,schedule_scope,term_weeks,card_price,cash_price,settlement_base_price,validity_days,grace_days,product_kind,discount_enabled,coach_discount_allowed,max_sessions_per_day,max_sessions_per_week,max_booking_days_per_week,makeup_anchor_minutes,is_active,policy_settings,display_order",
       filters: { is_active: true },
       limit: 500,
     });
-    const products = (rows || [])
+    if (!Array.isArray(rows)) throw new Error("product_list_unavailable");
+    const products = rows
       .filter((row) => numericValue(row.card_price) > 0)
       .sort((left, right) => numericValue(left.display_order, 999) - numericValue(right.display_order, 999))
       .map(membershipProductFromServer);
@@ -903,18 +912,71 @@ async function syncLiveMembershipProductsFromServer() {
   } catch {
     if (state.dataMode === "live") {
       state.liveMembershipProducts = [];
+      failedPurchaseCatalogues.add(state.liveMembershipProducts);
       state.membershipPricingQuotes = {};
     }
     return false;
   }
 }
 
+// M03 · keep only a short read-only count, never a second source of booking rights.
+let recordsTicketRead = null;
+let recordsTicketSummary = null;
+function recordsBranch() {
+  const selected = typeof selectedBranch06 !== "undefined" && selectedBranch06?.id && selectedBranch06.owner === state.member?.profileId
+    ? selectedBranch06.id : "";
+  const branch = state.member?.branchId || "";
+  return branch && selected && branch !== selected ? "" : branch || selected;
+}
+
+function recordsPreviousCount() {
+  const saved = recordsTicketSummary;
+  if (!saved || saved.member !== state.member || saved.branch !== recordsBranch()
+      || saved.role !== state.member?.role || state.member?.status !== "active"
+      || !memberOwnsSessionProfile(saved.owner) || document.hidden || Date.now() - saved.at > 300000) {
+    recordsTicketSummary = null;
+    return "";
+  }
+  const time = new Date(saved.at).toLocaleTimeString("ko-KR", {hour:"2-digit", minute:"2-digit"});
+  return `${time} 확인 당시 잔여 ${saved.remaining}회 · 참고용`;
+}
+
+function recordsFailure(stage, attempt, error) {
+  if (!transientReadM03(error)) recordsTicketSummary = null;
+  state.liveTickets = [];
+  state.remaining = null;
+  state.profile.ticket = "회원권 확인 필요";
+  state.ticketSyncStatus = { tone: "alert", text: "서버 회원권 확인 실패 · 다시 확인해 주세요.", stage, attempt };
+  return false;
+}
+
+function recordsActivityAllowed() {
+  return state.member?.status === "active" && ["member", "coach"].includes(state.member.role);
+}
+
+
 async function syncMemberTicketsFromServer(profile = null) {
   const client = window.TennisNoteDataClient;
-  const profileId = profile?.id || state.member?.profileId || "";
-  if (!client?.readiness?.().ready || !client.selectRows || !profileId) return false;
-
-  state.ticketSyncStatus = { tone: "wait", text: "서버 회원권 확인 중" };
+  const readOwner = phoneVerificationOwner();
+  const memberAtStart = state.member;
+  const readProfile = String(state.member?.profileId || "");
+  const branch = state.member?.branchId;
+  const role = state.member?.role;
+  const request = { member: memberAtStart, branch, role, scope: recordsBranch() };
+  const attempt = recordsTicketRead && recordsTicketRead.member === memberAtStart && recordsTicketRead.branch === branch ? "refresh" : "initial";
+  const stillMine = () => Boolean(readOwner.authId && readProfile && memberAtStart === state.member
+    && branch === state.member?.branchId && role === state.member?.role && state.member?.status === "active"
+    && memberOwnsSessionProfile(readOwner)
+    && (!request.started || recordsTicketRead === request)
+    && readProfile === String(state.member?.profileId || "") && readOwner.profileId === readProfile
+    && phoneVerificationOwnerCurrent(readOwner) && String(profile?.id || readProfile) === readProfile);
+  if (!stillMine()) return false;
+  recordsTicketRead = request;
+  const profileId = readProfile;
+  if (!client?.readiness?.().ready || !client.selectRows) return recordsFailure("connection", attempt);
+  let stage = "tickets";
+  request.started = true;
+  state.ticketSyncStatus = { tone: "wait", text: "서버 회원권 확인 중", attempt };
   try {
     let rows;
     try {
@@ -923,7 +985,11 @@ async function syncMemberTicketsFromServer(profile = null) {
         filters: { user_id: profileId },
         paginationKey: "id",
       });
-    } catch {
+    } catch (error) {
+      if (!stillMine()) return false;
+      // Only fall back for a known legacy projection. Never retry a denied or interrupted read.
+      if (!recordsLegacyProjection(error)) throw error;
+      stage = "legacy";
       rows = await selectAllMemberTicketRows(client, "tn_member_tickets", {
         select: "id,branch_id,user_id,product_id,coach_role_id,status,total_sessions,used_sessions,remaining_sessions,starts_on,expires_on,source_payment_id,created_at",
         filters: { user_id: profileId },
@@ -931,6 +997,9 @@ async function syncMemberTicketsFromServer(profile = null) {
       });
     }
 
+    if (!stillMine()) return false;
+    if (rows.some(row => row.user_id !== profileId)) throw new Error("ticket_owner_mismatch");
+    stage = "participants";
     const [sharedLinks, participantLinks] = await Promise.all([
       selectAllMemberTicketRows(client, "tn_group_ticket_links", {
         select: "group_account_id,ticket_id,status",
@@ -943,6 +1012,7 @@ async function syncMemberTicketsFromServer(profile = null) {
         paginationKey: "ticket_id",
       }),
     ]);
+    if (!stillMine()) return false;
     const activeSharedLinks = sharedLinks || [];
     const linkedTicketIds = [...new Set([
       ...activeSharedLinks.map((link) => link.ticket_id),
@@ -953,6 +1023,7 @@ async function syncMemberTicketsFromServer(profile = null) {
       .filter((link) => link.ticket_id && link.group_account_id)
       .map((link) => [link.ticket_id, link.group_account_id]));
     const ownedTicketIds = new Set((rows || []).map((row) => row.id));
+    stage = "shared";
     const sharedTicketRows = await Promise.all(linkedTicketIds
       .filter((ticketId) => !ownedTicketIds.has(ticketId))
       .map(async (ticketId) => {
@@ -960,16 +1031,18 @@ async function syncMemberTicketsFromServer(profile = null) {
           return await client.selectRows("tn_member_tickets", {
             select: "id,branch_id,user_id,product_id,coach_role_id,status,total_sessions,used_sessions,remaining_sessions,starts_on,expires_on,policy_snapshot,source_payment_id,refund_hold_refund_id,refund_hold_at,created_at,tn_membership_products(product_code,name,lesson_minutes,product_kind,total_sessions,frequency_per_week,group_size,schedule_scope,max_sessions_per_day,max_sessions_per_week,max_booking_days_per_week,makeup_anchor_minutes,validity_days,grace_days)",
             filters: { id: ticketId },
-            limit: 1,
+            limit: 1, requireFresh: true, requireCurrentSession: true, retryAuth: false,
           });
-        } catch {
+        } catch (error) {
+          if (!stillMine() || !recordsLegacyProjection(error)) throw error;
           return client.selectRows("tn_member_tickets", {
             select: "id,branch_id,user_id,product_id,coach_role_id,status,total_sessions,used_sessions,remaining_sessions,starts_on,expires_on,source_payment_id,created_at",
             filters: { id: ticketId },
-            limit: 1,
+            limit: 1, requireFresh: true, requireCurrentSession: true, retryAuth: false,
           });
         }
       }));
+    if (!stillMine()) return false;
     const allTicketRows = distinctTicketsByExactId([...(rows || []), ...sharedTicketRows.flat()]);
     const resolvedTicketIds = new Set(allTicketRows.map((row) => String(row.id || "")));
     if (linkedTicketIds.some((ticketId) => !resolvedTicketIds.has(String(ticketId)))) {
@@ -983,32 +1056,53 @@ async function syncMemberTicketsFromServer(profile = null) {
         shared_group_account_id: sharedAccountIdByTicketId.get(row.id) || "",
       }));
 
+    if (branch) rows = rows.filter(row => row.branch_id === branch);
+    stage = "products";
     rows = await attachLiveTicketProducts(client, rows || []);
+    if (!stillMine()) return false;
+    stage = "payment_details";
     rows = await attachLiveTicketPayments(client, rows || [], profileId, activeSharedLinks);
-    state.liveTickets = Array.isArray(rows) ? rows.map(normalizeLiveTicket) : [];
-    const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
-    const currentTickets = currentLiveTickets();
+    if (!stillMine()) return false;
+    stage = "normalize";
+    if (!Array.isArray(rows) || rows.some(row => !["expired","cancelled","canceled","voided","refunded","deleted"].includes(row.status)
+        && (!["number","string"].includes(typeof row.remaining_sessions) || !String(row.remaining_sessions).trim()
+        || !Number.isInteger(Number(row.remaining_sessions)) || Number(row.remaining_sessions) < 0))) {
+      throw new Error("ticket_balance_unavailable");
+    }
+    // Keep the candidate private until the last async read confirms this request is still current.
+    const nextTickets = rows.map(normalizeLiveTicket);
+    const currentTickets = distinctTicketsByExactId(rawCurrentLiveTickets(nextTickets));
     const lowTickets = currentTickets.filter(isMemberRenewalNoticeTicket);
     if (lowTickets.length && client.rpc) {
       try {
         const renewalStates = await client.rpc("tn_member_renewal_notice_states", {
           target_ticket_ids: lowTickets.slice(0, 100).map((ticket) => ticket.id),
         });
+        if (!stillMine()) return false;
         const byTicket = new Map((renewalStates || []).map((row) => [row.ticket_id, row.renewal_state]));
         lowTickets.forEach((ticket) => { ticket.renewalNoticeState = byTicket.get(ticket.id) || ""; });
       } catch {
         // 구버전 서버에서도 다른 회원권과 일정은 계속 표시한다.
       }
     }
+    if (!stillMine()) return false;
+    state.liveTickets = nextTickets;
+    recordsTicketSummary = null;
+    const paymentRequestsChanged = reconcileVerifiedPaymentRequests();
     const ticket = currentTickets[0] || upcomingLiveTickets()[0] || null;
     if (!ticket) {
       state.remaining = 0;
       state.profile.ticket = "현재 이용권 없음";
-      state.ticketSyncStatus = { tone: "wait", text: "현재 이용 가능한 회원권 없음 · 결제 또는 관리자 충전 필요" };
+      state.ticketSyncStatus = { tone: "wait", text: "현재 이용 가능한 회원권 없음", attempt };
       return true;
     }
 
     const aggregate = liveTicketAggregate(currentTickets.length ? currentTickets : [ticket]);
+    const scope = recordsBranch();
+    if (scope && scope === request.scope && currentTickets.length && currentTickets.every(item => item.branchId === scope)) {
+      recordsTicketSummary = { member: memberAtStart, owner: readOwner, role, branch: scope,
+        remaining: aggregate.remaining, at: Date.now() };
+    }
     state.remaining = aggregate.remaining;
     state.profile.ticket = currentTickets.length > 1
       ? `현재 회원권 ${aggregate.count}개 · 총 ${aggregate.total}회`
@@ -1016,7 +1110,7 @@ async function syncMemberTicketsFromServer(profile = null) {
     if (currentTickets.length && state.member) state.member.memberKind = "lesson_member";
     const derivedStatusLabel = window.TennisNoteTicketState?.label?.(ticket) || ticket.statusLabel;
     state.ticketSyncStatus = {
-      tone: ticket.tone,
+      tone: ticket.tone, attempt,
       text: currentTickets.length > 1
         ? `회원권 ${aggregate.count}개 적용 · 총 ${aggregate.total} / 소진 ${aggregate.used} / 잔여 ${aggregate.remaining}`
         : `${derivedStatusLabel} · 총 ${ticket.total || 0} / 소진 ${ticket.used || 0} / 잔여 ${ticket.remaining || 0}`,
@@ -1035,13 +1129,14 @@ async function syncMemberTicketsFromServer(profile = null) {
     }
     if (paymentRequestsChanged) saveSnapshot();
     return true;
-  } catch {
-    state.liveTickets = [];
-    state.remaining = 0;
-    state.profile.ticket = "회원권 확인 필요";
-    state.ticketSyncStatus = { tone: "alert", text: "서버 회원권 확인 실패 · 다시 로그인하거나 관리자에게 문의해주세요" };
-    return false;
+  } catch (error) {
+    if (!stillMine()) return false;
+    return recordsFailure(stage, attempt, error);
   }
+}
+
+function recordsLegacyProjection(error) {
+  return Number(error?.status) === 400 && ["42703", "PGRST200", "PGRST204"].includes(error?.payload?.code);
 }
 
 async function refreshMemberLiveSchedule(options = {}) {
@@ -1108,6 +1203,7 @@ async function selectAllMemberTicketRows(client, table, options) {
   for (let offset = 0; offset < maxRows; offset += pageSize) {
     const page = await client.selectRows(table, {
       ...queryOptions,
+      requireFresh: true, requireCurrentSession: true, retryAuth: false,
       order: queryOptions.order || `${paginationKey}.asc`,
       offset,
       limit: pageSize,
@@ -1130,16 +1226,37 @@ async function syncMemberPaymentActivity(force = false) {
   const owner = String(state.member?.profileId || "");
   const feature = window.TennisNotePaymentActivity;
   const client = window.TennisNoteDataClient;
-  if (!owner || !feature || !client?.getSession?.()?.access_token || state.paymentActivityLoading === owner) return false;
-  const current = () => String(state.member?.profileId || "") === owner && Boolean(client.getSession?.()?.access_token);
+  const member = state.member;
+  const identity = phoneVerificationOwner();
+  const current = () => state.member === member && memberOwnsSessionProfile(identity) && recordsActivityAllowed();
+  if (!owner || !feature || !client?.getSession?.()?.access_token || !current()) {
+    state.paymentActivity = null;
+    state.paymentActivityOwner = "";
+    return false;
+  }
+  if (state.paymentActivityLoading === owner) return false;
+  if (recordsActivityMember !== member) {
+    state.paymentActivity = null;
+    state.paymentActivityOwner = "";
+    force = true;
+  }
   state.paymentActivityLoading = owner;
   try {
     const payload = await feature.read(client, { role: "member", actorKey: owner, ownerKey: owner, branchId: null, force, isCurrent: current });
     if (!payload || !current()) return false;
+    recordsActivityMember = member;
     state.paymentActivity = payload;
     state.paymentActivityOwner = owner;
     renderMemberPaymentAlerts();
     return true;
-  } catch { return false; }
+  } catch {
+    if (current()) {
+      state.paymentActivity = null;
+      state.paymentActivityOwner = "";
+      renderMemberPaymentAlerts();
+    }
+    return false;
+  }
   finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
 }
+let recordsActivityMember = null;

@@ -226,7 +226,8 @@ function bindDelegatedEvents() {
   document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-membership-section]");
     if (!button) return;
-    state.membershipSettingsSection = button.dataset.membershipSection === "discounts" ? "discounts" : "products";
+    state.membershipSettingsSection = ["discounts","policies"].includes(button.dataset.membershipSection)
+      ? button.dataset.membershipSection : "products";
     renderSettingsTabs();
     renderActiveSettingsPanel();
     saveSnapshot();

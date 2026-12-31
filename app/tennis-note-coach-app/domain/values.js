@@ -69,8 +69,16 @@ function maskPhone(phone) {
   return `${digits.slice(0, 3)}-****-${digits.slice(-4)}`;
 }
 
+function coachNtrpKey(value) {
+  const input = String(value ?? "").trim();
+  if (!/^[1-7](?:\.(?:0+|50*))?$/.test(input)) return "측정 전";
+  const key = Number(input).toFixed(1);
+  return ntrpLevels.includes(key) ? key : "측정 전";
+}
+
 function ntrpNumber(value) {
-  return value && value !== "측정 전" ? value : "-";
+  const key = coachNtrpKey(value);
+  return key === "측정 전" ? "-" : key;
 }
 
 function memberGenderLabel(value = "") {

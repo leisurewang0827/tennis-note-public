@@ -7,7 +7,23 @@ async function loadAdminSecuritySettingsFromServer() {
   const client = window.TennisNoteDataClient;
   if (!client?.rpc || !adminApprovalReady()) return false;
   try {
-    const value = await client.rpc("tn_admin_security_settings");
+    const verified = adminImportAuthState.deskVerifiedSerial;
+    const profile = adminImportAuthState.profile;
+    const branch = activeOperationBranchId();
+    const subject = adminOperationsSubject();
+    const check = (adminImportAuthState.deskCheck || 0) + 1;
+    adminImportAuthState.deskCheck = check;
+    const invalidate = () => {
+      if (check === adminImportAuthState.deskCheck && verified === adminProfileReadSerial) {
+        adminImportAuthState.deskVerifiedSerial = 0;
+      }
+    };
+    const value = await client.rpc("tn_admin_security_settings").catch(() => { invalidate(); return null; });
+    if (!value || typeof value !== "object" || Array.isArray(value)) { invalidate(); return false; }
+    if (profile !== adminImportAuthState.profile || verified !== adminImportAuthState.deskVerifiedSerial
+        || client !== window.TennisNoteDataClient || check !== adminImportAuthState.deskCheck
+        || (verified && verified !== adminProfileReadSerial) || subject !== adminOperationsSubject()
+        || (branch && branch !== activeOperationBranchId()) || !adminApprovalReady()) return false;
     if (!value || typeof value !== "object") return false;
     const normalized = normalizeAdminLockSettings(value);
     Object.assign(adminLockSettings, adminSecurityConfigPayload(normalized), { pinConfigured: normalized.pinConfigured });
@@ -15,6 +31,12 @@ async function loadAdminSecuritySettingsFromServer() {
     adminLockSettings.legacyPin = "";
     resetAdminSecurityDraft();
     adminSecuritySaveState = { status: "saved", savedAt: value.updatedAt || "" };
+    if (verified && verified === adminProfileReadSerial) {
+      const old = adminImportAuthState.deskProof;
+      const observed = branch || activeOperationBranchId();
+      if (old && old.branch && observed && old.branch !== observed) lockAdminNow();
+      adminImportAuthState.deskProof = { client, subject, profile, serial:verified, branch:observed };
+    }
     return true;
   } catch {
     return false;

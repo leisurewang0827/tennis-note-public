@@ -639,6 +639,19 @@ async function saveLessonEdit(id) {
     renderLessonEditModal();
     return;
   }
+  if (lesson.serverLessonId) {
+    const policy = loadCoachSchedulePolicy();
+    const role = currentCoachRoleId();
+    const coach = policy.coaches.find(item => item.roleId === role);
+    const duration = Number(lesson.sourceDuration || lesson.durationMinutes);
+    if (!coach || role !== lesson.coachRoleId || targetDate !== coachWeekDateForDay(targetDay)
+        || !coachSlotAccess(coach, targetDay, targetTime, duration, policy, lesson.serverLessonId).allowed
+        || (lesson.substituteCoachRoleId && lesson.substituteCoachRoleId !== role)) {
+      lesson.validationMessage = "현재 주의 담당 코치 근무시간과 빈자리를 확인해 주세요. 대타 일정은 관리자 확인이 필요합니다.";
+      renderLessonEditModal();
+      return;
+    }
+  }
   const review = lesson.scheduleEditReview;
   if (review?.date !== targetDate || review?.time !== targetTime || review?.reason !== reason) {
     lesson.scheduleEditReview = { date: targetDate, time: targetTime, reason };
@@ -807,7 +820,7 @@ function renderCoachChanges759() {
   const rows=coachChangeRows();
   const scope=activeScheduleWeek();
   const inRange = d => d>=scope.startDate && d<=scope.endDate;
-  const items=rows.filter(r=>inRange(r.original)||inRange(r.moved)||state.coachMoves759?.week===scope.startDate).map(r => ({from:r.original, at:r.time, to:r.moved, kind:"코치 취소 · 이월", expiry:r.expires, member:state.liveLessons?.find(x=>x.serverLessonId===r.lesson && x.coachRoleId===currentCoachRoleId())?.member}));
+  const items=rows.filter(r=>inRange(r.original)||inRange(r.moved)).map(r => ({from:r.original, at:r.time, to:r.moved, kind:"코치 취소 · 이월", expiry:r.expires, member:state.liveLessons?.find(x=>x.serverLessonId===r.lesson && x.coachRoleId===currentCoachRoleId())?.member}));
   for(const lesson of state.liveLessons || []) {
     if (lesson.serverStatus==="cancelled" || !lessonAssignedToCurrentCoachForTasks(lesson) || !lesson.scheduleChange || lesson.scheduleChange.carried || lesson.lessonDate<scope.startDate || lesson.lessonDate>scope.endDate) continue;
     const previous=String(lesson.scheduleChange.previous||"").split(" ");

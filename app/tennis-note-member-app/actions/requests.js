@@ -324,6 +324,15 @@ async function requestMakeup() {
   }
 
   if (liveRequest) {
+    const offered = memberAvailableSlotsForSelectedLesson();
+    const currentSlot = offered.find(item => item.id === makeup.id && item.time === makeup.time
+      && item.lessonDate === makeup.lessonDate && item.coachRoleId === makeup.coachRoleId);
+    if (!currentSlot || (isRegularInitialBooking
+        && !state.regularInitialSelections.every(id => offered.some(item => item.id === id)))) {
+      showToast("선택한 시간이 바뀌었습니다. 가능한 시간을 다시 확인해 주세요.");
+      renderAvailableSlots();
+      return;
+    }
     const button = $("#requestMakeup");
     let writeCommitted = false;
     let refreshIncomplete = false;
@@ -347,6 +356,7 @@ async function requestMakeup() {
       if (isRegularInitialBooking && regularSchedules.length !== Math.max(1, Number(absence.frequencyPerWeek) || 1)) {
         throw new Error("regular_schedule_count_mismatch");
       }
+      if (isRegularInitialBooking && !slotsDoNotOverlap(regularSchedules)) throw new Error("initial_schedule_overlap");
       if (isRegularInitialBooking && !state.regularInitialOperationKey) {
         state.regularInitialOperationKey = `member_regular_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(16).slice(2)}`}`;
       }
@@ -459,6 +469,7 @@ async function requestMakeup() {
         regular_schedule_count_mismatch: "회원권의 주 횟수만큼 시간을 선택해주세요.",
         initial_regular_schedule_already_exists: "이미 정규시간이 설정된 회원권입니다. 수업 변경을 이용해주세요.",
         regular_ticket_required: "사용 가능한 정규 회원권을 다시 확인해주세요.",
+        initial_schedule_overlap: "시간이 겹치지 않는 수업을 선택해 주세요.",
         regular_schedule_day_duplicate: "같은 요일은 한 번만 선택할 수 있습니다.",
         regular_schedule_single_coach_required: "주간 정규시간은 같은 코치로 선택해주세요.",
         coach_role_required: "선택한 시간의 코치를 확인할 수 없습니다. 다시 선택해주세요.",

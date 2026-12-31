@@ -223,7 +223,8 @@ function bindDelegatedEvents() {
     }
     const purchaseFamilyButton = event.target.closest("[data-purchase-family]");
     if (purchaseFamilyButton) {
-      selectPurchaseFamily(purchaseFamilyButton.dataset.purchaseFamily);
+      if (purchaseFlowState().familyId !== purchaseFamilyButton.dataset.purchaseFamily)
+        selectPurchaseFamily(purchaseFamilyButton.dataset.purchaseFamily);
       return;
     }
     if (event.target.closest("[data-open-purchase-product]")) {
@@ -237,7 +238,12 @@ function bindDelegatedEvents() {
     const purchaseFrequencyButton = event.target.closest("[data-purchase-frequency]");
     if (purchaseFrequencyButton) {
       const flow = purchaseFlowState();
-      flow.productFrequency = Math.max(1, Math.min(3, Number(purchaseFrequencyButton.dataset.purchaseFrequency) || 1));
+      const scope = purchaseFrequencyButton.dataset.offerScope || flow.productScheduleScope;
+      const frequency = Number(purchaseFrequencyButton.dataset.purchaseFrequency);
+      if (frequency === flow.productFrequency && scope === flow.productScheduleScope) return;
+      if (!purchaseSaleOptions(flow.familyId, membershipProducts()).some(p => purchaseOfferFits(p,scope,frequency))) return;
+      flow.productScheduleScope = scope;
+      flow.productFrequency = frequency;
       flow.productId = "";
       flow.showAllProducts = false;
       flow.coachRoleId = "";
@@ -250,7 +256,10 @@ function bindDelegatedEvents() {
     const purchaseScopeButton = event.target.closest("[data-purchase-scope]");
     if (purchaseScopeButton) {
       const flow = purchaseFlowState();
-      flow.productScheduleScope = purchaseScopeButton.dataset.purchaseScope === "weekend" ? "weekend" : "weekday";
+      const scope = purchaseScopeButton.dataset.purchaseScope === "weekend" ? "weekend" : "weekday";
+      if (scope === flow.productScheduleScope ||
+          !purchaseSaleOptions(flow.familyId, membershipProducts()).some(p => purchaseOfferFits(p,scope,flow.productFrequency))) return;
+      flow.productScheduleScope = scope;
       flow.productId = "";
       flow.showAllProducts = false;
       flow.coachRoleId = "";

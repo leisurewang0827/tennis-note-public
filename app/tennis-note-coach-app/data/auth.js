@@ -42,6 +42,7 @@ function activateLiveCoachProfile(profileId) {
 }
 
 async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
+  ownReport797.revoke();
   const r4Attempt = scopedAttempt ?? window.TennisNoteScopedCoachApp?.begin();
   const client = window.TennisNoteDataClient;
   if (!client?.readiness?.().ready) return false;
@@ -87,6 +88,7 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
       role: profile?.role || "coach",
       branchId: coachRole?.branch_id || "",
     };
+    ownReport797.approve(client, session);
     state.selectedCoachName = displayName;
     renderAll();
     openCoachApp(showFromLogin);
@@ -113,6 +115,7 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
 }
 
 async function logoutCoach() {
+  ownReport797.revoke();
   window.TennisNoteR4CoachEntry?.remember(false);
   window.TennisNoteR4CoachEntry?.reset();
   window.TennisNoteScopedCoachApp?.reset();

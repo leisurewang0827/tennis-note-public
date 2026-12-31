@@ -8,7 +8,7 @@
     <title>테니스노트 코치 모드</title>
     <link rel="icon" href="../tennis-note-member-app/assets/brand/app-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tennis-note-member-app/assets/brand/app-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=2b8b84299551e41c" />
+    <link rel="stylesheet" href="./styles.css?v=199a9c9c57ef77d9" />
     <link rel="stylesheet" href="../shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
     <link rel="stylesheet" href="./r4-scoped-workspace.css?v=01f658a88968b11c" />
@@ -113,7 +113,6 @@
         <section id="membersView" class="view" aria-label="회원 관리">
           <div class="section-title">
             <h2>회원</h2>
-            <span>담당 회원의 수업과 회원권 상태를 한눈에 확인합니다.</span>
           </div>
           <button id="coachSettlementSummaryButton" class="coach-settlement-compact" type="button" aria-haspopup="dialog" aria-controls="coachSettlementModal">
             <span class="coach-settlement-compact-label">이번 달 정산</span>
@@ -142,7 +141,7 @@
               <button class="member-filter" type="button" data-member-filter="expired">만료회원</button>
             </div>
             <div class="member-quick-filters" aria-label="회원 추가 필터">
-              <div class="member-scope-note"><span>담당 범위</span><strong>내 담당 회원만</strong><small>내 담당 회원만 표시됩니다.</small></div>
+              <div class="member-scope-note"><span>담당 범위</span><strong>내 담당 회원만</strong></div>
               <label>
                 <span>수업 형태</span>
                 <select id="memberTicketFilter">
@@ -155,7 +154,6 @@
             <details class="ntrp-coach-guide">
               <summary>
                 <strong>코치 NTRP 간단 기준</strong>
-                <span>측정할 때 펼쳐서 확인</span>
               </summary>
               <div class="ntrp-guide-grid">
                 <article><b>1.0</b><span>처음 시작, 기본 동작 학습</span></article>
@@ -386,13 +384,13 @@
     <script defer src="../shared/tennisnote-absence-handoff.js?v=88da03b025fea67b"></script>
     <script defer src="../shared/tennisnote-escape-html.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-data-client.js?v=7d877b6febb7e1fd"></script>
-    <script defer src="../shared/tennisnote-r4-coach-entry.js?v=4aced5016d566ea1"></script>
+    <script defer src="../shared/tennisnote-r4-coach-entry.js?v=62aa33193afa1bb4"></script>
     <script defer src="../shared/tennisnote-schedule-revision.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-schedule-lanes.js?v=8bb7c7380a7b73fa"></script>
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-curriculum-search.js?v=1.0.634"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.797&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.807&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -407,29 +405,29 @@
     <script defer src="../shared/tennisnote-app-common.js?v=1.0.634"></script>
     <script defer src="./settings.js?v=1.0.634"></script>
     <script defer src="./catalog.js?v=1.0.634"></script>
-    <script defer src="./domain/values.js?v=1.0.634"></script>
-    <script defer src="./domain/schedule.js?v=dd7a1dd9ca66cc4d"></script>
-    <script defer src="./domain/policy.js?v=8e81152eb64ccc09"></script>
+    <script defer src="./domain/values.js?v=7a53ea87fbca593e"></script>
+    <script defer src="./domain/schedule.js?v=655c92db82a25302"></script>
+    <script defer src="./domain/policy.js?v=7c2cb2f6be0aea8b"></script>
     <script defer src="./domain/coaches.js?v=1.0.634"></script>
-    <script defer src="./domain/lessons.js?v=absence-history-group-98699ea8a32e0b13"></script>
-    <script defer src="./domain/records.js?v=pair-94fe09bb9370960d"></script>
-    <script defer src="./domain/members.js?v=1.0.634"></script>
+    <script defer src="./domain/lessons.js?v=fbfcafe15a383c0b"></script>
+    <script defer src="./domain/records.js?v=0dd8b34261a0af32"></script>
+    <script defer src="./domain/members.js?v=f6113594206893a2"></script>
     <script defer src="./domain/schedule-v2.js?v=65eefdc0f4f5ae7f"></script>
     <script defer src="./domain/notices.js?v=1.0.634"></script>
-    <script defer src="./domain/curriculum.js?v=1.0.634"></script>
-    <script defer src="./domain/settlement.js?v=1.0.634"></script>
+    <script defer src="./domain/curriculum.js?v=2186385002562254"></script>
+    <script defer src="./domain/settlement.js?v=8ac33ef38e9c211b"></script>
     <script defer src="./domain/makeup.js?v=34826ab2a4c21127"></script>
     <script defer src="./domain/shared-data.js?v=1.0.634"></script>
-    <script defer src="./domain/tasks.js?v=c98142dc9647bded"></script>
-    <script defer src="./views/home.js?v=6b456250e3217a06"></script>
-    <script defer src="./views/schedule.js?v=363c565aa6d8d542"></script>
-    <script defer src="./views/members.js?v=1.0.634"></script>
-    <script defer src="./views/records.js?v=1.0.634"></script>
-    <script defer src="./views/curriculum.js?v=1.0.634"></script>
-    <script defer src="./views/settlement.js?v=1.0.634"></script>
+    <script defer src="./domain/tasks.js?v=5d8a1704c2450c55"></script>
+    <script defer src="./views/home.js?v=fa12d5ef069cce46"></script>
+    <script defer src="./views/schedule.js?v=3b4b4155a187dfc7"></script>
+    <script defer src="./views/members.js?v=32211ec92289c09d"></script>
+    <script defer src="./views/records.js?v=2067be5c1c9b83ae"></script>
+    <script defer src="./views/curriculum.js?v=2d95b5ad25a056ba"></script>
+    <script defer src="./views/settlement.js?v=f3b3f612a6b24f9a"></script>
     <script defer src="./views/profile.js?v=8dd4485bb5826bc0"></script>
     <script defer src="./events/account.js?v=1.0.634"></script>
-    <script defer src="./events/delegated.js?v=c095955da7f400d8"></script>
+    <script defer src="./events/delegated.js?v=8155d7f66b6d7bb3"></script>
     <script defer src="./domain/common.js?v=1.0.634"></script>
     <script defer src="./views/common.js?v=1.0.634"></script>
     <script defer src="./forms/coaches.js?v=af682bd344fb2095"></script>
@@ -437,15 +435,15 @@
     <script defer src="./ui/common.js?v=1.0.634"></script>
     <script defer src="./data/r4-workflows.js?v=r4-entry-4aced5016d566ea1"></script>
     <script defer src="./data/r4-scoped-workspace.js?v=r4-entry-4aced5016d566ea1"></script>
-    <script defer src="./data/auth.js?v=b5e08429569e40a2"></script>
-    <script defer src="./data/sync.js?v=fa820e3d076a32fa"></script>
+    <script defer src="./data/auth.js?v=15114a990b06e132"></script>
+    <script defer src="./data/sync.js?v=a00a8db55c4250a3"></script>
     <script defer src="./data/push.js?v=1.0.634"></script>
-    <script defer src="./data/records.js?v=pair-412f4162d9809089"></script>
+    <script defer src="./data/records.js?v=a739e3cda570fc27"></script>
     <script defer src="./ui/sheet.js?v=readability-c425feb279ab78f4"></script>
-    <script defer src="./ui/screens.js?v=fd6a506f7fff7a24"></script>
-    <script defer src="./actions/records.js?v=pair-c253c985210fffb4"></script>
-    <script defer src="./actions/schedule.js?v=bf2b515b286793f7"></script>
-    <script defer src="./actions/profile.js?v=1.0.634"></script>
+    <script defer src="./ui/screens.js?v=8a0d808245b10ecc"></script>
+    <script defer src="./actions/records.js?v=baf1095763fff4e4"></script>
+    <script defer src="./actions/schedule.js?v=3d73d76d4fdc74e9"></script>
+    <script defer src="./actions/profile.js?v=5a6c48c1ba5add49"></script>
     <script defer src="./actions/session.js?v=1.0.634"></script>
     <script defer src="./storage.js?v=4c54c040758603cb"></script>
     <script defer data-coach-attendance src="../shared/tennisnote-admin-attendance-portal.js?v=cb9272e19408a644"></script>
@@ -466,7 +464,7 @@
           };
           const appScript = document.createElement("script");
           appScript.type = "module";
-          appScript.src = "./app.js?v=1fe552266cba2e35";
+          appScript.src = "./app.js?v=ec8a0db83d0ddaa1";
           appScript.addEventListener("error", fallback, { once: true });
           document.body.appendChild(appScript);
           window.setTimeout(fallback, 12_000);
@@ -479,7 +477,7 @@
             return;
           }
           const appScript = document.createElement("script");
-          appScript.src = "./app.js?v=1fe552266cba2e35";
+          appScript.src = "./app.js?v=ec8a0db83d0ddaa1";
           document.body.appendChild(appScript);
         };
         if (document.readyState === "loading") {

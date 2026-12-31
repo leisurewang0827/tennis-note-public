@@ -271,11 +271,33 @@ async function readPairOrderOnce(context, ownsScreen) {
   }
 }
 
+// The same confirmation sheet can dispatch again while the first prepare is awaiting a result.
+const activePurchaseConfirmations = new WeakSet();
 async function completePreparedPayment() {
   const context = preparedPaymentContext;
+  if (!context || activePurchaseConfirmations.has(context)) return;
+  activePurchaseConfirmations.add(context);
+  try {
+    return await completePurchaseConfirmationOnce(context);
+  } finally {
+    activePurchaseConfirmations.delete(context);
+  }
+}
+
+async function completePurchaseConfirmationOnce(context) {
   let ownedPaymentId = context?.paymentId;
   const ownsScreen = () => memberPaymentScreenCurrent(context) && context.paymentId === ownedPaymentId;
   if (!ownsScreen() || context.awaitingGateway || context.preparingPair) return;
+  const reviewCurrent = () => !context.reviewKey ||
+    (state.selectedPaymentMethod === context.methodId
+      && context.reviewKey === purchaseReviewKey(purchaseFlowProduct(), context.methodId));
+  const stopChangedReview = () => {
+    if (reviewCurrent()) return false;
+    const alert = $("#paymentConfirmationMessage");
+    if (alert) alert.textContent = "선택이 변경되어 결제창을 열지 않았습니다. 결제 내역과 금액을 확인해 주세요.";
+    return true;
+  };
+  if (!context.unresolvedPair && stopChangedReview()) return;
   const resume = context.unresolvedPair && context.readyForSameOrder ? context.pairAttempt : null;
   if (resume) {
     if (!confirmSamePairWindow(context, resume, ownsScreen)) return;
@@ -340,6 +362,7 @@ async function completePreparedPayment() {
       if (pairScope && !pairPrepareBound(context.pairAttempt, preparedPayment)) {
         return readPairOrderOnce(context, ownsScreen);
       }
+      if (stopChangedReview()) return;
       context.preparedPayment = preparedPayment;
     }
     const effectivePaymentId = String(preparedPayment?.paymentId || requestedPaymentId);
@@ -377,6 +400,7 @@ async function completePreparedPayment() {
       if (message) message.textContent = "결제수단이 일치하지 않아 결제창을 열지 않았습니다. 결제 내역에서 대기 주문을 확인해 주세요.";
       return;
     }
+    if (stopChangedReview()) return;
     if (message) message.textContent = "결제창을 여는 중입니다.";
     if (!ownsScreen() || context.awaitingGateway) return;
     if (resume && (!pairResumeCurrent(resume, product) || effectivePaymentId !== resume.originalKey
@@ -478,6 +502,7 @@ async function completePreparedPayment() {
     }
   } catch (error) {
     if (!ownsScreen()) return;
+    if (!context.awaitingGateway && stopChangedReview()) return;
     if (pairScope) {
       const code = String(error?.payload?.code || error?.code || error?.message || "");
       const refusedBeforeOrder = !preparedPayment && !context.awaitingGateway &&

@@ -66,13 +66,16 @@ function renderMembershipProductFilters(products, visibleProducts) {
       <button class="small-button membership-filter-reset" type="button" data-membership-filter-reset>조건 지우기</button>
     </div>
     ${filterRows}`;
+  const disclosure = $("#membershipProductFilterDetails");
+  if (disclosure) disclosure.hidden = !products.length || !target.querySelector("button[data-membership-filter]");
 }
 
 function renderMemberPaymentAlerts() {
   const target = $("#memberPaymentAlerts");
   if (!target) return;
   target.hidden = Boolean(purchaseFlowState().open);
-  if (state.paymentActivityOwner === String(state.member?.profileId || "") && state.paymentActivity) {
+  if (recordsActivityAllowed() && recordsActivityMember === state.member &&
+      state.paymentActivityOwner === String(state.member?.profileId || "") && state.paymentActivity) {
     target.innerHTML = window.TennisNotePaymentActivity?.markup(state.paymentActivity, "member") || "";
     return;
   }
@@ -136,6 +139,7 @@ function renderPurchasePaymentMethodSheet() {
   if (options) options.innerHTML = purchasePaymentMethodOptionsHtml();
 }
 
+const recordsProductBrowsers = new WeakSet();
 function renderMembershipPurchaseFlow() {
   const flow = purchaseFlowState();
   const container = $("#membershipPurchaseFlow");
@@ -146,7 +150,15 @@ function renderMembershipPurchaseFlow() {
   const purchaseFlowVisible = Boolean(flow.open && activeMemberViewId() === "shopView");
   document.body.classList.toggle("purchase-flow-open", purchaseFlowVisible);
   container.hidden = !flow.open;
-  if (browser) browser.hidden = flow.open;
+  if (browser) {
+    browser.hidden = flow.open || browser.hasAttribute("data-records-review");
+    if (!recordsProductBrowsers.has(browser)) {
+      recordsProductBrowsers.add(browser);
+      new MutationObserver(() => {
+        browser.hidden = purchaseFlowState().open || browser.hasAttribute("data-records-review");
+      }).observe(browser, {attributes:true, attributeFilter:["data-records-review"]});
+    }
+  }
   if (currentMembershipDetails) currentMembershipDetails.hidden = flow.open;
   const paymentActivityPanel = $("#memberPaymentAlerts");
   if (paymentActivityPanel) paymentActivityPanel.hidden = flow.open;
@@ -170,17 +182,25 @@ function renderMembershipPurchaseFlow() {
   const stepHtml = flow.step === 4 ? purchaseStepFourHtml() : purchaseSinglePageHtml();
   const canPay = purchaseStepCanContinue();
   const selectedProduct = purchaseFlowProduct();
+  const stage = purchasePairStage(selectedProduct);
+  const method = normalizeSelectedPaymentMethod();
+  const amountReady = selectedProduct && confirmedGatewayMethod(method) && purchasePricePreview(selectedProduct,method).valid;
   const payButtonLabel = membershipPurchasePaymentInFlight
     ? "처리 중"
-    : selectedProduct && Number(selectedProduct.groupSize) === 2 && !isOneDayMembershipProduct(selectedProduct) && !state.groupAccount?.id
-      ? "파트너·결제 범위 확인"
-      : selectedProduct ? `${formatWon(purchasePaymentAmount(selectedProduct, normalizeSelectedPaymentMethod()))} 결제` : "결제";
+    : stage === "coach" ? "코치 선택 필요"
+    : stage === "partner" ? "파트너 확인"
+    : stage === "blocked" || purchaseSplitNeedsLink(selectedProduct) ? "권한 확인 필요"
+    : amountReady ? `${formatWon(purchasePaymentAmount(selectedProduct, method))} 결제` : "결제";
+  const reason = failedPurchaseCatalogues.has(state.liveMembershipProducts) ? "상품 조회에 실패했습니다. 구매 화면을 다시 열어 주세요."
+    : purchaseSplitNeedsLink(selectedProduct) ? "각자 결제는 두 분 모두 앱 연결과 결제 권한이 필요합니다."
+    : selectedProduct && !amountReady ? "사용 가능한 결제 방법과 금액을 확인해 주세요."
+    : ((!canPay && stage !== "coach" && stage !== "blocked") || membershipPurchasePaymentInFlight) ? purchaseContinueReason() : "";
   const controls = flow.step === 4 ? "" : `
     <div class="purchase-step-actions">
       <button class="small-button" type="button" data-close-purchase-flow>취소</button>
       <div class="purchase-pay-action">
         <button class="primary-button" type="button" data-purchase-pay aria-describedby="purchasePayReason" ${canPay && !membershipPurchasePaymentInFlight ? "" : "disabled"}>${escapeHtml(payButtonLabel)}</button>
-        <small id="purchasePayReason" role="status">${escapeHtml(purchaseContinueReason())}</small>
+        <small id="purchasePayReason" role="status">${escapeHtml(reason)}</small>
       </div>
     </div>`;
   if ($("#membershipPurchaseStep")) $("#membershipPurchaseStep").innerHTML = `${stepHtml}${controls}`;

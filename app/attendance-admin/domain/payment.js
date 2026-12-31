@@ -81,8 +81,10 @@ function billingRowFromServerPayment(row = {}) {
     source: row.source || "",
     serverStatus: row.status,
   }) === "테스트";
-  return {
+  const item = {
     member: memberName,
+    purchaseGroupKey: row.purchase_group_key || row.purchaseGroupKey || "",
+    bankTransferState: row.bank_transfer_state || row.bankTransferState || "",
     serverUserId: row.user_id || row.userId || "",
     item: isTest ? "브라우저 연결 테스트" : row.productTitle || row.item || "회원앱 결제",
     amount,
@@ -122,6 +124,11 @@ function billingRowFromServerPayment(row = {}) {
     source: "Supabase 결제",
     environment: isTest ? "테스트" : "실결제",
   };
+  // A17: keep a server zero for desk totals without changing action amounts or serialized rows.
+  if ((row.final_amount ?? row.finalAmount) === 0 && amount > 0) {
+    Object.defineProperty(item, "deskZeroFinalAmount", { value: true });
+  }
+  return item;
 }
 
 function normalizeRefundPolicySettings(settings = {}) {

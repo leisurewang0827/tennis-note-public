@@ -58,11 +58,26 @@ function renderCurriculumLibraryOnly() {
 function renderCurriculums() {
   const target = $("#curriculumSteps");
   if (!target) return;
+  if (!target.coachLibraryBound) {
+    target.coachLibraryBound = true;
+    target.addEventListener("click", event => {
+      if (event.target.closest("[data-reset-coach-library]")) {
+        state.curriculumQuery = "";
+        state.curriculumFilter = "all";
+        renderCurriculums();
+        saveSnapshot();
+      }
+      if (event.target.closest("[data-retry-coach-library]")) {
+        saveSnapshot();
+        window.location.reload();
+      }
+    });
+  }
   target.innerHTML = `
     <section class="curriculum-source-panel">
       <div>
         <strong>회원 다음 커리큘럼</strong>
-        <span>오늘 수업 기록에서 회원별 다음 단계를 지정합니다.</span>
+        <span>수업 기록에서 지정합니다.</span>
       </div>
       <div class="actions">
         <button class="primary-button" type="button" data-summary-action="records">회원 선택·지정</button>
@@ -72,7 +87,7 @@ function renderCurriculums() {
       <summary>커리큘럼 검색·빠른 보기</summary>
       <div class="curriculum-browse-body">
     <section class="curriculum-toolbar" aria-label="커리큘럼 검색과 필터">
-      <input id="curriculumSearchInput" type="search" value="${state.curriculumQuery || ""}" placeholder="기술, 단계, 코드 검색" />
+      <input id="curriculumSearchInput" type="search" value="${escapeHtml(state.curriculumQuery || "")}" placeholder="기술, 단계, 코드 검색" />
       <div class="curriculum-filter-row">
         ${curriculumFilterOptions()
           .map(
@@ -85,10 +100,6 @@ function renderCurriculums() {
       </div>
     </section>
     <section class="curriculum-library-panel">
-      <div class="record-section-title">
-        <strong>커리큘럼 빠른 보기</strong>
-        <small>다음 수업에 사용할 단계를 빠르게 확인합니다.</small>
-      </div>
       <div class="curriculum-track-groups">${curriculumLibraryMarkup()}</div>
     </section>
       <div class="curriculum-reference-actions">

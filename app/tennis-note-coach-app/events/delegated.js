@@ -189,7 +189,11 @@ function bindDelegatedEvents() {
     }
     const cancelFinalFeedbackButton = event.target.closest("[data-cancel-final-feedback]");
     if (cancelFinalFeedbackButton) {
-      cancelFinalFeedbackRevision(cancelFinalFeedbackButton.dataset.cancelFinalFeedback);
+      const id = cancelFinalFeedbackButton.dataset.cancelFinalFeedback;
+      const editing = ensureCoachLessonRecord(id);
+      // Only discard the explicit final-revision snapshot, never an unfinished chart.
+      if (editing?.feedbackRevisionKey && lessonChartFinalized(editing)) delete editing.feedbackTabInputs;
+      cancelFinalFeedbackRevision(id);
       return;
     }
 
@@ -320,6 +324,7 @@ function bindDelegatedEvents() {
     const showAllScheduleButton = event.target.closest("[data-coach-schedule-show-all]");
     if (showAllScheduleButton) {
       coachSchedulePreferenceTouched = true;
+      state.slotsFreeOnly = false;
       state.scheduleFilter = "all";
       renderFullSchedule();
       saveSnapshot();
@@ -338,6 +343,7 @@ function bindDelegatedEvents() {
     const scheduleFilterButton = event.target.closest("[data-schedule-filter]");
     if (scheduleFilterButton) {
       coachSchedulePreferenceTouched = true;
+      state.slotsFreeOnly = false;
       state.scheduleFilter = scheduleFilterButton.dataset.scheduleFilter;
       renderFullSchedule();
       saveSnapshot();

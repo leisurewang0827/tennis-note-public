@@ -53,3 +53,14 @@ function coachQuickAddTickets(workspace = scheduleV2CoachWorkspace()) {
     && (!ticket.expiresOn || ticket.expiresOn >= requiredExpiry)
   ));
 }
+
+// One in-flight write per lesson in this app instance, including preflight.
+// Server revision, operation key and authoritative readback still apply.
+const coachPendingWrites = new Set();
+async function coachWithLessonWrite(lessonId, write) {
+  if (!lessonId) return false;
+  const key = JSON.stringify([state.liveProfileId, state.coach?.branchId, lessonId]);
+  if (coachPendingWrites.has(key)) return false;
+  coachPendingWrites.add(key);
+  try { return await write(); } finally { coachPendingWrites.delete(key); }
+}

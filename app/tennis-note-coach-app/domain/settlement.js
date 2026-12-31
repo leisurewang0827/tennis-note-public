@@ -14,6 +14,7 @@ function coachSettlementCurrentMonth(now = new Date()) {
 }
 
 function selectCoachSettlementMonth(value) {
+  ownReport797.erase();
   const currentMonth = coachSettlementCurrentMonth();
   coachSettlementSelection = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ""))
     ? { month: value, currentMonth, coachRoleId: state.coach?.coachRoleId || "" }
@@ -43,6 +44,7 @@ function normalizedCoachSettlementMemberName(value = "") {
 }
 
 function coachSettlementRowsForMember(member = {}) {
+  ownReport797.validate();
   const settlementRows = Array.isArray(state.coachSettlement?.rows) ? state.coachSettlement.rows : [];
   if (state.coachSettlement?.calculationVersion === "r3_effective_settlement_v2") {
     const exactUserId = String(member.serverUserId || member.userId || "");
@@ -113,6 +115,7 @@ function coachSettlementReconciliationReasonError(value = "") {
   return "";
 }
 function coachSettlementReconciliationPayloadIsExact(value, scope = coachSettlementReconciliationScope()) {
+  if (!ownReport797.current(scope)) return false;
   if (!value || typeof value !== "object" || Array.isArray(value) || !coachSettlementReconciliationScopeMatches(value, scope)) return false;
   const remoteState = String(value.state || "").toUpperCase();
   if (remoteState === "EMPTY") {
@@ -248,3 +251,112 @@ function coachSettlementReconciliationDefaultMessage(uiState) {
     ERROR: "확정 정산 상태를 불러오지 못했습니다. 다시 확인해 주세요.",
   })[uiState] || "관리자 확정 정산을 확인하고 있습니다.";
 }
+
+// C11. Only an approved session may bind a policy projection to this document.
+const ownReport797 = (() => {
+  let grant = null, accepted = null, expiry = 0;
+  function erase() {
+    accepted = null;
+    state.coachSettlement = null;
+    state.coachSettlementLoading = false;
+    state.coachSettlementError = "";
+    for (const id of ["coachSettlementCompactAmount","coachSettlementCompactMeta","coachRevenueAmount",
+        "coachRevenueCount","coachEstimatedSettlement","coachSettlementRule","coachSettledSessions",
+        "coachSettlementRows","coachSettlementStatus","memberDetailSettlementValue"]) {
+      const el = $("#"+id);
+      if (el) el.textContent = "미확인";
+    }
+    const member = $("#memberDetailSettlementValue");
+    if (member) member.dataset.linked = "false";
+    const desc = $("#coachSettledSessions")?.parentElement?.querySelector("small");
+    if (desc) desc.textContent = "";
+    const title = $("#coachSettlementRows")?.closest("details")?.querySelector("summary");
+    if (title) title.textContent = "회원별 정산 근거";
+  }
+  function revoke() {
+    grant = null;
+    coachSettlementSelection = null;
+    clearTimeout(expiry);
+    coachSettlementRequestSequence++;
+    stopCoachSettlementPolicyWatcher();
+    $("#coachOwnMemberRatePolicy")?.replaceChildren();
+    erase();
+    resetCoachSettlementHistory();
+    renderCoachSettlementHistory();
+  }
+  function forbidden(err) {
+    const code = String(err?.payload?.message || err?.code || err?.message || "");
+    return [401,403].includes(err?.status) || /(?:approved_coach_scope_required|authentication_required|forbidden|42501|permission denied)/i.test(code);
+  }
+  function valid() {
+    const g = grant, actor = state.coach;
+    if (!g) return false;
+    const s = g.client.getSession?.();
+    if (!s) return false;
+    return Boolean(actor && actor === g.actor && state.dataMode === "live" &&
+      window.TennisNoteDataClient === g.client && g.token === s?.access_token &&
+      s.expires_at === g.expires && Number.isSafeInteger(g.expires) && g.expires > Date.now() &&
+      actor.authUserId === g.subject && g.client.sessionSubject(s) === g.subject &&
+      g.profile && state.liveProfileId === g.profile && actor.coachRoleUserId === g.profile &&
+      actor.branchId === g.branch && actor.coachRoleId === g.role && actor.role === g.mode &&
+      ["coach","admin"].includes(g.mode) && g.role && g.branch);
+  }
+  function approve(client,session) {
+    const actor = state.coach;
+    if (!actor || !session?.access_token || !actor.authUserId) return false;
+    grant = {client,actor,subject:actor.authUserId,profile:state.liveProfileId,
+      branch:actor.branchId,role:actor.coachRoleId,mode:actor.role,token:session.access_token,
+      expires:session.expires_at};
+    if (!valid()) { revoke(); return false; }
+    clearTimeout(expiry);
+    expiry = setTimeout(revoke,Math.min(2147483647,grant.expires-Date.now()));
+    return true;
+  }
+  const current = s => valid() && s?.branchId === grant.branch && s.coachRoleId === grant.role &&
+    s.settlementMonth === coachSettlementMonth()+"-01";
+  function accept(value,scope,stamp) {
+    if (!current(scope) || stamp !== grant) return false;
+    const exact = value?.scope;
+    const fields = {estimatedSettlement:"totalSettlementAmount",ownSettlement:"ownSettlementAmount",
+      substituteSettlement:"substituteSettlementAmount",settledSessions:"settledSessions",
+      settledMinutes:"settledMinutes",paymentCount:"paymentCount",revenueAmount:"revenueAmount",
+      substituteSessionCount:"substituteSessionCount"};
+    const numeric = n => Number.isSafeInteger(n) && n >= 0;
+    // Input is projected by TennisNoteSettlementPolicy, which checks the manifest and locked snapshot.
+    if (!current(exact) || value.branchId !== grant.branch || value.coachRoleId !== grant.role ||
+        value.month !== scope.settlementMonth.slice(0,7) || value.sourceHoldLabel ||
+        Object.entries(fields).some(([key,k]) => !numeric(value[key]) || value[key] !== value.totals?.[k]) ||
+        value.ownSettlement + value.substituteSettlement !== value.estimatedSettlement ||
+        !Array.isArray(value.rows) || (value.locked === true ?
+          value.ruleType !== "frozen_confirmation" || !value.snapshotId || value.rows.length > 0 :
+          value.calculationVersion !== "r3_effective_settlement_v2" ||
+          (!value.rows.length && Object.values(fields).some(key => value.totals[key] !== 0)) ||
+          value.rows.some(r => r?.coachRoleId !== grant.role ||
+            ![r.amount,r.estimatedSettlement,r.settledSessions,r.totalSessions,r.settledMinutes].every(numeric)) ||
+          value.rows.reduce((a,r)=>a+r.estimatedSettlement,0) !== value.estimatedSettlement)) {
+      erase();
+      state.coachSettlementError = "미확인 · 정산 원장과 계산 근거를 확인해 주세요.";
+      return false;
+    }
+    accepted = value;
+    state.coachSettlement = value;
+    state.coachSettlementError = "";
+    return true;
+  }
+  function validate() {
+    if (grant && !valid()) { revoke(); return; }
+    if (state.coachSettlement && (!accepted || state.coachSettlement !== accepted || !current(accepted.scope))) erase();
+  }
+  function stamp() { return valid() ? grant : null; }
+  function label(row) {
+    const items = row.calculationComponents?.contributions;
+    const kinds = new Map([["hourly","시간제"],["session_progress","진행 횟수"],["monthly_payment","월 결제"]]);
+    const types = Array.isArray(items) ? [...new Set(items.map(x=>kinds.get(x?.formula) || "산식 미확인"))] : [];
+    return (types.join("·") || "산식 미확인") + " · 단가·공제 미확인";
+  }
+  window.addEventListener("tennisnote:access-invalidated",revoke);
+  window.addEventListener("pagehide",revoke);
+  for (const name of ["storage","focus","pageshow","tennisnote:oauth-result"]) window.addEventListener(name,validate);
+  document.addEventListener("visibilitychange",validate);
+  return {erase,revoke,approve,valid,current,stamp,accept,validate,label,forbidden};
+})();

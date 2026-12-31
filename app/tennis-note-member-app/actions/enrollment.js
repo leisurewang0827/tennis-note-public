@@ -174,44 +174,152 @@ function branchLinkContext() {
 }
 
 function branchLinkContextCurrent(context) {
-  return !$("#branchLinkModal").hidden && branchLinkAuthCurrent(context.owner)
+  return listedBranch797(context) && branchLinkAuthCurrent(context.owner)
     && context.revision === branchLinkSelectionRevision
     && $("#branchLinkSelection").value === context.branchId;
 }
 
+// B07–10. An authenticated member directory is not a staff grant or a signed invitation.
+let branchDirectory797 = null;
+const branchId797 = v => typeof v === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
+function branchHint797() {
+  const p = new URLSearchParams(location.search);
+  const values = p.getAll("signupBranch");
+  const profileReturn = p.getAll("mode").length === 1 && p.get("mode") === "member"
+    && p.getAll("view").length === 1 && p.get("view") === "profileView";
+  // Inert suggestion only. Never used by the OAuth destination or as an access grant.
+  return (!p.has("mode") || profileReturn) && values.length === 1 && branchId797(values[0]) ? values[0] : "";
+}
+function branchViewer797(owner, member) {
+  return state.dataMode === "live" && state.member === member && member?.profileId === owner?.profileId
+    && !document.hidden && navigator.onLine !== false && joinViewer769(owner);
+}
+function branchReturn797(owner, current) {
+  const root = $("#joinOffer769"), hint = branchHint797();
+  if (!hint || !current() || !branchViewer797(owner,state.member)) return;
+  const button = joinButton769("가입 링크의 지점 확인","small-button",() => {
+    if (button.isConnected && hint === branchHint797() && current()) void openBranchLinkModal();
+  });
+  button.style.minHeight = "44px";
+  button.dataset.branchReturn797 = "true";
+  root.prepend(button);
+  root.hidden = false;
+}
+function clearBranchDirectory797() {
+  branchDirectory797?.listeners.abort();
+  branchDirectory797 = null;
+  $("#branchSearchBox797")?.remove();
+  const select = $("#branchLinkSelection");
+  if (select) {
+    select.replaceChildren(new Option("이용 지점 선택",""));
+    select.disabled = true;
+  }
+  if ($("#branchLinkTitle")) $("#branchLinkTitle").textContent = "이용 지점";
+}
+function listedBranch797(context) {
+  const d = branchDirectory797;
+  return !!d && d.current() && d.names.has(context.branchId) && context.owner.client === d.owner.client
+    && context.owner.authId === d.owner.authId && context.owner.profileId === d.owner.profileId;
+}
+async function readBranchDirectory797(owner,current) {
+  if (!current()) throw Error("branch_unavailable");
+  const rows = await owner.client.rpc("tn_list_my_signup_branches", {}, {requireCurrentSession:true,retryAuth:false});
+  if (!current() || !Array.isArray(rows)) throw Error("branch_unavailable");
+  const names = new Map();
+  for (const row of rows) {
+    if (!branchId797(row?.id) || names.has(row.id) || typeof row.name !== "string" || !row.name.trim()
+        || row.active === false || row.published === false || row.deleted_at || row.archived_at)
+      throw Error("branch_unavailable");
+    names.set(row.id,row.name.trim());
+  }
+  return names;
+}
+function renderBranchDirectory797(directory,hint) {
+  const {names,current} = directory;
+  const selection = $("#branchLinkSelection");
+  const box = document.createElement("div");
+  box.id = "branchSearchBox797";
+  const label = document.createElement("label");
+  label.textContent = "테니스장 이름";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.autocomplete = "off";
+  input.placeholder = "이름으로 찾기";
+  input.maxLength = 80;
+  input.setAttribute("data-tn-draft-ignore","");
+  input.style.cssText = "min-height:44px;font-size:16px;width:100%;min-width:0;box-sizing:border-box";
+  selection.style.cssText = "min-height:44px;font-size:16px;width:100%;min-width:0;max-width:100%";
+  label.append(input);
+  box.append(label);
+  selection.closest("label").before(box);
+  const normalize = text => text.normalize("NFC").toLocaleLowerCase("ko").replace(/\s+/g,"");
+  const fill = () => {
+    if (!current()) return;
+    const query = normalize(input.value);
+    selection.replaceChildren(new Option("이용 지점 선택",""));
+    for (const [id,name] of names) if (normalize(name).includes(query)) selection.add(new Option(name,id));
+    selection.disabled = selection.options.length === 1;
+    selectBranchForMemberLink();
+    if (selection.disabled) $("#branchLinkStatus").textContent = names.size
+      ? "일치하는 지점이 없습니다." : "현재 연결을 신청할 수 있는 지점이 없습니다.";
+  };
+  fill();
+  // URL hints can only render a choice. An explicit click is required before any detail request.
+  let dismissed = false;
+  const suggestion = names.has(hint) && hint === branchHint797()
+    ? joinButton769(names.get(hint)+" 선택","small-button",() => {
+        if (!current() || hint !== branchHint797() || !suggestion.isConnected) return;
+        dismissed = true;
+        suggestion.remove();
+        selection.value = hint;
+        if (selection.value === hint) selectBranchForMemberLink();
+      }) : null;
+  if (suggestion) {
+    suggestion.style.cssText = "min-height:44px;max-width:100%;overflow-wrap:anywhere;white-space:normal";
+    box.prepend(suggestion);
+  } else if (hint && names.size) {
+    $("#branchLinkStatus").textContent = "링크의 지점을 확인할 수 없습니다. 이용 지점을 선택해 주세요.";
+  }
+  const signal=directory.listeners.signal;
+  input.addEventListener("input",() => {
+    suggestion?.remove();
+    if (!current()) return;
+    if (hint !== branchHint797()) dismissed = true;
+    fill();
+    if (suggestion && !dismissed && !input.value && current() && names.has(hint)) box.prepend(suggestion);
+  },{signal});
+  selection.addEventListener("change",() => {
+    dismissed = true;
+    suggestion?.remove();
+  },{once:true,signal});
+}
 async function openBranchLinkModal() {
-  branchLinkSelectionRevision += 1;
-  const context = branchLinkContext();
-  if (!context.owner.authId || !context.owner.profileId || !branchLinkAuthCurrent(context.owner)) return;
-  branchReviewReadSequence += 1;
+  const owner = phoneVerificationOwner(), member = state.member;
+  if (!branchViewer797(owner,member)) return;
+  ++branchLinkSelectionRevision;
+  ++branchReviewReadSequence;
+  clearBranchDirectory797();
   showBranchReviewState("none");
   clearBranchLinkVerification();
   clearBranchLinkRecords();
   eraseCheck08($("#joinDecision769"));
-  $("#branchLinkAction").hidden=false;
-  $("#joinDecision769").dataset.saved="";
-  const selection = $("#branchLinkSelection");
-  selection.replaceChildren(new Option("이용 지점 선택", ""));
-  selection.disabled = true;
+  $("#branchLinkAction").hidden = false;
+  $("#joinDecision769").dataset.saved = "";
   $("#branchLinkAction").disabled = true;
-  $("#branchLinkTitle").textContent = "이용 지점";
   $("#branchLinkStatus").textContent = "이용할 지점을 불러오고 있습니다.";
-  openAppModal("branchLinkModal", "#branchLinkSelection");
+  const hint = branchHint797();
+  const directory = {owner,names:new Map(),listeners:new AbortController(),current:() => branchDirectory797 === directory &&
+    !$("#branchLinkModal").hidden && branchViewer797(owner,member)};
+  branchDirectory797 = directory;
+  openAppModal("branchLinkModal","#closeBranchLinkButton");
   try {
-    const branches = await context.owner.client.rpc("tn_list_my_signup_branches", {}, { requireCurrentSession: true, retryAuth: false });
-    if (!branchLinkAuthCurrent(context.owner) || $("#branchLinkModal").hidden
-      || context.revision !== branchLinkSelectionRevision) return;
-    for (const branch of Array.isArray(branches) ? branches : []) {
-      if (branch?.id && branch?.name) selection.add(new Option(branch.name, branch.id));
-    }
-    const requestedBranch = new URL(window.location.href).searchParams.get("signupBranch");
-    if (Array.from(selection.options).some((option) => option.value === requestedBranch)) selection.value = requestedBranch;
-    selection.disabled = selection.options.length === 1;
-    selectBranchForMemberLink();
-    if (selection.disabled) $("#branchLinkStatus").textContent = "현재 연결을 신청할 수 있는 지점이 없습니다.";
+    const names = await readBranchDirectory797(owner,directory.current);
+    if (!directory.current()) return;
+    directory.names = names;
+    renderBranchDirectory797(directory,hint);
   } catch {
-    if (branchLinkAuthCurrent(context.owner) && !$("#branchLinkModal").hidden
-      && context.revision === branchLinkSelectionRevision) {
+    if (directory.current()) {
+      clearBranchDirectory797();
       $("#branchLinkStatus").textContent = "지점을 불러오지 못했습니다. 닫은 뒤 다시 시도해 주세요.";
     }
   }
@@ -266,6 +374,8 @@ async function readBranchReviewState(expectReview = false) {
 }
 
 function selectBranchForMemberLink() {
+  ++branchReviewReadSequence;
+  showBranchReviewState("none");
   branchLinkSelectionRevision += 1;
   clearBranchLinkVerification();
   clearBranchLinkRecords();
@@ -277,7 +387,15 @@ function selectBranchForMemberLink() {
   $("#joinDecision769").dataset.saved="";
   $("#joinDecision769").replaceChildren();
   $("#branchLinkAction").hidden=false;
-  if (choice.value) void chooseSavedContact769(branchLinkContext());
+  if (choice.value) {
+    const context = branchLinkContext();
+    if (branchLinkContextCurrent(context)) void chooseSavedContact769(context);
+    else {
+      $("#branchLinkAction").disabled = true;
+      $("#branchLinkTitle").textContent = "이용 지점";
+      $("#branchLinkStatus").textContent = "지점을 다시 확인해 주세요.";
+    }
+  }
 
 }
 
@@ -328,13 +446,21 @@ async function connectSelectedBranchMember() {
       void readBranchReviewState();
       return;
     }
-    if (records.status !== "linked") throw new Error("branch_link_readback_unconfirmed");
+    if (records.status !== "linked" ||
+        !["tickets","lessons"].every(k=>Array.isArray(records[k]) && records[k].every(row=>
+          row && typeof row==="object" && !Array.isArray(row) &&
+          (row.branchId===undefined || row.branchId===context.branchId) &&
+          (row.branch_id===undefined || row.branch_id===context.branchId))) ||
+        (records.branch_id!==undefined && records.branch_id!==context.branchId))
+      throw new Error("branch_link_readback_unconfirmed");
     clearBranchLinkVerification();
     branchReviewReadSequence += 1;
     showBranchReviewState("none");
     showLinkedBranchRecords(records);
+    recordsPendingLink = context.branchId;
+    selectedBranch06 = {owner: context.owner.profileId, id: context.branchId};
     void refreshJoin769();
-    status.textContent = "선택한 지점의 회원 기록을 연결했습니다.";
+    status.textContent = "선택한 지점에 연결된 회원 기록입니다.";
   } catch {
     if (branchLinkContextCurrent(context)) status.textContent = "연결 상태를 확인하지 못했습니다. 다시 시도해 주세요.";
   } finally {
@@ -394,6 +520,7 @@ function bindBranchLinkEvents() {
     branchLinkRequest = null;
   });
   $("#closeBranchLinkButton")?.addEventListener("click", () => {
+    clearBranchDirectory797();
     branchLinkSelectionRevision += 1;
     branchReviewReadSequence += 1;
     showBranchReviewState("none");
@@ -550,7 +677,10 @@ async function chooseSavedContact769(context) {
     const info=await joinChoices769(context.owner);
     if (!current()) return;
     panel.dataset.saved=info.saved?"yes":"legacy";
-    const option=info.choices.find(item=>item.branchId===context.branchId);
+    const matches=info.choices.filter(item=>item.branchId===context.branchId);
+    if (matches.length>1) throw Error("branch_ambiguous");
+    const option=matches[0];
+    if (option?.status==="unavailable") throw Error("branch_unavailable");
     status.textContent="";
     if (option?.status==="approved") {
       action.disabled=false;
@@ -569,8 +699,12 @@ async function chooseSavedContact769(context) {
   } catch {
     if (current()) {
       action.hidden=false;
-      action.disabled=false;
-      status.textContent="지점 정보를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.";
+      action.disabled=true;
+      panel.hidden=false;
+      panel.replaceChildren(joinButton769("지점 다시 확인","small-button",()=>{
+        if(current()) selectBranchForMemberLink();
+      }));
+      status.textContent="지점 정보를 확인하지 못했습니다.";
     }
   }
 }
@@ -595,6 +729,11 @@ function clearJoinPanels769() {
 }
 
 function resetJoin769() {
+  clearBranchDirectory797();
+  recordsTicketSummary = null;
+  recordsActivityMember = null;
+  recordsTicketRead = null;
+  recordsPendingLink = "";
   selectedBranch06 = null;
   lastLinkedViewM03=null;
   joinRevision769++;
@@ -656,6 +795,8 @@ async function joinChoices769(owner) {
       && typeof row.branchId === "string" && row.branchId && ["none","offer","pending","approved","rejected","unavailable"].includes(row.status))) {
     throw new Error("review_unavailable");
   }
+  if (new Set(meta.choices.map(row=>row.branchId)).size !== meta.choices.length)
+    throw Error("branch_ambiguous");
   return meta;
 }
 
@@ -683,6 +824,7 @@ function presentJoin769(el, entry, owner, current, modal = false) {
           {requireCurrentSession:true,retryAuth:false});
         if (!current()) return;
         if (answer?.branchId !== entry.branchId || answer.status !== "received") throw new Error("review_unavailable");
+        recordsPendingLink = entry.branchId;
         if (modal) {
           selectBranchForMemberLink();
           void refreshJoin769();
@@ -713,6 +855,20 @@ function presentJoin769(el, entry, owner, current, modal = false) {
   }
 }
 
+let recordsPendingLink = "";
+async function refreshRecordsAfterLink(branch) {
+  const owner = phoneVerificationOwner();
+  const member = state.member;
+  const valid = () => member === state.member && memberOwnsSessionProfile(owner) && !document.hidden
+    && (!branch || branch === recordsBranch());
+  if (!valid()) return;
+  await syncMemberTicketsFromServer();
+  if (!valid()) return;
+  await syncMemberLessonsFromServer(null, {force:true});
+  if (valid()) renderActiveMemberView();
+}
+
+
 let selectedBranch06 = null;
 // Only retain the already rendered read-only details. No live ticket or booking authority.
 let lastLinkedViewM03=null;
@@ -738,8 +894,11 @@ function restoreLinkedViewM03(owner,branch,current) {
 
 function linkedRows06(entry, rows) {
   return entry.status === "approved" && rows?.branchId === entry.branchId && rows.status === "linked"
+    && (rows.branch_id === undefined || rows.branch_id === entry.branchId)
     && ["tickets","lessons"].every(key => Array.isArray(rows[key])
-      && rows[key].every(row => row && (row.branchId === undefined || row.branchId === entry.branchId)));
+      && rows[key].every(row => row && typeof row==="object" && !Array.isArray(row)
+        && (row.branchId === undefined || row.branchId === entry.branchId)
+        && (row.branch_id === undefined || row.branch_id === entry.branchId)));
 }
 
 function presentBranch06(packages, owner, current) {
@@ -766,6 +925,7 @@ function presentBranch06(packages, owner, current) {
       if (!next) return;
       selectedBranch06 = {owner:owner.profileId,id:next.branchId};
       presentBranch06(packages,owner,current);
+      void refreshRecordsAfterLink(next.branchId);
       refreshLinkedViewsM03();
     });
     label.append(picker);
@@ -926,9 +1086,17 @@ async function refreshJoin769() {
     else lastLinkedViewM03=null;
     const failure=(selectedFailure || failed[0])?.reason;
     const pending=info.choices.some(x=>x.status==="pending");
+    if (pending && !recordsPendingLink) {
+      const waiting = info.choices.filter(item => item.status === "pending");
+      if (waiting.length === 1) recordsPendingLink = waiting[0].branchId;
+    }
     // "none" can still start a separate identity review, so it cannot certify absence.
     const empty=!failure && !approved.length && !pending && info.choices.length===0;
     joinPaint769={owner,branch,stamp,approved:!selectedFailure && approved.length>0,pending,failure,empty};
+    if (joinPaint769.approved && selectedBranch06?.id && recordsPendingLink === selectedBranch06.id) {
+      recordsPendingLink = "";
+      void refreshRecordsAfterLink(selectedBranch06.id);
+    }
     if (failure) {
       const scope=selectedFailure ? "선택한 지점의 " : approved.length ? "일부 지점의 " : "";
       const reason=failure==="stale-link" ? "회원권 연결이 변경됐습니다. 연결 상태를 확인해 주세요."
@@ -956,6 +1124,8 @@ async function refreshJoin769() {
         lastLinkedViewM03=null;
         clearJoinPanels769();
         root.replaceChildren();root.hidden=true;
+      } else {
+        branchReturn797(owner,current);
       }
       refreshLinkedViewsM03();
     }
@@ -967,6 +1137,14 @@ function attachJoin769() {
   const update=()=>{if (state.profile?.profileCompletedAt && hasLiveMemberSession()) void refreshJoin769();};
   const modal=$("#branchLinkModal");
   const clear08=()=>{
+    ++branchLinkSelectionRevision;
+    ++branchReviewReadSequence;
+    clearBranchDirectory797();
+    showBranchReviewState("none");
+    clearBranchLinkVerification();
+    $("#branchLinkAction").disabled=true;
+    $("#branchLinkStatus").textContent="";
+    recordsTicketSummary = null;
     ++joinRevision769;
     lastLinkedViewM03=null;
     joinPaint769=null;
@@ -980,12 +1158,18 @@ function attachJoin769() {
   const resume08=()=>{
     if (document.hidden || navigator.onLine===false) return;
     update();
-    if (modal && !modal.hidden && $("#branchLinkSelection").value && $("#joinDecision769").dataset.saved!=="legacy") selectBranchForMemberLink();
+    if (modal && !modal.hidden && !branchDirectory797) void openBranchLinkModal();
   };
   if (modal) new MutationObserver(()=>{
-    if (modal.hidden) eraseCheck08($("#joinDecision769"));
+    if (modal.hidden) {
+      clearBranchDirectory797();
+      clearBranchLinkRecords();
+      clearBranchLinkVerification();
+      eraseCheck08($("#joinDecision769"));
+    }
   }).observe(modal,{attributes:true,attributeFilter:["hidden"]});
   window.addEventListener("pagehide",clear08);
+  window.addEventListener("pageshow",event=>{if(event.persisted)resume08();});
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden) clear08();
     else resume08();

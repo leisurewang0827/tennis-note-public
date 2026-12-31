@@ -6994,3 +6994,52 @@ html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status[da
     radial-gradient(circle at 50% 34%, currentColor 4px, transparent 4.5px),
     radial-gradient(ellipse 9px 7px at 50% 82%, currentColor 95%, transparent 100%);
 }
+
+/* C02 C05 · append after tennis-note-coach-app/styles.css */
+#fullScheduleBoard .slots-coach-scope { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:space-between; overflow-wrap:anywhere; }
+#fullScheduleBoard .coach-mobile-segment { min-width:0; max-width:100%; overflow-x:auto; scroll-padding-inline-start:56px; scroll-snap-type:x proximity; }
+#fullScheduleBoard .coach-mobile-lane-board { width:max-content; min-width:100%; }
+#fullScheduleBoard .coach-mobile-lane-head:not(.time) { scroll-snap-align:none start; }
+#fullScheduleBoard :is(.coach-mobile-time-rail,.coach-mobile-coach-lane) { grid-template-rows:var(--origin-tracks,repeat(var(--slot-count,30),44px)); }
+#fullScheduleBoard .coach-mobile-time-rail, #fullScheduleBoard .coach-mobile-lane-head.time { position:sticky; left:0; z-index:3; background:var(--paper,#fff); }
+#fullScheduleBoard .coach-mobile-day { min-height:44px; }
+
+/* Append after coach styles and shared foundation. */
+#todayLessons .board-lesson .coach-outcome,
+.record-lesson-meta .coach-outcome {
+  display: block;
+  grid-column: 1 / -1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  color: inherit;
+}
+#todayLessons .board-lesson:has(.coach-outcome) { height: auto; max-height: none; }
+#memberAdvancedControls > summary, #membersView .member-filter,
+#curriculumSteps :is(.curriculum-filter, .small-button, .favorite-button),
+#todayLessons :is(.today-task-tab, .task-more-button), #memberList [data-coach-roster-retry] { min-height:44px; min-width:44px; }
+#membersView input, #membersView select, #curriculumSteps input { font-size:16px; }
+#coachBrandSplash.is-mode-transition:has(.tn-mode-transition-card) > :is(img,span) { display:none; }
+#fullScheduleBoard div.coach-mobile-slot.off[aria-hidden="true"] { background:var(--paper); border-color:var(--line); }
+#fullScheduleBoard .schedule-period-summary span { white-space:normal; overflow-wrap:anywhere; }
+
+/* C02/C05 sticky time corner and active slot symbol must remain legible
+   when the local schedule theme overrides the shared paper color. */
+#fullScheduleBoard .coach-mobile-lane-head.time { background:#edf6f3; color:#174e43; }
+#fullScheduleBoard .coach-mobile-slot.coach-add-slot.available > span { opacity:1; color:#175747; }
+@media (prefers-color-scheme: dark) {
+  #fullScheduleBoard .coach-mobile-lane-head.time { background:#193734; color:#baebdc; }
+  #fullScheduleBoard .coach-mobile-slot.coach-add-slot.available > span { color:#baebdc; }
+  #fullScheduleBoard div.coach-mobile-slot.off[aria-hidden="true"] { background:#283234; border-color:#425b58; }
+}
+@media (orientation: landscape) and (min-width:660px) and (max-height:480px) {
+  #fullScheduleBoard .coach-week-calendar { padding:6px; gap:4px; }
+  #fullScheduleBoard .schedule-period-summary {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;
+    align-items:center;
+  }
+  #fullScheduleBoard .schedule-period-summary [data-coach-schedule-today] { padding-inline:12px; }
+  #fullScheduleBoard .schedule-filter-row { justify-content:center; }
+}

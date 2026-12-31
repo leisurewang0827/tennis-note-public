@@ -115,6 +115,31 @@ function coachRecordLessonMeta(record = {}) {
   };
 }
 
+// Derive each dimension from its own participant evidence. Never infer a
+// debit from attendance, a coach comment from a reason, or credit from zero.
+function coachOutcomeMarkup(lesson) {
+  if (!lesson?.v2Participants?.length || !lessonAssignedToCurrentCoachForTasks(lesson)) return "";
+  return lesson.v2Participants.map(p => {
+    const final = p.recordStatus === "final";
+    const attendance = final ? ({ absence: "불참", no_show: "노쇼", attended: "출석", completed: "출석", present: "출석" }[p.outcome] || "확인 필요")
+      : p.sameDayAbsence?.status === "pending_approval" ? "불참 승인 대기" : "미확정";
+    const units = Number(p.deductedSessions);
+    const debit = units > 0 && Number.isFinite(units) ? `${units}회`
+      : units === 0 && final && p.deductionRequestedKnown && p.deductionRequested === false ? "없음"
+      : final || p.deductionRequested ? "확인 필요" : "미확정";
+    const absent = ["absence", "no_show"].includes(p.outcome);
+    const feedback = absent && final ? "해당 없음" : String(p.coachComment || "").trim() ? (final ? "작성 완료" : "초안") : "미작성";
+    const credits = (state.makeupEntitlements || []).filter(e => lesson.serverLessonId && p.userId && p.ticketId
+      && e.sourceLessonId === lesson.serverLessonId && e.userId === p.userId && e.ticketId === p.ticketId
+      && (!e.branchId || e.branchId === state.coach?.branchId)
+      && (!e.coachRoleId || e.coachRoleId === currentCoachRoleId()));
+    const makeup = credits.length === 1 ? coachMakeupDisplayState(credits[0]).label
+      : credits.length || absent ? "확인 필요" : lesson.lessonSource === "makeup" ? "보강 수업" : "정보 없음";
+    const who = lesson.v2Participants.length > 1 ? `${p.name || "참가자"} · ` : "";
+    return `<small class="coach-outcome">${escapeHtml(`${who}출결 ${attendance} · 차감 ${debit} · 보강 ${makeup} · 피드백 ${feedback}`)}</small>`;
+  }).join("");
+}
+
 function coachRecordLessonMetaMarkup(record = {}) {
   const meta = coachRecordLessonMeta(record);
   return `
@@ -122,6 +147,7 @@ function coachRecordLessonMetaMarkup(record = {}) {
       <b>${escapeHtml(meta.schedule)}</b>
       <span>${escapeHtml(meta.round)}</span>
       <small>${escapeHtml(meta.ticket)}</small>
+      ${record.serverLessonId ? coachOutcomeMarkup(lessonForRecord(record)) : ""}
     </div>`;
 }
 
@@ -174,6 +200,7 @@ function ownPendingLessonLogs() {
   if (authoritativeIds) {
     return state.lessonLogs.filter((log) => (
       authoritativeIds.has(String(log.serverLessonId || ""))
+      && lessonOutcomeWindowOpen(lessonForRecord(log))
       && !coachRecordProcessingState(log).resolved
       && recordBelongsToCurrentCoach(log)
     ));
@@ -283,6 +310,26 @@ function journalMediaMarkup(log = {}) {
   return `<div class="media-list">${log.mediaNames.map((name) => `<b class="media-chip">${escapeHtml(name)}</b>`).join("")}</div>`;
 }
 
+function coachCompletedRecordSummary(log) {
+  const lesson = log.serverLessonId ? lessonForRecord(log) : null;
+  const participants = lesson?.v2Participants || [];
+  if (participants.length > 1) return { kind: "그룹 수업 기록", detail: "" };
+  if (!participants.length) {
+    return log.serverLessonId ? { kind: "수업 기록", detail: "개인 기록 확인 필요" }
+      : { kind: "수업 기록", detail: log.coachComment || "피드백 미작성" };
+  }
+  const person = participants[0];
+  if (person.recordStatus !== "final") return { kind: "수업 기록", detail: "처리 상태 확인 필요" };
+  if (["absence", "no_show"].includes(person.outcome)) {
+    return { kind: "출결 기록", detail: "" };
+  }
+  if (!["completed", "attended", "present"].includes(person.outcome)) {
+    return { kind: "수업 기록", detail: "출결 확인 필요" };
+  }
+  const detail = String(person.coachComment || "").trim();
+  return { kind: detail ? "수업 피드백" : "수업 기록", detail };
+}
+
 function recordProcessingMarkup() {
   importMemberLessonLogs();
   importPracticeFeedbackRequests();
@@ -290,11 +337,12 @@ function recordProcessingMarkup() {
   const pendingFeedback = ownPendingFeedbackRequests();
   const completedLogs = ownCompletedLessonLogs();
   const completedFeedback = ownCompletedFeedbackRequests();
-  const pendingAuthorityLoading = (state.dataMode === "live" || state.liveProfileId) && !coachPendingAuthorityReady();
+  const pendingAuthorityLoading = (state.dataMode === "live" || state.liveProfileId)
+    && (!state.liveLessonsLoaded || !coachPendingAuthorityReady() || state.scheduleV2SyncError);
   const recordFilter = coachRecordStatusFilter();
   const recordTabs = `
     <div class="record-status-tabs" role="tablist" aria-label="피드백 작성 상태">
-      <button type="button" role="tab" aria-selected="${recordFilter === "pending"}" class="${recordFilter === "pending" ? "is-active" : ""}" data-record-status-filter="pending">처리 필요 <b>${pendingLogs.length + pendingFeedback.length}</b></button>
+      <button type="button" role="tab" aria-selected="${recordFilter === "pending"}" class="${recordFilter === "pending" ? "is-active" : ""}" data-record-status-filter="pending">처리 필요 <b>${pendingAuthorityLoading ? "—" : pendingLogs.length + pendingFeedback.length}</b></button>
       <button type="button" role="tab" aria-selected="${recordFilter === "completed"}" class="${recordFilter === "completed" ? "is-active" : ""}" data-record-status-filter="completed">완료 <b>${completedLogs.length + completedFeedback.length}</b></button>
     </div>`;
   if (recordFilter === "completed") {
@@ -303,8 +351,7 @@ function recordProcessingMarkup() {
         id: log.id,
         member: log.member,
         meta: coachRecordLessonMetaMarkup(log),
-        detail: log.coachComment || "코치 피드백 저장 완료",
-        kind: "수업 피드백",
+        ...coachCompletedRecordSummary(log),
       })),
       ...completedFeedback.map((request) => ({
         id: request.id,
@@ -313,17 +360,17 @@ function recordProcessingMarkup() {
         detail: request.coachFeedback || "코치 답변 완료",
         kind: "운동노트 피드백",
       })),
-    ].slice(0, 12);
+    ];
     return `${recordTabs}
       <section class="record-section">
-        <div class="record-section-title"><strong>완료</strong><small>피드백 저장과 회원권 처리가 끝난 기록을 확인합니다.</small></div>
+        <div class="record-section-title"><strong>완료</strong><small>최근 24시간</small></div>
         <div class="completed-record-list">
           ${completedItems.length ? completedItems.map((item) => `
             <article class="completed-record-row">
               <div><strong>${escapeHtml(item.member || "회원")}</strong><span>${item.kind}</span></div>
               ${item.meta}
-              <p>${escapeHtml(item.detail)}</p>
-            </article>`).join("") : coachEmptyState({ title: "완료된 피드백이 없습니다", reason: "피드백 저장과 회원권 처리가 끝난 기록이 여기에 표시됩니다.", compact: true })}
+              ${item.detail ? `<p>${escapeHtml(item.detail)}</p>` : ""}
+            </article>`).join("") : coachEmptyState({ title: "최근 24시간 동안 완료된 기록이 없습니다", reason: "", compact: true })}
         </div>
       </section>`;
   }
@@ -433,7 +480,7 @@ function recordProcessingMarkup() {
       })
       .join("") || coachEmptyState({
         title: "확인할 수업 기록이 없습니다",
-        reason: "수업이 끝나면 코멘트와 다음 커리큘럼을 등록해 횟수를 차감합니다.",
+        reason: "수업 종료 후 기록할 수 있습니다.",
         action: { label: "오늘 수업 보기", view: "todayView", primary: false },
         compact: true,
       });
@@ -470,21 +517,18 @@ function recordProcessingMarkup() {
         compact: true,
       });
   return `${recordTabs}
-    ${pendingAuthorityLoading ? '<p class="validation-text">서버에서 현재 미처리 수업을 확인하고 있습니다.</p>' : ""}
+    ${pendingAuthorityLoading && !state.scheduleV2SyncError ? '<p role="status">기록할 수업을 확인하고 있습니다.</p>' : ""}
     <section class="record-section">
       <div class="record-section-title">
         <strong>수업 처리</strong>
-        <small>피드백 저장과 회원권 처리가 모두 끝나면 완료됩니다.</small>
+        <small>종료된 담당 수업</small>
       </div>
-      ${lessonMarkup}
+      ${pendingAuthorityLoading && !visibleLogs.length ? "" : lessonMarkup}
     </section>
-    <section class="record-section">
-      <div class="record-section-title">
-        <strong>운동노트 피드백</strong>
-        <small>회원이 올린 사진/영상 운동노트 코멘트를 같은 화면에서 처리합니다.</small>
-      </div>
+    ${visibleFeedback.length ? `<section class="record-section">
+      <div class="record-section-title"><strong>운동노트 피드백</strong></div>
       ${feedbackMarkup}
-    </section>
+    </section>` : ""}
     ${todayTaskToggleButton(allRecordItems, "records")}`;
 }
 

@@ -58,7 +58,7 @@ function renderScheduleEditPanel() {
     const remaining = coachParticipantRemaining(participant, lesson);
     const finalComment = participant.coachComment || participant.coach_comment || "";
     const finalCurriculumId = participant.nextCurriculumId || participant.nextCurriculumSkillLabel || participant.next_curriculum_skill_label || "";
-    const finalCurriculumTitle = participant.nextCurriculumTitle || participant.next_curriculum_title || (finalCurriculumId ? selectedCurriculum(finalCurriculumId)?.title : "");
+    const finalCurriculumTitle = participant.nextCurriculumTitle || participant.next_curriculum_title || (finalCurriculumId ? exactCoachCurriculum(finalCurriculumId)?.title || "교재 확인 필요" : "");
     const sameDayAbsence = participant.sameDayAbsence || null;
     if (sameDayAbsence?.status === "pending_approval") {
       return `
@@ -82,14 +82,15 @@ function renderScheduleEditPanel() {
         </section>`;
     }
     if (finalized) {
-      const outcome = String(participant.outcome || "completed").toLowerCase();
-      const outcomeLabel = outcome === "no_show" ? "노쇼" : outcome === "absence" ? "불참" : "완료";
-      const deducted = Number(participant.deductedSessions ?? participant.deducted_sessions) || 0;
+      const outcome = String(participant.outcome || (lesson.serverLessonId ? "" : "completed")).toLowerCase();
+      const outcomeLabel = outcome === "no_show" ? "노쇼" : outcome === "absence" ? "불참"
+        : outcome === "completed" ? "완료" : "출결 확인 필요";
+      const debitLabel = coachCardDebitLabel([participant]);
       const feedbackEditing = outcome === "completed" && lesson.feedbackRevisionKey === key;
       return `
         <section class="lesson-participant-completion-card lesson-chart-participant is-final ${feedbackEditing ? "is-feedback-editing" : ""}" data-lesson-participant-panel="${escapeHtml(key)}" data-feedback-revision-row="${escapeHtml(key)}" data-user-id="${escapeHtml(participant.userId)}" data-record-updated-at="${escapeHtml(participant.updatedAt || "")}" ${index === 0 ? "" : "hidden"}>
           ${completionParticipants.length > 1 ? `<strong class="lesson-chart-participant-name">${escapeHtml(participant.name || "회원")}</strong>` : ""}
-          <div class="lesson-chart-result-line"><b>${escapeHtml(outcomeLabel)}</b><span>${completionParticipants.length > 1 ? `잔여 ${remaining}회` : `${deducted ? `${deducted}회 차감` : "차감 없음"} · 잔여 ${remaining}회`}</span></div>
+          <div class="lesson-chart-result-line"><b>${escapeHtml(outcomeLabel)}</b><span>${completionParticipants.length > 1 ? `잔여 ${remaining}회` : `${escapeHtml(debitLabel)} · 잔여 ${remaining}회`}</span></div>
           ${outcome === "completed" && feedbackEditing ? `
             <label class="lesson-required-field">
               <span>코치 피드백 <small>횟수는 변경되지 않음</small></span>
@@ -343,7 +344,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
 
 function renderCoachShiftRows(day, segment, policy, dayLessons, coaches, times, lanes, originDay) {
   const count = dayLessons.filter(lesson => lesson.time >= segment.start && lesson.time < segment.end).length;
-  const tracks = lanes?.originTracks?.(times, [originDay], "38px", row => {
+  const tracks = lanes?.originTracks?.(times, [originDay], "44px", row => {
     const lane = coaches.find(coach => String(coach.roleId || coach.id) === row.coach_role_id);
     return lane && !dayLessons.some(lesson => coachFromLesson(lesson, policy).id === lane.id
       && coachLessonOccupiesSlot(lesson, row.original_start_time.slice(0, 5))
@@ -474,8 +475,41 @@ function renderCoachMobileOutsideLessons(day, segments, scheduleLessons, policy)
     }).join("")}</section>`;
 }
 
-function renderCoachMobileSchedule(policy, scheduleLessons) {
-  const selectedDay = selectedCoachScheduleDay();
+// C05/A11: browsing the branch never expands the set of writable roles.
+function coachSlotsScope(policy) {
+  const workspace = scheduleV2CoachWorkspace();
+  const mine = state.scheduleFilter !== "all";
+  const day = selectedCoachScheduleDay();
+  const role = currentCoachRoleId();
+  const own = policy.coaches.find(item => item.roleId === role);
+  return { day, date:coachWeekDateForDay(day), mine, role, own,
+    label:`${workspace?.branch?.name || state.coach?.branchName || "소속 지점"} · ${state.slotsFreeOnly ? "내 빈 시간" : mine ? "내 수업" : "전체 시간표"}` };
+}
+
+function coachSlotsFree(policy, scope) {
+  if (!scope.own || !scope.date || state.scheduleV2SyncError || scheduleV2CoachWorkspace()?.coachOperationReadFailed) {
+    return '<p role="status">내 근무 정보를 다시 확인해 주세요.</p>';
+  }
+  const matches = [];
+  for (const day of scheduleDays) {
+    const date = coachWeekDateForDay(day);
+    if (date < scope.date) continue;
+    const times = coachOperatingWindows(day, { ...policy, coaches:[scope.own] })
+      .flatMap(range => makeCoachStartTimes(range.start, range.end, 10))
+      .filter(time => Date.parse(`${date}T${time}:00+09:00`) > Date.now()
+        && coachSlotAccess(scope.own, day, time, 20, policy).allowed);
+    if (times.length) matches.push({day,date,times});
+  }
+  if (!matches.length) return '<p role="status">선택일부터 이번 주에 등록할 수 있는 내 빈 시간이 없습니다.</p>';
+  return `<p>다음 가능일 ${matches[0].date} · 20분 기준</p>` + matches.map(({ date, day, times }) =>
+    `<section><strong>${coachScheduleDateLabel(day)} ${day}요일</strong>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-block:8px">${times.map(time =>
+      `<button type="button" class="small-button" style="min-height:44px" data-coach-add-lesson data-date="${date}" data-day="${day}" data-time="${time}" data-coach-role-id="${escapeHtml(scope.role)}">${time < "12:00" ? "오전" : "오후"} ${time}</button>`
+    ).join("")}</div></section>`).join("");
+}
+function renderCoachMobileSchedule(policy, scheduleLessons, scope = coachSlotsScope(policy)) {
+  if (scope.mine) policy = { ...policy, coaches:scope.own ? [scope.own] : [] };
+  const selectedDay = scope.day;
   const mineEmptyState = renderCoachMineEmptyState(policy, scheduleLessons);
   const segments = coachMobileScheduleSegments(selectedDay, policy, scheduleLessons);
   const outsideLessons = renderCoachMobileOutsideLessons(selectedDay, segments, scheduleLessons, policy);
@@ -484,12 +518,14 @@ function renderCoachMobileSchedule(policy, scheduleLessons) {
       <div class="coach-mobile-day-strip" aria-label="날짜 선택">
         ${scheduleDays.map((day) => `<button class="coach-mobile-day ${day === selectedDay ? "is-active" : ""}" type="button" aria-pressed="${day === selectedDay}" data-coach-schedule-day="${day}"><strong>${day}</strong><span>${coachScheduleDateLabel(day)}</span></button>`).join("")}
       </div>
+      <div class="slots-coach-scope">
+      <button class="small-button" type="button" style="min-height:44px" data-slots-free aria-pressed="${Boolean(state.slotsFreeOnly)}">${state.slotsFreeOnly ? "시간표로 돌아가기" : "내 빈 시간만 보기"}</button></div>
       ${renderCoachScheduleOperationNotice(selectedDay)}
       ${policy.shiftDataMissing || state.scheduleV2SyncError ? '<p class="coach-operation-notice" role="status">근무 정보를 확인할 수 없습니다. 시간표를 새로고침해 주세요.</p>' : ""}
-      ${mineEmptyState || (segments.length
+      ${state.slotsFreeOnly ? coachSlotsFree(policy, scope) : mineEmptyState || (segments.length
         ? segments.map((segment, index) => `${index > 0 ? `<div class="coach-mobile-break"><strong>${segments[index - 1].end}~${segment.start}</strong><span>수업 없음</span></div>` : ""}${renderCoachMobileSegment(selectedDay, segment, policy, scheduleLessons)}`).join("")
         : outsideLessons ? "" : `<p class="coach-mobile-empty">${selectedDay}요일은 현재 등록된 운영시간이 없습니다.</p>`)}
-      ${outsideLessons}
+      ${state.slotsFreeOnly ? "" : outsideLessons}
     </div>`;
 }
 
@@ -511,6 +547,15 @@ function renderFullSchedule() {
     return;
   }
   const scheduleFilter = state.scheduleFilter || "mine";
+  const workspace = scheduleV2CoachWorkspace();
+  if ((state.dataMode === "live" || state.liveProfileId)
+      && (!state.liveProfileId || !state.coach?.branchId || !currentCoachRoleId()
+        || workspace?.branchId !== state.coach.branchId
+        || workspace?.actor?.userId !== state.liveProfileId
+        || workspace?.actor?.coachRoleId !== currentCoachRoleId())) {
+    $("#fullScheduleBoard").innerHTML = '<p class="coach-day-schedule-guide" role="status">현재 지점과 담당 권한을 확인 중입니다.</p>';
+    return;
+  }
   if (["mine", "all"].includes(scheduleFilter) && !coachSchedulePolicyReady()) {
     $("#fullScheduleBoard").innerHTML = `
       <section class="tn-empty-state coach-schedule-policy-loading" role="status" aria-live="polite">
@@ -523,6 +568,7 @@ function renderFullSchedule() {
   const policy = loadCoachSchedulePolicy();
   const weekIndex = activeWeekIndex();
   const week = activeScheduleWeek();
+  const scope = ["mine", "all"].includes(scheduleFilter) ? coachSlotsScope(policy) : null;
   const originsUnavailable = coachScheduleV2WorkspaceCache?.originWeek === week.startDate
     && !Array.isArray(coachScheduleV2WorkspaceCache.originRows);
   const sourceLessons = weekLessons();
@@ -535,19 +581,21 @@ function renderFullSchedule() {
     ? renderCoachRequestTimeline(lessonsForWeek)
     : scheduleFilter === "feedback"
       ? renderCoachFeedbackScheduleList(lessonsForWeek)
-      : renderCoachMobileSchedule(policy, lessonsForWeek);
+      : renderCoachMobileSchedule(policy, lessonsForWeek, scope || undefined);
   const scheduleGuide = scheduleFilter === "makeupChange"
     ? "승인할 요청, 시간을 정할 보강, 처리 완료 내역을 날짜·시간순으로 확인합니다."
     : scheduleFilter === "feedback"
       ? "피드백을 작성해야 하는 내 수업만 날짜·시간순으로 표시합니다."
-      : "빈칸을 눌러 등록하고, 수업을 눌러 변경·완료·피드백을 확인하세요.";
+      : state.slotsFreeOnly ? "선택일부터 이번 주까지 내 근무시간만 표시합니다."
+      : scheduleFilter === "all" ? "다른 코치의 수업은 읽기 전용입니다."
+      : "내 근무시간의 빈칸에서 수업을 등록할 수 있습니다.";
   $("#fullScheduleBoard").innerHTML = `
     <div class="coach-week-calendar">
       <div class="coach-week-controls">
         <button class="small-button schedule-week-arrow" type="button" data-change-week="-1" ${weekIndex <= coachScheduleMinWeekOffset ? "disabled" : ""} aria-label="이전 주" title="이전 주">&lt;</button>
         <div class="schedule-period-summary">
-          <strong>${week.label}</strong>
-          <span>${week.range} · ${fullScheduleFilterLabel(scheduleFilter)}</span>
+          <strong>${scope ? escapeHtml(`${scope.date} (${scope.day})`) : week.label}</strong>
+          <span>${escapeHtml(scope ? scope.label : `${week.range} · ${fullScheduleFilterLabel(scheduleFilter)}`)}</span>
           <button class="small-button" type="button" data-coach-schedule-today>오늘</button>
         </div>
         <button class="small-button schedule-week-arrow" type="button" data-change-week="1" ${weekIndex >= coachScheduleMaxWeekOffset ? "disabled" : ""} aria-label="다음 주" title="다음 주">&gt;</button>
@@ -566,6 +614,11 @@ function renderFullSchedule() {
     <p class="coach-day-schedule-guide">${scheduleGuide}</p>
     ${originsUnavailable ? '<p class="coach-day-schedule-guide" role="status">변경·취소 이력을 불러오지 못했습니다. 새로고침해 주세요.</p>' : ""}
     ${scheduleContent}`;
+  $("#fullScheduleBoard").querySelector("[data-slots-free]")?.addEventListener("click", () => {
+    state.slotsFreeOnly = !state.slotsFreeOnly;
+    renderFullSchedule();
+    $("#fullScheduleBoard").querySelector("[data-slots-free]")?.focus();
+  });
 }
 
 function markCoachPendingChangeLessons(lessons) {

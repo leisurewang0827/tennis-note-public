@@ -3,14 +3,17 @@ function branchTicketEmpty769() {
   if (state.dataMode==="live") {
     const sync=state.ticketSyncStatus;
     if (sync?.tone==="alert" || /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(sync?.text || ""))
-      return {title:"회원권을 불러오지 못했습니다",reason:"연결 상태를 확인한 뒤 다시 열어 주세요.",check:true};
+      return {title:"회원권 조회 실패",reason:[recordsPreviousCount(),"회원권을 다시 확인해 주세요."].filter(Boolean).join(" · "),check:true};
     if (/회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(sync?.text || ""))
       return {title:"회원권을 확인하고 있습니다",reason:"확인이 끝나면 이용 가능한 수업이 표시됩니다.",check:true};
+    if ((state.liveTickets || []).some(t => window.TennisNoteTicketState?.classify?.(t)?.state === "unknown"))
+      return {title:"회원권 상태 확인 필요",reason:"이용 기간과 횟수를 다시 확인해 주세요.",check:true};
     const linked=typeof memberLinkedRecordStateM03==="function" ? memberLinkedRecordStateM03() : "unconfirmed";
     if(linked!=="empty"){
       const [title,reason]=({
         loading:["기존 회원권 확인 중","잠시만 기다려 주세요."],
-        error:["기존 회원권 확인 필요","기존 기록에서 다시 확인해 주세요."],
+        error: [typeof joinPaint769 !== "undefined" && joinPaint769?.failure === "stale-link"
+          ? "회원권 연결 실패" : "기존 기록 조회 실패","기존 회원권을 다시 확인해 주세요."],
         pending:["회원권 연결 승인 대기 중","지점에서 승인하면 수업 기록을 확인할 수 있습니다."],
         linked:["기존 회원권 연결됨","연결된 기록에서 수업과 잔여 횟수를 확인해 주세요."],
         unconfirmed:["회원권 연결 확인 필요","내 정보에서 이용 지점과 회원권 연결을 확인해 주세요."]
@@ -56,13 +59,15 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
   const syncMessage = state.ticketSyncStatus?.text || "";
   const checking = state.dataMode === "live" && /회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(syncMessage);
   const checkFailed = state.dataMode === "live"
-    && /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(syncMessage);
+    && (state.ticketSyncStatus?.tone === "alert" || /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(syncMessage));
   if (checking || checkFailed) {
     return `
       <section class="member-ticket-summary" aria-label="회원권 상태">
         <div class="member-ticket-summary-copy">
           <span>회원권 상태</span>
-          <strong role="status">${escapeHtml(checkFailed ? "회원권 확인 필요" : "회원권 확인 중")}</strong>
+          <strong role="status">${escapeHtml(branchTicketEmpty769().title)}</strong>
+          <small>${escapeHtml(branchTicketEmpty769().reason)}</small>
+          ${checkFailed ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
         </div>
       </section>`;
   }
@@ -170,7 +175,7 @@ function renderTickets() {
     ? earliestExpiry ? `가장 빠른 만료 ${earliestExpiry}` : "회원권별 이용 기간 확인"
     : liveTicket?.expiresOn
       ? `${liveTicket.startsOn || "시작일 확인"} ~ ${liveTicket.expiresOn}`
-      : "회원권 구매 또는 관리자 충전 필요";
+      : "이용 기간 확인 필요";
   const lowTicket = currentTickets.some((ticket) => Number(ticket.remaining) <= 2);
   const needsTicket = !liveTicket;
   const upcoming = upcomingMemberLessons(2);
@@ -187,7 +192,8 @@ function renderTickets() {
     $("#followingLessonDate").textContent = [nextCoach, following ? `다음 ${following}` : ""].filter(Boolean).join(" · ");
   }
   if ($("#ticketOverview")) {
-    $("#ticketOverview").innerHTML = `
+    $("#ticketOverview").innerHTML = needsTicket
+      ? `<article class="ticket-card"><strong>${escapeHtml(emptySummary.title)}</strong><small>${escapeHtml(emptySummary.reason)}</small></article>` : `
       <article class="ticket-card primary">
         <span>${escapeHtml(ticketTitle)}</span>
         <strong>${remaining}회 남음</strong>
@@ -200,12 +206,11 @@ function renderTickets() {
       </article>
       <article class="ticket-card ${lowTicket ? "alert" : ""}">
         <span>재등록</span>
-        <strong>${needsTicket ? "구매 필요" : lowTicket ? "알림 필요" : "아직 여유"}</strong>
-        <small>${needsTicket ? "회원권 구매 또는 관리자 충전" : lowTicket ? "결제 요청 가능" : "2회 이하부터 알림"}</small>
+        <strong>${lowTicket ? "잔여 2회 이하" : "이용 중"}</strong>
       </article>`;
   }
   if ($("#renewalPolicyPanel")) {
-    $("#renewalPolicyPanel").innerHTML = `
+    $("#renewalPolicyPanel").innerHTML = needsTicket ? "" : `
       <article class="renewal-card ${lowTicket ? "alert" : ""}">
         <div>
           <span>재등록 기준</span>
@@ -233,14 +238,16 @@ function renderTickets() {
       return `
         <article class="lesson-status-card ${confirmed ? "done" : "wait"}">
           <div>
-            <strong>${log.lessonLabel} 수업 진행</strong>
-            <span>${log.content}</span>
-            <small>${log.journalDate || ""} · ${confirmed ? "코치 코멘트 운동일지 등록됨" : "피드백 등록중"}</small>
+            <strong>${escapeHtml(log.lessonLabel || "수업")}</strong>
+            <span>${escapeHtml(log.content || "")}</span>
+            <small>${escapeHtml(log.journalDate || "")} · ${confirmed ? "피드백 등록됨" : "피드백 등록중"}</small>
+            <small>${escapeHtml(recordsUsageLabel(log))}</small>
           </div>
           <div class="lesson-status-actions">
+            ${log.id ? `<button class="small-button" type="button" data-records-inquiry="${escapeHtml(log.id)}">이용 횟수 문의</button>` : ""}
             ${
               confirmed
-                ? `<button class="small-button" type="button" data-open-journal-detail="${log.id}">코치 코멘트 확인</button>`
+                ? `<button class="small-button" type="button" data-open-journal-detail="${escapeHtml(log.id)}">코치 코멘트 확인</button>`
                 : `<button class="small-button" type="button" disabled>피드백 등록중</button>`
             }
           </div>
@@ -248,12 +255,38 @@ function renderTickets() {
     })
     .join("") || memberEmptyState({
       title: "수업 이용내역이 없습니다",
-      reason: "완료된 수업과 회원권 차감 내역이 여기에 표시됩니다.",
+      reason: "이용한 수업이 없습니다.",
       action: { label: "시간표 보기", homeAction: "makeup", primary: false },
       compact: true,
     });
   renderListPager("ticketHistoryPager", "ticket", ticketPage, ticketItems.length);
 }
+
+function recordsUsageLabel(log) {
+  const confirmed = memberTicketSessionSnapshot(log);
+  if (confirmed?.confirmed && confirmed.snapshot) {
+    return `사용 ${confirmed.snapshot.participantDeductedSessions}회 · 수업 후 잔여 ${confirmed.snapshot.remainingAfter}회`;
+  }
+  const count = log.deductedSessions;
+  const usage = count != null && count !== "" && Number.isFinite(Number(count))
+    ? `사용 ${Number(count)}회` : log.ticketDeducted ? "차감됨" : "사용 횟수 확인 필요";
+  const round = log.sessionRoundLabel || confirmed?.label;
+  return [usage, round].filter(Boolean).join(" · ");
+}
+
+function recordsTicketTerms(ticket) {
+  const rules = [
+    ticket.total > 0 && `총 ${ticket.total}회`,
+    ticket.startsOn && `시작 ${ticket.startsOn}`, ticket.expiresOn && `만료 ${ticket.expiresOn}`,
+    ticket.frequencyPerWeek > 0 && `주 ${ticket.frequencyPerWeek}회`,
+    ticket.maxSessionsPerDay > 0 && `하루 최대 ${ticket.maxSessionsPerDay}회`,
+    ticket.maxSessionsPerWeek > 0 && `주 최대 ${ticket.maxSessionsPerWeek}회`,
+    ticket.maxBookingDaysPerWeek > 0 && `주 최대 ${ticket.maxBookingDaysPerWeek}일 예약`
+  ].filter(Boolean);
+  return rules.length ? `<details class="records-terms"><summary>상세 조건</summary>
+    <p>${escapeHtml(rules.join(" · "))}</p></details>` : "";
+}
+
 
 function renderCurrentTicketPanel() {
   const target = $("#currentTicketPanel");
@@ -261,7 +294,7 @@ function renderCurrentTicketPanel() {
   const currentTickets = currentLiveTickets();
   const upcomingTickets = upcomingLiveTickets();
   const refundHeldTickets = refundHeldLiveTickets();
-  const demoTicket = !currentTickets.length && !upcomingTickets.length && !refundHeldTickets.length ? currentHoldingTicket() : null;
+  const demoTicket = state.dataMode !== "live" && !currentTickets.length && !upcomingTickets.length && !refundHeldTickets.length ? currentHoldingTicket() : null;
   const visibleTickets = [...currentTickets, ...refundHeldTickets, ...upcomingTickets];
   if (demoTicket) visibleTickets.push(demoTicket);
   const currentTicketIds = new Set(currentTickets.map((ticket) => String(ticket.id || "")));
@@ -270,6 +303,32 @@ function renderCurrentTicketPanel() {
   const previousTicket = lifecycle === "returning" ? latestPreviousMembershipTicket() : null;
   const otherTickets = visibleTickets.slice(1);
   const emptyState = !primaryTicket ? branchTicketEmpty769() : null;
+  const blocked = state.dataMode === "live" && (state.ticketSyncStatus?.tone === "alert"
+    || /회원권 확인 중/.test(state.ticketSyncStatus?.text || "") || Boolean(emptyState?.check));
+  const heading = $("#shopView .section-title h2");
+  if (heading) heading.textContent = "내 회원권";
+  const browser = $("#membershipProductBrowser");
+  const summary = $("#currentMembershipDetails > summary span");
+  if (summary) summary.textContent = blocked ? "회원권 확인" : "현재 회원권·연장";
+  // Historical links do not issue live rights. Keep deliberate shopping available
+  // after a confirmed read, including a staff profile outside the member link flow.
+  const linked = state.dataMode === "live" ? memberLinkedRecordStateM03() : "";
+  const explicitOnly = blocked && state.ticketSyncStatus?.tone !== "alert"
+    && !/확인 중|^로그인 후/.test(state.ticketSyncStatus?.text || "") && !primaryTicket
+    && (linked === "linked" || (linked === "unconfirmed" && ["coach","admin"].includes(state.member?.role)))
+    && !(state.liveTickets || []).length;
+  if (browser) {
+    browser.toggleAttribute("data-records-review", blocked && !explicitOnly);
+    const buy = browser.querySelector('[data-open-purchase-flow="new_purchase"]');
+    if (buy) {
+      buy.classList.toggle("primary-button", !explicitOnly);
+      buy.classList.toggle("small-button", explicitOnly);
+    }
+  }
+  const details = $("#currentMembershipDetails");
+  if (blocked && details) details.open = true;
+  const filter = $("#membershipProductFilterDetails");
+  if (filter) filter.hidden = !$("#membershipProductFilters")?.querySelector("button[data-membership-filter]");
   const primaryCard = primaryTicket
     ? membershipTicketCard(primaryTicket, { currentTicketIds, primary: true })
     : previousTicket && !emptyState.check
@@ -283,17 +342,17 @@ function renderCurrentTicketPanel() {
   const otherTicketList = otherTickets.length
     ? `<details class="membership-other-tickets" ${currentTickets.length > 1 ? "open" : ""}>
         <summary>${currentTickets.length > 1 ? "함께 사용 중인" : "다른"} 회원권 ${otherTickets.length}개</summary>
-        <div>${otherTickets.map((ticket) => membershipTicketCard(ticket, { currentTicketIds, compact: true })).join("")}</div>
+        <div>${otherTickets.map((ticket) => membershipTicketCard(ticket, { currentTicketIds, compact: true }) + recordsTicketTerms(ticket)).join("")}</div>
       </details>`
     : "";
   const primaryAction = primaryTicket
     ? primaryTicket.refundHoldId
       ? '<button class="primary-button" type="button" disabled>환불 송금 대기</button>'
-      : `<button class="primary-button" type="button" data-renew-ticket="${escapeHtml(primaryTicket.id || "")}">연장</button>`
+      : blocked ? "" : `<button class="primary-button" type="button" data-renew-ticket="${escapeHtml(primaryTicket.id || "")}">연장</button>`
     : emptyState.check ? "" : previousTicket
       ? `<button class="primary-button" type="button" data-reregister-ticket="${escapeHtml(previousTicket.id || "")}">재등록</button>`
       : '<button class="primary-button" type="button" data-open-purchase-flow="new_purchase">등록</button>';
-  const secondaryAction = primaryTicket
+  const secondaryAction = blocked ? "" : primaryTicket
     ? primaryTicket.refundHoldId
       ? ""
       : '<button class="small-button membership-secondary-action" type="button" data-open-purchase-flow="add_coach">다른 코치·이용권 추가</button>'
@@ -302,6 +361,8 @@ function renderCurrentTicketPanel() {
       : "";
   target.innerHTML = `
     ${primaryCard}
+    ${primaryTicket ? recordsTicketTerms(primaryTicket) : ""}
+    ${state.ticketSyncStatus?.tone === "alert" ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
     <div class="membership-action-row ${primaryTicket ? "has-ticket" : "is-empty"}">
       ${primaryAction}
       ${secondaryAction}

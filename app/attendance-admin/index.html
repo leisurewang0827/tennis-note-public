@@ -44,10 +44,12 @@
     <link rel="stylesheet" href="./styles.css?v=14c46d9194308934" />
     <link rel="stylesheet" href="./coach-handover.css?v=0544c4a08cd4" />
     <link rel="stylesheet" href="./group-to-personal.css?v=2322fbb65c9febdc" />
-    <link rel="stylesheet" href="./schedule-v2-admin.css?v=593b02b90b67ef36" />
+    <link rel="stylesheet" href="./schedule-v2-admin.css?v=efd44bca242b212f" />
     <link rel="stylesheet" href="./shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="./shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
       <link rel="stylesheet" href="./shared/tennisnote-payment-activity.css?v=payment-policy-1" />
+    <link rel="stylesheet" href="./A01-A20-admin-desk.css?v=b1bda470bc88a250" />
+    <link rel="stylesheet" href="./A04-A07-admin-roster.css?v=2cd38ebf6d17c5fe" />
   </head>
   <body>
     <section id="operationsLoginGate" class="operations-login-gate" aria-labelledby="operationsLoginTitle">
@@ -160,34 +162,35 @@
           <div id="dashboardFrontDesk" class="dashboard-front-desk" hidden>
             <button class="primary-button" type="button" data-front-desk="addMemberButton">현장 등록</button>
             <button class="ghost-button" type="button" data-front-desk="openSingleSheetPreviewButton">엑셀 등록</button>
-            <button id="dashboardSales" type="button" data-jump="billing" hidden>
+            <button id="dashboardSales" type="button" hidden>
               <span id="dashboardSalesMonth">회원권 매출</span>
               <strong id="dashboardSalesAmount">확인 중</strong>
             </button>
           </div>
           <div class="metric-grid is-loading" data-dashboard-group="metrics" aria-busy="true">
-            <button class="metric-card" type="button" data-jump="schedule" data-schedule-today data-dashboard-widget="metric-lessons" style="text-align: left">
+            <button class="metric-card" type="button" data-dashboard-widget="metric-lessons" style="text-align: left">
               <span>오늘 수업</span>
               <strong id="metricLessons">—</strong>
               <small>최신 자료를 불러오는 중</small>
             </button>
-            <button class="metric-card warning" type="button" data-jump="schedule" data-dashboard-widget="metric-changes" style="text-align: left">
+            <button class="metric-card warning" type="button" data-dashboard-widget="metric-changes" style="text-align: left">
               <span>변경 승인</span>
               <strong id="metricMakeups">—</strong>
               <small>최신 자료를 불러오는 중</small>
             </button>
-            <button class="metric-card accent" type="button" data-jump="notes" data-dashboard-widget="metric-records" style="text-align: left">
-              <span>기록/차감 대기</span>
+            <button class="metric-card accent" type="button" data-dashboard-widget="metric-records" style="text-align: left">
+              <span>기록·차감 오류</span>
               <strong id="metricNotes">—</strong>
               <small>최신 자료를 불러오는 중</small>
             </button>
-            <button class="metric-card calm" type="button" data-jump="billing" data-dashboard-widget="metric-payments" style="text-align: left">
-              <span>결제 대기</span>
+            <button class="metric-card calm" type="button" data-dashboard-widget="metric-payments" style="text-align: left">
+              <span>결제 확인</span>
               <strong id="metricBilling">—</strong>
               <small>최신 자료를 불러오는 중</small>
             </button>
           </div>
 
+          <section id="deskList" class="panel" aria-label="대시보드 상세" hidden></section>
           <section class="admin-today-grid" aria-label="오늘 운영 처리판" data-dashboard-group="operations">
             <article class="panel today-command-panel" data-dashboard-widget="tasks">
               <div class="panel-heading">
@@ -944,12 +947,16 @@
           </div>
           <div class="billing-settings-actions" aria-label="결제 설정">
             <button id="openOnsitePaymentButton" class="primary-button" type="button">현장 수납 등록</button>
-            <button id="openProductSettingsButton" class="ghost-button" type="button">상품·할인 설정</button>
+            <button id="openProductSettingsButton" class="ghost-button" type="button">상품 설정</button>
+            <button id="deskDiscountShortcut" class="ghost-button" type="button">할인권 설정</button>
           </div>
           <section class="panel payment-queue-panel" aria-label="결제 처리 단계">
             <div class="panel-heading">
               <h2>결제 처리 단계</h2>
               <div class="segmented-control billing-status-tabs" role="group" aria-label="결제 상태">
+                <button class="segment" type="button" data-billing-filter="pending">결제 확인 전체 <span data-billing-count="pending">0</span></button>
+                <button class="segment" type="button" data-billing-filter="refundPending" hidden>취소·환불 미처리 <span data-billing-count="refundPending">0</span></button>
+                <button class="segment" type="button" data-billing-filter="sales" hidden>매출 귀속 <span data-billing-count="sales">0</span></button>
                 <button class="segment" type="button" data-billing-filter="deposit">입금 확인 필요 <span data-billing-count="deposit">0</span></button>
                 <button class="segment" type="button" data-billing-filter="undated" hidden>입금 날짜 확인 필요 <span data-billing-count="undated">0</span></button>
                 <button class="segment is-active" type="button" data-billing-filter="action">확인 필요 <span data-billing-count="action">0</span></button>
@@ -963,9 +970,14 @@
             <section class="panel table-panel payment-sheet-panel">
               <div class="panel-heading">
                 <div><h2>결제 확인·승인</h2></div>
-                <button class="ghost-button" type="button" id="syncServerPaymentsButton">서버 결제 새로고침</button>
+                <button class="ghost-button" type="button" id="syncServerPaymentsButton">결제 내역 새로고침</button>
               </div>
               <div id="serverPaymentSyncStatus" class="payment-sync-status"></div>
+              <p id="deskBillingScope" role="status"></p>
+              <details class="desk-help"><summary>수납·환불 집계 기준</summary>
+                선택한 목록 전체에서 주문별로 한 번만 계산합니다. 취소는 0원, 환불은 확인된 환불액만 뺍니다.
+                공동 주문은 각 납부 내역을 봅니다. 입금 확인과 회원권 발급, 시간표 배정은 따로 확인하세요.
+              </details>
               <table class="payment-sheet-table">
                 <thead>
                   <tr>
@@ -1045,6 +1057,7 @@
               <nav id="coachSettlementPreviewPager" class="dashboard-pager" aria-label="코치 정산 목록 페이지" hidden></nav>
               <section id="adminSettlementHistory" class="admin-settlement-history" aria-label="월 정산 확정 이력" aria-busy="false">
                 <h3>확정 이력 조회</h3>
+                <details class="desk-help"><summary>정산 기준</summary>선택한 지점·월·코치의 수업별 적용 기준을 확인하세요. 미리보기와 확정 이력, 지급 기록은 각각 다릅니다.</details>
                 <div class="admin-settlement-history-controls">
                   <label for="adminSettlementHistoryCoach">대상 코치</label>
                   <select id="adminSettlementHistoryCoach"><option value="">코치 선택</option></select>
@@ -1117,15 +1130,15 @@
             <article class="billing-action-card">
               <span>피드·작성</span>
               <strong id="recordFeedbackCount">0건</strong>
-              <small>정상 미작성·초안·회원 운동일지</small>
+              <small>미작성·임시저장·회원 운동일지</small>
             </article>
             <article class="billing-action-card">
-              <span>차감 완료</span>
+              <span>처리 완료</span>
               <strong id="recordDoneCount">0건</strong>
-              <small>회원권 횟수 반영 완료</small>
+              <small>차감 여부는 기록별로 확인</small>
             </article>
             <article class="billing-action-card">
-              <span>실제 오류</span>
+              <span>오류·연결 점검</span>
               <strong id="recordIssueCount">0건</strong>
               <small>완료 기록·차감·회원권 연결 불일치</small>
             </article>
@@ -1141,8 +1154,8 @@
             <div class="segmented-control compact-segments" role="group" aria-label="기록 상태">
               <button class="segment is-active" type="button" data-record-filter="pending">운영 요청</button>
               <button class="segment" type="button" data-record-filter="feedback">피드·작성</button>
-              <button class="segment" type="button" data-record-filter="done">차감 완료</button>
-              <button class="segment" type="button" data-record-filter="issue">실제 오류</button>
+              <button class="segment" type="button" data-record-filter="done">처리 완료</button>
+              <button class="segment" type="button" data-record-filter="issue">오류·연결 점검</button>
             </div>
             <div class="record-filter-bar" aria-label="기록 상세 필터">
               <label class="record-search-field">
@@ -1430,7 +1443,8 @@
 
             <div class="membership-settings-switcher settings-tab-panel" data-settings-panel="membership">
               <div class="segmented-control" role="tablist" aria-label="회원권 설정 구역">
-                <button class="segment is-active" type="button" role="tab" aria-selected="true" data-membership-section="products">회원권·정책</button>
+                <button class="segment is-active" type="button" role="tab" aria-selected="true" data-membership-section="products">상품</button>
+                <button class="segment" type="button" role="tab" aria-selected="false" data-membership-section="policies">변경·취소 정책</button>
                 <button class="segment" type="button" role="tab" aria-selected="false" data-membership-section="discounts">할인권</button>
               </div>
             </div>
@@ -1671,7 +1685,7 @@
               <div id="notificationPolicySettings" class="notification-policy-settings"></div>
             </section>
 
-            <section class="panel policy-version-panel settings-tab-panel" data-settings-panel="operation" data-membership-panel="products">
+            <section class="panel policy-version-panel settings-tab-panel" data-settings-panel="membership" data-membership-panel="policies">
               <div class="panel-heading compact-heading">
                 <h2>적용 정책</h2>
                 <span class="source-pill">현재 적용</span>
@@ -1690,7 +1704,7 @@
               <div id="policyGuideCards" class="policy-guide-grid"></div>
             </section>
 
-            <section class="panel holding-policy-panel settings-tab-panel" data-settings-panel="operation" data-membership-panel="products">
+            <section class="panel holding-policy-panel settings-tab-panel" data-settings-panel="membership" data-membership-panel="policies">
               <div class="panel-heading compact-heading">
                 <h2>홀딩 정책</h2>
                 <span class="source-pill">관리자 수정</span>
@@ -1698,7 +1712,7 @@
               <div id="holdingPolicySettings" class="holding-policy-settings"></div>
             </section>
 
-            <section class="panel refund-policy-panel settings-tab-panel" data-settings-panel="operation" data-membership-panel="products">
+            <section class="panel refund-policy-panel settings-tab-panel" data-settings-panel="membership" data-membership-panel="policies">
               <div class="panel-heading compact-heading">
                 <h2>환불 정책</h2>
                 <span class="source-pill">관리자 수정</span>
@@ -2330,7 +2344,7 @@
     <script src="./shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script src="./shared/tennisnote-curriculum-search.js?v=1.0.634"></script>
     <script src="./shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script src="../shared/tennisnote-release.js?v=1.0.797"></script>
+    <script src="../shared/tennisnote-release.js?v=1.0.807"></script>
     
     <script src="./shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script src="./shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -2347,43 +2361,44 @@
     <script src="./catalog.js?v=1.0.634"></script>
     <script src="./settings.js?v=1.0.634"></script>
     <script src="./domain/values.js?v=1.0.634"></script>
-    <script src="./domain/lessons.js?v=1.0.634"></script>
-    <script src="./domain/billing.js?v=4101283d7fa18d71"></script>
+    <script src="./domain/lessons.js?v=3b3ddc157b736b2b"></script>
+    <script src="./domain/billing.js?v=bf0706ea21e0b3c1"></script>
     <script src="./domain/tickets.js?v=1.0.634"></script>
     <script src="./domain/coaches.js?v=285c8ed3eb330fea"></script>
     <script src="./domain/schedule.js?v=1.0.634&amp;admin=20261213-01"></script>
-    <script src="./domain/payment.js?v=1.0.634"></script>
+    <script src="./domain/payment.js?v=a685d861107688cb"></script>
     <script src="./domain/policy.js?v=1.0.634"></script>
     <script src="./domain/record.js?v=1.0.634"></script>
-    <script src="./domain/members.js?v=1.0.634"></script>
-    <script src="./domain/common.js?v=6766c73e11a638ee"></script>
-    <script src="./events/billing.js?v=1.0.634"></script>
+    <script src="./domain/roster-table.js?v=40fcfa95ca522ddf"></script>
+    <script src="./domain/members.js?v=6b4cc593b38b9f29"></script>
+    <script src="./domain/common.js?v=4bae7cd785540d01"></script>
+    <script src="./events/billing.js?v=6c3ea7c0e31d71b0"></script>
     <script src="./events/common.js?v=1.0.634"></script>
     <script src="./events/data.js?v=1.0.634"></script>
-    <script src="./events/delegated.js?v=90db2360c3b763e1&amp;admin=20261213-01"></script>
-    <script src="./events/members.js?v=1.0.634"></script>
+    <script src="./events/delegated.js?v=9a3caefb238b5e09&amp;admin=20261213-01"></script>
+    <script src="./events/members.js?v=f74f67228b2408e9"></script>
     <script src="./events/notes.js?v=1.0.634"></script>
     <script src="./events/reports.js?v=1.0.634"></script>
     <script src="./events/schedule.js?v=1.0.634"></script>
     <script src="./events/settings.js?v=1.0.634"></script>
-    <script src="./views/billing.js?v=2897fc0f1d47bdc1"></script>
-    <script src="./views/common.js?v=8ac3c7d79d9415fd"></script>
-    <script src="./views/dashboard.js?v=1.0.634"></script>
+    <script src="./views/billing.js?v=2b8f132b78052c05"></script>
+    <script src="./views/common.js?v=402270beb3d7e5ad"></script>
+    <script src="./views/dashboard.js?v=d5cced7c8da6f3aa"></script>
     <script src="./views/data.js?v=1.0.634"></script>
     <script src="./views/makeup.js?v=1.0.634"></script>
-    <script src="./views/members.js?v=9f6b7ad31dc2b7c8"></script>
+    <script src="./views/members.js?v=19d192da8de89ace"></script>
     <script src="./views/notes.js?v=1.0.634"></script>
     <script src="./views/reports.js?v=1.0.634"></script>
     <script src="./views/schedule.js?v=1.0.634&amp;admin=20261213-01"></script>
-    <script src="./views/settings.js?v=d8e8aa178454cf51&amp;handover=e9b3a7b865ad"></script>
+    <script src="./views/settings.js?v=3d23c49eaad42c39&amp;handover=e9b3a7b865ad"></script>
     <script src="./data/billing.js?v=a63453167d1be2eb"></script>
-    <script src="./data/common.js?v=f9656e6a821eb8ee"></script>
-    <script src="./data/member.js?v=e67b6841dd8fd876"></script>
+    <script src="./data/common.js?v=118da827e5341f11"></script>
+    <script src="./data/member.js?v=a5c009da3d3ea23e"></script>
     <script src="./data/schedule.js?v=1.0.634"></script>
-    <script src="./data/settings.js?v=1.0.634"></script>
+    <script src="./data/settings.js?v=456e3658c3143036"></script>
     <script src="./forms/coach.js?v=1.0.634"></script>
     <script src="./forms/common.js?v=1.0.634"></script>
-    <script src="./forms/member.js?v=1.0.634"></script>
+    <script src="./forms/member.js?v=3657411f2428b565"></script>
     <script src="./forms/schedule.js?v=1.0.634"></script>
     <script src="./actions/billing.js?v=1.0.634"></script>
     <script src="./actions/coach.js?v=144211e67b15038a"></script>
@@ -2395,16 +2410,16 @@
     <script src="./actions/settings.js?v=1.0.634"></script>
     <script src="./ui/billing.js?v=c369d3eaa0e10ab8"></script>
     <script src="./ui/common.js?v=1.0.634"></script>
-    <script src="./ui/member.js?v=b3aef937586b154c"></script>
+    <script src="./ui/member.js?v=172d3a07e93c4548"></script>
     <script src="./ui/schedule.js?v=1.0.634-feedback-ux-1"></script>
-    <script src="./ui/settings.js?v=1.0.634"></script>
+    <script src="./ui/settings.js?v=063699f4d93c556f"></script>
     <script src="./storage.js?v=1.0.634"></script>
     <script src="./views/tickets.js?v=da012b2a23a82695"></script>
     <script src="./forms/policy.js?v=1.0.634"></script>
     <script src="./forms/tickets.js?v=1.0.634"></script>
     <script src="./shared/tennisnote-bank-inbox.js?v=325d72a381b5ef0c"></script>
     <script src="./app.js?v=d73c3af70e3e95b6"></script>
-    <script src="./schedule-v2-admin.js?v=b856d64d815b27c9"></script>
+    <script src="./schedule-v2-admin.js?v=cbb2cbb1210d7c6f"></script>
     
     
   </body>

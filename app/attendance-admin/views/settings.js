@@ -9,6 +9,12 @@ function renderOperationsLoginGate() {
   const shell = $("#adminAppShell");
   if (!gate || !shell) return;
   const ready = operationsAccessReady();
+  const scope = ready && (deskList || deskNav.length) ? deskScope() : "";
+  const staleHistory = !adminImportAuthState.loading && deskNav.some(entry => !scope || entry.scope !== scope);
+  if (!ready || (deskList && deskList.context !== scope) || staleHistory) {
+    deskClearList();
+    deskNav.length = 0;
+  }
   const restoringSession = Boolean(
     adminImportAuthState.loading
     && window.TennisNoteDataClient?.getSession?.()?.access_token,
@@ -162,7 +168,9 @@ function renderAdminOperations() {
   const summaryFailed = !adminDemoMode && String(state.liveScheduleMessage || "").startsWith("실서버 시간표 확인 실패");
   const summaryReady = adminDemoMode || (state.liveScheduleLoaded && !state.liveScheduleLoading && !summaryFailed);
   const summaryPaymentReady = dashboardSummaryPaymentReady();
-  const sourceTasks = getAdminTasks();
+  const sourceTasks = getAdminTasks().filter(task => task.view !== "billing" || deskReadable("billing"))
+    .map(task => ["긴급","보강","결제오류","수업기록","운동노트"].includes(task.type)
+      ? {...task,tone:"neutral",detail:task.detail.replace("서버 결제","결제")} : task);
   const allTasks = summaryMode ? summarizeAdminTasks(sourceTasks) : sourceTasks;
   const branchMembers = dashboardOperationalMembers();
   const branchCoaches = operationBranchCoaches();
@@ -171,7 +179,7 @@ function renderAdminOperations() {
   taskList.innerHTML = summaryMode && !summaryReady
     ? (summaryFailed ? '<p role="status">자료를 확인하지 못했습니다. 다시 확인해 주세요.</p>' : '<p role="status">자료 확인 중입니다.</p>')
     : summaryMode && tasks.length
-      ? tasks.map((task) => `<article class="ops-card ${escapeHtml(task.tone)}"><div><strong>${escapeHtml(dashboardTaskLabel(task))} ${task.view === "billing" && !summaryPaymentReady ? "확인 필요" : `${task.count}건`}</strong></div><button class="ghost-button" style="min-height: 44px; color: inherit; background: transparent; border: 1px solid var(--line)" type="button" data-jump="${escapeHtml(task.view)}" ${task.type === "결제오류" && task.view === "billing" ? 'data-billing-repair-context="1"' : ""}>확인</button></article>`).join("")
+      ? tasks.map((task) => `<article class="ops-card ${escapeHtml(task.tone)}"><div><strong>${escapeHtml(dashboardTaskLabel(task))} ${task.view === "billing" && !summaryPaymentReady ? "확인 필요" : `${task.count}건`}</strong></div><button class="ghost-button" style="min-height: 44px; color: inherit; background: transparent; border: 1px solid var(--line)" type="button" data-desk-task="${escapeHtml(task.type)}">확인</button></article>`).join("")
     : summaryMode && !adminDemoMode
       ? '<p role="status">확인된 처리 대기가 없습니다. 미확인 자료는 상세에서 확인해 주세요.</p>'
     : tasks.length
@@ -195,6 +203,18 @@ function renderAdminOperations() {
         compact: true,
       });
 
+  const scope = deskScope();
+  taskList.querySelectorAll("[data-desk-task]").forEach(button => {
+    button.onclick = () => {
+      const type = button.dataset.deskTask;
+      const group = sourceTasks.filter(task => task.type === type);
+      const view = group[0]?.view;
+      if (!scope || scope !== deskScope() || !view) return;
+      if (!deskReadable(view) || view === "billing" && !summaryPaymentReady) return setView(view);
+      const rows = group.map(task => ({kind:dashboardTaskLabel(task),title:task.title,detail:task.detail,tab:view}));
+      deskShowList({context:scope,key:"task",rows,stamp:new Date().toLocaleTimeString("ko-KR"),button,view},"");
+    };
+  });
   if (summaryMode && summaryReady && !adminDemoMode && tasks.length) {
     taskList.insertAdjacentHTML("beforeend", '<p role="status">불러온 자료 기준입니다. 자세한 내용은 각 항목에서 확인하세요.</p>');
   }
@@ -256,7 +276,7 @@ function renderAdminOperations() {
       </article>`,
       )
       .join("") +
-    `<article class="work-summary-card warn">
+    `<article class="work-summary-card">
       <span>확인 대기</span>
       <strong>${pendingNotes + feedbacks}건</strong>
       <small>수업기록 ${pendingNotes} · 운동노트 ${feedbacks}</small>
@@ -1046,7 +1066,7 @@ function renderNotificationPolicySettings() {
   const stateLabel = notificationDeliveryState.failed
     ? "오류 확인"
     : notificationDeliveryState.status === "ready"
-      ? "서버 연결"
+      ? "연결됨"
       : notificationDeliveryState.status === "limited"
         ? "기본 확인"
         : "확인 필요";
@@ -1143,7 +1163,7 @@ function renderAdminLayoutSettings() {
     status.textContent = adminLayoutSaveState === "saving"
       ? "저장 중"
       : adminLayoutSaveState === "server"
-        ? "서버 저장"
+        ? "저장 완료"
         : adminLayoutSaveState === "conflict"
           ? "다시 확인 필요"
           : "저장 전";
@@ -1213,7 +1233,8 @@ function renderAdminLayoutSettings() {
 function renderSettingsTabs() {
   if (state.view !== "settings") return;
   const active = ["operation", "membership", "notifications", "coach", "layout", "security"].includes(state.settingsTab) ? state.settingsTab : "operation";
-  const membershipSection = state.membershipSettingsSection === "discounts" ? "discounts" : "products";
+  const membershipSection = ["discounts","policies"].includes(state.membershipSettingsSection)
+    ? state.membershipSettingsSection : "products";
   state.settingsTab = active;
   state.membershipSettingsSection = membershipSection;
   $("#settingsView .settings-grid")?.setAttribute("data-active-tab", active);
@@ -1256,11 +1277,13 @@ function renderServiceReadiness() {
           return `
         <article class="readiness-card">
           <div>
-            <strong>${item.title}</strong>
+            <strong>${escapeHtml(isSupabaseItem ? "장부 연결" : item.title)}</strong>
             ${badge(status, label)}
           </div>
-          <p>${detail}</p>
-          <small>다음: ${next}</small>
+          <details><summary>연결 상세</summary>
+            <p>${escapeHtml(detail)}</p>
+            <small>다음 단계 · ${escapeHtml(next)}</small>
+          </details>
         </article>`;
         },
       )
@@ -1642,9 +1665,10 @@ function renderSupabaseLiveStatus() {
 
   target.innerHTML = `
     <article class="supabase-live-summary ${readiness?.ready ? "is-ready" : "is-setup"}">
-      <strong>${readiness?.ready ? "앱 연결값 준비됨" : "앱 연결값 없음"}</strong>
-      <span>${supabaseLiveState.loading ? "확인 중" : supabaseLiveState.message}</span>
+      <strong>${readiness?.ready ? "연결 설정 완료" : "장부 연결 필요"}</strong>
+      <span>${supabaseLiveState.loading ? "확인 중" : "새로고침으로 연결 상태를 확인하세요."}</span>
     </article>
+    <details><summary>연결 상세</summary><p>${escapeHtml(supabaseLiveState.message || "")}</p>
     ${items
       .map(
         (item) => `
@@ -1657,7 +1681,7 @@ function renderSupabaseLiveStatus() {
         <small>${item.detail}</small>
       </article>`,
       )
-      .join("")}
+      .join("")}</details>
   `;
 }
 
@@ -1691,6 +1715,12 @@ function renderActiveSettingsPanel() {
   if (state.view !== "settings") return;
   switch (state.settingsTab) {
     case "membership":
+      if (state.membershipSettingsSection === "policies") {
+        renderPolicyVersionSettings();
+        renderRefundPolicySettings();
+        renderHoldingPolicySettings();
+        break;
+      }
       renderServiceReadiness();
       break;
     case "notifications":

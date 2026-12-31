@@ -210,6 +210,8 @@ function membershipProductRecommendationScore(product = {}, sourceTicket = null)
 
 function couponProductOfferKey(product = {}) {
   return [
+    product.branchId || "",
+    Number(product.validityDays) || 0,
     Number(product.tickets) || 0,
     Number(product.lessonMinutes) || 0,
     Number(product.groupSize) || 1,
@@ -262,7 +264,7 @@ function membershipProductFacet(product, key) {
 
 function onlinePaymentAmount(product = {}) {
   const quote = membershipPricingQuote(product);
-  if (quote && Number(quote.finalAmount) > 0) return numericValue(quote.finalAmount);
+  if (quote?.eligible === true && Number(quote.finalAmount) > 0) return numericValue(quote.finalAmount);
   return numericValue(product.cardAmount, numericValue(product.listAmount, numericValue(product.amount)));
 }
 
@@ -302,8 +304,9 @@ function purchaseCouponQuote(coupon = {}, product = {}, methodId = state.selecte
   if (!coupon?.id) return null;
   const originalAmount = purchasePaymentBaseAmount(product, methodId);
   const discountAmount = coupon.discountType === "amount"
-    ? Math.round(Number(coupon.discountValue || 0))
+    ? Math.round(Math.max(0, Number(coupon.discountValue || 0)))
     : Math.round(originalAmount * Math.min(100, Math.max(0, Number(coupon.discountValue || 0))) / 100);
+  if (!Number.isSafeInteger(originalAmount)) return null;
   const finalAmount = originalAmount - Math.min(originalAmount, discountAmount);
   if (!Number.isFinite(finalAmount) || finalAmount < 100) return null;
   return { coupon, originalAmount, discountAmount: originalAmount - finalAmount, finalAmount };
@@ -354,4 +357,51 @@ function groupPurchasePayerCount(product = {}) {
   if (Number(product.groupSize) !== 2 || isOneDayMembershipProduct(product)) return 1;
   const mode = membershipPricingQuote(product)?.mode || state.groupAccount?.paymentMode || "separate";
   return ["representative", "alternate"].includes(mode) ? 2 : 1;
+}
+
+// A preview must use the same coupon rule as selecting that method, without changing the draft.
+function purchasePricePreview(product, methodId) {
+  const flow = purchaseFlowState();
+  const selected = flow.productId === product.id && state.selectedPaymentMethod === methodId;
+  const base = purchasePaymentBaseAmount(product, methodId);
+  const discount = selected && flow.discountSelectionMode === "manual"
+    ? purchaseDiscountQuote(product, methodId) : bestPurchaseDiscountCoupon(product, methodId);
+  const count = groupPurchasePayerCount(product);
+  const total = base * count - (discount?.discountAmount || 0);
+  const pair = Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product);
+  const pairValid = !pair || (base >= 100 && base <= 2_000_000_000 && total <= 2_000_000_000);
+  return { base, count, discount, total, valid: pairValid && Number.isSafeInteger(total) && total > 0
+    && (methodId !== "naverpay" || total >= 100) };
+}
+
+function purchaseUnitText(amount, count) {
+  if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isInteger(count) || count < 1) return "";
+  return `1회 ${amount % count ? "약 " : ""}${formatWon(Math.round(amount / count))}`;
+}
+
+function purchaseTermText(product) {
+  const count = Number(product.tickets);
+  const weeks = Number(product.termWeeks);
+  const days = product.validityRecorded === false ? 0 : Number(product.validityDays);
+  return [count > 0 ? `총 ${count}회` : "횟수 확인 필요",
+    product.lessonMinutes > 0 && `${Number(product.lessonMinutes)}분`,
+    weeks > 0 && `수업 ${weeks}주`,
+    days > 0 ? `유효 ${days}일` : "유효기간 확인 필요"].filter(Boolean).join(" · ");
+}
+
+function purchaseAmountText(product, methodId, total) {
+  if (!(total > 0)) return "금액 확인 필요";
+  const pair = Number(product.groupSize) === 2 && !isOneDayMembershipProduct(product);
+  const combined = pair && groupPurchasePayerCount(product) === 2;
+  const basis = combined ? "2인 합계" : pair ? "1인 결제" : "총";
+  const unit = purchaseUnitText(total, Number(product.tickets));
+  return [`${basis} ${formatWon(total)}`, combined && unit ? `2인 ${unit}` : unit].filter(Boolean).join(" · ");
+}
+
+// Never divide a renewal, shared collection or partial refund by accumulated ticket sessions.
+function purchaseIssuedPriceText(ticket) {
+  if (ticket.paymentStatus !== "verified" || ticket.lastRenewalPaymentId || ticket.refundedAmount
+      || ticket.groupAccountId || Number(ticket.groupSize) !== 1 || !ticket.sourcePaymentId
+      || ticket.paymentId !== ticket.sourcePaymentId || !(ticket.paymentAmount > 0)) return "";
+  return [`결제 ${formatWon(ticket.paymentAmount)}`, purchaseUnitText(ticket.paymentAmount, Number(ticket.total))].filter(Boolean).join(" · ");
 }

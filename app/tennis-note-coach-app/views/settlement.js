@@ -15,6 +15,7 @@ function renderVisibleMemberSettlement() {
 }
 
 function renderCoachSettlement() {
+  ownReport797.validate();
   const monthInput = $("#coachSettlementMonth");
   if (monthInput && monthInput.value !== coachSettlementMonth()) monthInput.value = coachSettlementMonth();
   const settlement = state.coachSettlement || {};
@@ -42,6 +43,17 @@ function renderCoachSettlement() {
   const retryButton = $("#refreshCoachSettlement");
   if (retryButton) retryButton.hidden = !state.coachSettlementError;
   const unavailable = state.coachSettlementLoading || state.coachSettlementError || !state.coachSettlement;
+  if (unavailable) {
+    const message = state.coachSettlementLoading ? "확인 중" : "미확인";
+    for (const key of ["coachRevenueAmount","coachRevenueCount","coachEstimatedSettlement","coachSettlementRule",
+        "coachSettledSessions","coachSettlementCompactAmount","coachSettlementCompactMeta","coachSettlementRows"]) {
+      const target = $("#"+key);
+      if (target) target.textContent = message;
+    }
+    renderCoachSettlementHistory();
+    renderVisibleMemberSettlement();
+    return;
+  }
   if ($("#coachRevenueAmount")) $("#coachRevenueAmount").textContent = unavailable ? "—" : formatCoachWon(settlement.revenueAmount);
   if ($("#coachRevenueCount")) {
     const refundedAmount = Number(settlement.refundedAmount) || 0;
@@ -57,9 +69,9 @@ function renderCoachSettlement() {
   if ($("#coachSettlementRule")) {
     const substitute = Number(settlement.substituteSettlement) || 0;
     const substituteCount = Number(settlement.substituteSessionCount) || 0;
-    $("#coachSettlementRule").textContent = settlement.policyLabel || (settlement.ruleType
+    $("#coachSettlementRule").textContent = (settlement.locked ? "확정 당시 · " : "미확정 · 월 합계 반올림 · ") + (settlement.policyLabel || (settlement.ruleType
       ? `${coachSettlementRuleLabel(settlement)}${substituteCount > 0 ? ` · 대타 ${substituteCount}회 · ${formatCoachWon(substitute)}` : ""}${Number(settlement.branchSubstituteExpense) > 0 ? ` · 지점 대타비 ${formatCoachWon(settlement.branchSubstituteExpense)}` : ""}`
-      : "정산 규칙 확인 중");
+      : "정산 규칙 미확인"));
   }
   const compactAmount = $("#coachSettlementCompactAmount");
   const compactMeta = $("#coachSettlementCompactMeta");
@@ -119,7 +131,7 @@ function renderCoachSettlement() {
         <article>
           <div>
             <strong>${escapeHtml(member?.name || (payment ? "관리자 확인 필요" : row.memberName || "회원"))}</strong>
-            <span>${escapeHtml([ticket?.productName || row.productName, payment?.paidDate ? `${payment.paidDate} 수납` : row.method].filter(Boolean).join(" · "))}${Number(row.refundedAmount) ? ` · 환불 ${formatCoachWon(row.refundedAmount)} 조정` : ""}</span>
+            <span>${escapeHtml([ticket?.productName || row.productName, payment?.paidDate ? `${payment.paidDate} 수납` : row.method].filter(Boolean).join(" · "))} · ${escapeHtml(ownReport797.label(row))}${Number(row.refundedAmount) ? ` · 환불 ${formatCoachWon(row.refundedAmount)} 조정` : ""}</span>
           </div>
           <div>
             <b>${formatCoachWon(row.estimatedSettlement)}</b>
@@ -134,7 +146,7 @@ function renderCoachSettlement() {
     rowsTarget.innerHTML = rows.length
       ? rows.filter((row) => !isCalculationOnly(row)).map(renderRow).join("")
         + (calculationOnly.length ? `<details class="settlement-calculation-only"><summary>기타 계산 근거 ${calculationOnly.length}건</summary>${calculationOnly.map(renderRow).join("")}</details>` : "")
-      : coachEmptyState({
+      : settlement.locked ? "확정 당시 합계 · 세부 산식 미확인" : coachEmptyState({
         title: state.coachSettlementLoading ? "정산 자료를 확인하고 있습니다." : state.coachSettlementError ? "계산 근거 확인이 필요합니다." : "선택한 달의 정산 대상이 없습니다.",
         description: state.coachSettlementError || "관리자 결제 귀속과 수업 완료·적용기간을 확인해 주세요.",
       });

@@ -13,11 +13,11 @@ function membershipProductFromServer(row = {}) {
   const couponValidityWeeks = window.TennisNoteProductCatalog?.policy?.coupon?.validityWeeksBySessions || {};
   const oneDay = isOneDayMembershipProduct(row);
   const savedStatus = row.policy_settings?.adminSaleStatus;
-  const status = ["sale", "consult", "hidden"].includes(savedStatus)
+  const status = row.is_active === false ? "hidden" : ["sale", "consult", "hidden"].includes(savedStatus)
     ? savedStatus
     : productKind === "coupon" && !oneDay && ![5, 10, 15, 20].includes(sessions)
       ? "hidden"
-      : row.is_active === false ? "hidden" : "sale";
+      : "sale";
   return normalizeProduct({
     id: row.id,
     branchId: row.branch_id || "",
@@ -38,6 +38,7 @@ function membershipProductFromServer(row = {}) {
     cashAmount: numericValue(row.cash_price),
     settlementBase: numericValue(row.settlement_base_price, numericValue(row.cash_price)),
     tickets: sessions,
+    validityRecorded: Number(row.validity_days) > 0,
     validityDays: numericValue(row.validity_days, productKind === "coupon" ? Number(couponValidityWeeks[sessions] || 0) * 7 : 35),
     graceDays: numericValue(row.grace_days),
     lessonMinutes,

@@ -545,6 +545,15 @@ async function syncAdminLiveData(requireFresh = false, options = {}) {
   }
 }
 
+function adminOperationsSubject() {
+  const client = window.TennisNoteDataClient;
+  const session = client?.getSession?.();
+  if (!session?.access_token) return "";
+  return client.sessionSubject?.(session) || session.user?.id || "";
+}
+
+let adminProfileReadSerial = 0;
+
 async function refreshAdminImportAuthState(options = {}) {
   try {
     const fresh = await window.attendanceEntry.authorize();
@@ -713,6 +722,7 @@ async function loadAdminDriveReportSnapshot({ force = false } = {}) {
   }
 
   const requestSerial = ++adminDriveReportRequestSerial;
+  const reportScopeAtStart = currentDriveFailureScope();
   Object.assign(adminDriveReportState, {
     loading: true,
     loaded: false,
@@ -745,7 +755,7 @@ async function loadAdminDriveReportSnapshot({ force = false } = {}) {
       loading: false,
       loaded: true,
       snapshot: null,
-      ...adminDriveReportErrorState(error),
+      ...adminDriveReportErrorState(error, reportScopeAtStart),
     });
     return true;
   } finally {

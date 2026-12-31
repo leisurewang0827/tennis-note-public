@@ -289,7 +289,7 @@ async function syncCoachScheduleV2(options = {}) {
         filters: { status: "pending" },
         order: "created_at.desc",
         limit: 300,
-      }).catch(() => [])),
+      }).catch(() => null)),
       client.rpc("tn_coach_admin_lesson_moves", {
         target_branch_id: branchId,
         target_from: syncRange.startDate,
@@ -313,14 +313,18 @@ async function syncCoachScheduleV2(options = {}) {
       && (lesson.coachRoleId === coachRoleId || lesson.substitute?.coachRoleId === coachRoleId))
       .map((lesson) => String(lesson.id)))];
     const finishedChangeRows = [];
+    // Keep confirmed rows when a feed is missing or may have hit its page limit.
+    workspace.pendingChangeIncomplete = !Array.isArray(pendingChangeRequests) || pendingChangeRequests.length >= 300;
+    workspace.finishedChangeIncomplete = false;
     for (let index = 0; index < movingIds.length; index += 60) {
       const batch = await client.selectRows("tn_lesson_change_requests", {
         select: "id,lesson_id,status,requested_lesson_date,requested_start_time,original_lesson_date,original_start_time,decided_at,created_at",
         filters: { lesson_id: { in: movingIds.slice(index, index + 60) }, status: { in: ["approved", "auto_approved"] } },
         order: "decided_at.desc,created_at.desc",
         limit: 300,
-      }).catch(() => []);
+      }).catch(() => null);
       if (requestId !== coachScheduleV2RequestSequence) return false;
+      if (!Array.isArray(batch) || batch.length >= 300) workspace.finishedChangeIncomplete = true;
       if (Array.isArray(batch)) finishedChangeRows.push(...batch);
     }
     const legacyChangeRequests = [...(Array.isArray(pendingChangeRequests) ? pendingChangeRequests : []), ...finishedChangeRows];
@@ -1013,29 +1017,33 @@ async function liveCurriculumRefId(step = {}) {
 let coachSettlementRequestSequence = 0;
 async function syncCoachSettlementFromServer() {
   const client = window.TennisNoteDataClient;
-  if (!state.coach?.coachRoleId || !client?.rpc || !client.getSession?.()?.access_token) return false;
+  if (!state.coach?.coachRoleId || !client?.rpc || !client.getSession?.()?.access_token) { ownReport797.revoke(); return false; }
+  const stamp797 = ownReport797.stamp();
+  if (!stamp797) { ownReport797.revoke(); return false; }
+  ownReport797.erase();
   const requestSequence = ++coachSettlementRequestSequence;
   state.coachSettlementLoading = true;
   state.coachSettlementError = "";
   renderCoachSettlement();
   const scope = coachSettlementReconciliationScope();
-  const stillCurrent = () => requestSequence === coachSettlementRequestSequence && coachSettlementReconciliationScopeSignature(scope)
+  const stillCurrent = () => stamp797 === ownReport797.stamp() && requestSequence === coachSettlementRequestSequence && coachSettlementReconciliationScopeSignature(scope)
     === coachSettlementReconciliationScopeSignature();
   try {
     const result = await window.TennisNoteSettlementPolicy.readProjection(client, scope);
     if (!stillCurrent()) return false;
-    state.coachSettlement = result;
-    return true;
+    return ownReport797.accept(result,scope,stamp797);
   } catch (error) {
     if (!stillCurrent()) return false;
     state.coachSettlement = null;
+    if (ownReport797.forbidden(error)) { ownReport797.revoke(); return false; }
     state.coachSettlementError = window.TennisNoteSettlementAdjustment.effectiveError(error);
     return false;
   } finally {
     if (stillCurrent()) {
       state.coachSettlementLoading = false;
       renderCoachSettlement();
-      saveSnapshot();
+    } else if (requestSequence === coachSettlementRequestSequence) {
+      ownReport797.validate();
     }
   }
 }
@@ -1159,6 +1167,8 @@ async function readCoachSettlementPayoutState(scope) {
 }
 
 async function syncCoachSettlementHistoryFromServer() {
+  const stamp797 = ownReport797.stamp();
+  if (!stamp797) { ownReport797.revoke(); return false; }
   if (coachSettlementHistory.coachSettlementReconciliationSubmitting) return false;
   const client = window.TennisNoteDataClient;
   const scope = coachSettlementReconciliationScope();
@@ -1166,7 +1176,7 @@ async function syncCoachSettlementHistoryFromServer() {
   const session = client?.getSession?.()?.access_token;
   const signature = coachSettlementReconciliationScopeSignature(scope);
   // Token stays in memory and is never logged, serialized or attached to a receipt.
-  const isCurrent = () => profileId === String(state.liveProfileId || "")
+  const isCurrent = () => stamp797 === ownReport797.stamp() && profileId === String(state.liveProfileId || "")
     && signature === coachSettlementReconciliationScopeSignature()
     && session === client?.getSession?.()?.access_token;
   if (!profileId || !scope.branchId || !scope.coachRoleId || !client?.rpc || !session) {
@@ -1201,14 +1211,16 @@ async function syncCoachSettlementHistoryFromServer() {
         if (requestId !== coachSettlementHistory.coachSettlementReconciliationRequestId || !isCurrent()) return false;
         if (!coachSettlementPayoutPayloadIsExact(payout, result, scope)) throw Error("settlement_payout_scope_mismatch");
         coachSettlementHistory.coachSettlementPayoutState = payout;
-      } catch (_) {
+      } catch (error) {
         if (requestId !== coachSettlementHistory.coachSettlementReconciliationRequestId || !isCurrent()) return false;
+        if (ownReport797.forbidden(error)) { ownReport797.revoke(); return false; }
         coachSettlementHistory.coachSettlementPayoutState = null;
         coachSettlementHistory.coachSettlementPayoutMessage = "수동 기록 이력을 확인하지 못했습니다. 실제 송금 상태로 간주하지 않습니다.";
       }
       return true;
     } catch (error) {
       if (requestId !== coachSettlementHistory.coachSettlementReconciliationRequestId || !isCurrent()) return false;
+      if (ownReport797.forbidden(error)) { ownReport797.revoke(); return false; }
       const contract = coachSettlementReconciliationErrorContract(error);
       coachSettlementHistory.coachSettlementReconciliation = null;
       coachSettlementHistory.coachSettlementReconciliationUiState = contract.state;
@@ -1231,6 +1243,7 @@ async function syncCoachSettlementHistoryFromServer() {
 
 // Private-authority response extraction; draft/session evidence stays RAM-only.
 function coachSettlementReconciliationContinuation(scope = coachSettlementReconciliationScope()) {
+  if (!ownReport797.current(scope)) return null;
   const client = window.TennisNoteDataClient;
   const token = client?.getSession?.()?.access_token || "";
   const profileId = String(state.liveProfileId || "");
@@ -1454,24 +1467,42 @@ function stopCoachSettlementPolicyWatcher() {
   coachSettlementPolicyWatcher?.dispose(); coachSettlementPolicyWatcher = null;
 }
 function ensureCoachSettlementPolicyWatcher() {
+  const stamp797 = ownReport797.stamp();
+  if (!stamp797) { ownReport797.revoke(); return; }
   if (coachSettlementPolicyWatcher) return;
   coachSettlementPolicyWatcher = window.TennisNoteSettlementPolicy.watch({
-    client: () => window.TennisNoteDataClient,
+    client: () => ({
+      async rpc(name, args, options) {
+        if (stamp797 !== ownReport797.stamp() ||
+            !["tn_settlement_policy_revision", "tn_settlement_policy_view"].includes(name)) {
+          throw Error("settlement_context_changed");
+        }
+        try {
+          return await window.TennisNoteDataClient.rpc(name, args, options);
+        } catch (error) {
+          if (stamp797 === ownReport797.stamp() && ownReport797.forbidden(error)) ownReport797.revoke();
+          throw error;
+        }
+      },
+    }),
     scope: () => ({ ...coachSettlementReconciliationScope(), contextKey: JSON.stringify([
       state.coach?.coachRoleId, state.coach?.branchId, window.TennisNoteDataClient?.getSession?.()?.access_token]) }),
-    visible: () => !document.hidden && $("#coachSettlementModal")?.hidden === false
+    visible: () => stamp797 === ownReport797.stamp() && !document.hidden && $("#coachSettlementModal")?.hidden === false
       && Boolean(state.coach?.coachRoleId && window.TennisNoteDataClient?.getSession?.()?.access_token),
     stale(message) {
+      if (stamp797 !== ownReport797.stamp()) return;
+      ownReport797.erase();
       // Also invalidate an earlier non-watcher fetch before it can apply a stale amount.
       coachSettlementRequestSequence += 1;
       state.coachSettlement = null; state.coachSettlementLoading = false; state.coachSettlementError = message;
       renderCoachSettlement();
     },
     accept(view, scope) {
+      if (stamp797 !== ownReport797.stamp() || !ownReport797.current(scope)) return;
+      ++coachSettlementRequestSequence;
       state.coachSettlementLoading = false;
       if (["UNCONFIRMED", "LOCKED"].includes(view.state)) {
-        state.coachSettlement = window.TennisNoteSettlementPolicy.project(view, scope);
-        state.coachSettlementError = "";
+        ownReport797.accept(window.TennisNoteSettlementPolicy.project(view, scope),scope,stamp797);
       } else {
         state.coachSettlement = null;
         state.coachSettlementError = view.state === "LOCKED" ? "이미 확정된 월입니다. 아래 확정 이력의 원래 금액을 확인해 주세요."

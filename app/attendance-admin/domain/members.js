@@ -240,8 +240,8 @@ function normalizedMemberLinkSearch(value = "") {
 function memberManualRegistrationFields() {
   return `
     <label class="form-field">${memberManagementFieldLabel("이름", true)}<input name="memberName" type="text" minlength="2" maxlength="40" autocomplete="name" required /></label>
-    <label class="form-field">${memberManagementFieldLabel("휴대전화", true)}<input name="memberPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="010-0000-0000" required /><small>앱 가입 계정과 같으면 새 회원을 만들지 않고 자동 연결합니다.</small></label>
-    <p class="form-message span-2" data-manual-primary-phone-status role="status">이름과 휴대전화만 입력하면 신규회원 여부를 자동 확인합니다.</p>
+    <label class="form-field">${memberManagementFieldLabel("휴대전화", true)}<input name="memberPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="010-0000-0000" required /><small>기존 앱 계정 연결은 확인 후 진행합니다.</small></label>
+    <p class="form-message span-2" data-manual-primary-phone-status role="status"></p>
     <input name="memberNickname" type="hidden" value="" />
     <details class="member-profile-optional span-2">
       <summary>추가 정보 <small>선택</small></summary>
@@ -387,6 +387,7 @@ function memberManagementErrorText(error) {
   if (raw.includes("partner_search_query_too_short")) return "파트너 이름은 두 글자, 전화번호는 네 자리 이상 입력해 주세요.";
   if (raw.includes("group_partner_birth_year_invalid")) return "파트너 출생연도를 확인해 주세요.";
   if (raw.includes("group_partner_gender_invalid")) return "파트너 성별 값을 다시 선택해 주세요.";
+  if (raw.includes("member_registration_name_mismatch")) return "같은 연락처에 다른 이름이 있습니다. 기존 회원을 검색해 계정을 확인하세요.";
   if (raw.includes("member_registration_phone_multiple_accounts")) return "같은 휴대전화 번호의 계정이 여러 개입니다. 임의 등록하지 말고 앱 연결 필요 목록에서 계정을 먼저 정리해 주세요.";
   if (raw.includes("member_registration_existing_group_partner_required")) return "이 회원은 이미 앱에 가입했습니다. 1:2 등록은 ‘기존 회원 연결’을 선택하고 파트너도 검색해 주세요.";
   if (raw.includes("member_registration_existing_member_use_ticket_action")) return "이미 등록된 회원입니다. 회원 목록에서 해당 회원의 ‘회원권 등록’을 사용해 주세요.";

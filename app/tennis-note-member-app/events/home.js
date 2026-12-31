@@ -4,6 +4,28 @@
 // 이 함수들을 순서대로 부른다.
 
 function bindHomeEvents() {
+  document.addEventListener("click", async event => {
+    const button = event.target.closest('[data-records-retry="true"], #recordsConnect, [data-records-inquiry]');
+    if (!button) return;
+    event.stopImmediatePropagation();
+    if (button.id === "recordsConnect") {
+      if (!button.hidden && state.member?.role === "member" && state.member.status === "active") await openBranchLinkModal();
+      return;
+    }
+    if (button.dataset.recordsInquiry) {
+      const log = state.lessonLogs.find(item => String(item.id) === button.dataset.recordsInquiry);
+      if (!log || (state.dataMode === "live" && !memberOwnsSessionProfile(phoneVerificationOwner()))) return;
+      openKakaoInquiryModal();
+      const description = $("#kakaoInquiryModal")?.querySelector(".support-modal-card > p:not(.eyebrow)");
+      if (description) description.textContent = [log.journalDate, log.lessonLabel, recordsUsageLabel(log),
+        "이 수업의 이용 횟수를 확인해 주세요. 위 내용을 복사해 문의해 주세요."].filter(Boolean).join(" · ");
+      return;
+    }
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await refreshRecordsAfterLink(); }
+    finally { button.disabled = false; }
+  }, true);
   $("#openChangeHistory")?.addEventListener("click", openChangeHistoryModal);
   $("#currentTicketPanel")?.addEventListener("click", (event) => {
     const refundRequestButton = event.target.closest("[data-open-member-refund-request]");

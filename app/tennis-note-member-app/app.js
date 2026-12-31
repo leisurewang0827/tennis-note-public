@@ -716,6 +716,7 @@ function purchaseScheduleKey(schedule = {}) {
 function purchaseSchedulesAvailableNow(product = purchaseFlowProduct()) {
   const selectedSchedules = purchaseSelectedSchedules(product);
   if (!selectedSchedules.length || purchaseScheduleAvailabilityState() !== "ready") return false;
+  if (purchaseRequiredScheduleCount(product) > 1 && !slotsDoNotOverlap(selectedSchedules)) return false;
   const availableKeys = new Set(purchaseAvailableScheduleSlots(product).map((slot) => purchaseScheduleKey({
     lessonDate: slot.lessonDate,
     startTime: slot.time,
@@ -796,11 +797,12 @@ function purchaseScheduleCellState(product, coach, dateKey, time, availableKeys,
   const key = purchaseScheduleKey({ lessonDate: dateKey, startTime: time, coachRoleId });
   const selected = selectedKeys.has(key);
   const durationMinutes = Math.max(10, Number(product?.lessonMinutes) || 20);
-  const lessonTime = new Date(`${dateKey}T${time}:00`).getTime();
+  const lessonTime = new Date(`${dateKey}T${time}:00+09:00`).getTime();
   const day = purchaseDateDay(dateKey);
   const policy = purchaseSchedulePolicy(product);
   const operation = purchaseScheduleOperationForDate(dateKey);
   const working = purchaseAllowsCoachSlot(policy, coach, day, time, durationMinutes, dateKey);
+  if (availableKeys.has(key)) return selected ? "selected" : "available";
   const closed = lessonTime <= Date.now()
     || !purchaseOperationAllowsSlot(operation, time, durationMinutes)
     || !working;
@@ -814,14 +816,17 @@ function purchaseScheduleCellState(product, coach, dateKey, time, availableKeys,
 function purchaseSchedulePickerGridHtml(product = purchaseFlowProduct()) {
   const flow = purchaseFlowState();
   const coach = purchaseSchedulePickerCoach();
-  if (!product || !coach) return '<p class="purchase-availability-state">코치를 먼저 선택해 주세요.</p>';
+  if (!product) return "";
+  const load = purchaseScheduleAvailabilityState();
+  if (load !== "ready") return `<p role="status" class="purchase-availability-state">${load === "loading" ? "가능한 시간을 확인하고 있습니다." : "시간을 불러오지 못했습니다. 다시 확인해 주세요."}</p>`;
+  if (!coach) return purchaseTimeFirstHtml(product, purchaseScheduleScopeDates(product,
+    flow.scheduleWeekStart || purchaseWeekStartDate(purchaseAvailabilityRange().start)));
   const weekStart = flow.scheduleWeekStart || purchaseWeekStartDate(purchaseAvailabilityRange().start);
   const dateKeys = purchaseScheduleScopeDates(product, weekStart);
   const durationMinutes = Math.max(10, Number(product.lessonMinutes) || 20);
   const coachRoleId = String(coach.serverRoleId || coach.roleId || coach.id || "");
-  const slots = purchaseAvailableScheduleSlots(product).filter((slot) => (
-    String(slot.coachRoleId) === coachRoleId && dateKeys.includes(slot.lessonDate)
-  ));
+  const forCoach = purchaseAvailableScheduleSlots(product).filter(slot => String(slot.coachRoleId) === coachRoleId);
+  const slots = forCoach.filter(slot => dateKeys.includes(slot.lessonDate));
   const availableKeys = new Set(slots.map((slot) => purchaseScheduleKey({
     lessonDate: slot.lessonDate,
     startTime: slot.time,
@@ -829,15 +834,13 @@ function purchaseSchedulePickerGridHtml(product = purchaseFlowProduct()) {
   })));
   const selectedSchedules = purchaseSelectedSchedules(product);
   const selectedKeys = new Set(selectedSchedules.map((schedule) => purchaseScheduleKey(schedule)));
+  if (flow.scheduleAvailableOnly) {
+    return slotsPurchaseList(forCoach, selectedSchedules, dateKeys, weekStart, coachRoleId, coach.name || flow.coachName);
+  }
   const times = [...new Set(dateKeys.flatMap((dateKey) => (
     purchaseTimesForDate(coach, dateKey, durationMinutes)
   )))].sort((left, right) => minutesFromTime(left) - minutesFromTime(right));
-  const visibleTimes = flow.scheduleAvailableOnly
-    ? times.filter((time) => dateKeys.some((dateKey) => {
-      const stateName = purchaseScheduleCellState(product, coach, dateKey, time, availableKeys, selectedKeys);
-      return ["available", "selected", "conflict"].includes(stateName);
-    }))
-    : times;
+  const visibleTimes = times;
   if (!visibleTimes.length) return '<p class="purchase-availability-state">이 주에는 선택 가능한 시간이 없습니다.</p>';
   const columns = `64px repeat(${Math.max(1, dateKeys.length)}, minmax(82px, 1fr))`;
   const header = `<div class="purchase-timetable-row is-header" style="grid-template-columns:${columns}">
@@ -852,7 +855,7 @@ function purchaseSchedulePickerGridHtml(product = purchaseFlowProduct()) {
     const slot = slots.find((candidate) => candidate.lessonDate === dateKey && candidate.time === time) || selectedSchedule;
     if (["available", "selected", "conflict"].includes(cellState) && slot) {
       const label = cellState === "selected" ? "선택" : cellState === "conflict" ? "다시 선택" : "가능";
-      return `<button type="button" class="purchase-timetable-cell is-${cellState}" data-purchase-slot="${escapeHtml(slot.id || `selected-${dateKey}-${time}`)}"
+      return `<button type="button" aria-label="${escapeHtml(purchaseDateLabel(dateKey))} ${escapeHtml(time)} ${label}" class="purchase-timetable-cell is-${cellState}" data-purchase-slot="${escapeHtml(slot.id || `selected-${dateKey}-${time}`)}"
         data-purchase-slot-date="${escapeHtml(dateKey)}" data-purchase-slot-day="${escapeHtml(purchaseDateDay(dateKey))}"
         data-purchase-slot-time="${escapeHtml(time)}" data-purchase-slot-coach="${escapeHtml(coachRoleId)}"
         data-purchase-slot-coach-name="${escapeHtml(coach.name || flow.coachName || "담당 코치")}" aria-pressed="${cellState === "selected"}">${label}</button>`;
@@ -891,7 +894,7 @@ function renderPurchaseScheduleSheet() {
       ? "담당 코치 선택"
       : coach || flow.coachName
       ? `${memberCoachShortName(coach?.name || flow.coachName)} 코치 시간표`
-      : "선생님·시간 선택";
+      : "코치·시간 선택";
   }
   if ($("#purchaseScheduleSheetProgress")) $("#purchaseScheduleSheetProgress").hidden = flexibleCoupon;
   const weekbar = sheet.querySelector(".purchase-schedule-weekbar");
@@ -904,6 +907,9 @@ function renderPurchaseScheduleSheet() {
   if ($("#purchaseScheduleNextWeek")) $("#purchaseScheduleNextWeek").disabled = !nextAllowed;
   const availableToggle = $("#purchaseScheduleAvailableOnly");
   if (availableToggle) {
+    // The time-first view already lists available times only.
+    availableToggle.hidden = !coach;
+    availableToggle.textContent = flow.scheduleAvailableOnly ? "전체 보기" : "가능만";
     availableToggle.classList.toggle("is-selected", flow.scheduleAvailableOnly);
     availableToggle.setAttribute("aria-pressed", String(flow.scheduleAvailableOnly));
   }
@@ -932,7 +938,7 @@ function openPurchaseScheduleSheet() {
   flow.scheduleWeekStart = purchaseScheduleSelectionWeek(selectedSchedules) || flow.scheduleWeekStart || purchaseWeekStartDate(range.start);
   if (!purchaseUsesFlexibleCouponSchedule(product, flow) && alignPurchaseScheduleWeekToAvailability(product)) saveSnapshot();
   renderPurchaseScheduleSheet();
-  openAppSheet("purchaseScheduleSheet", { initialFocus: purchaseUsesFlexibleCouponSchedule(product, flow) ? "[data-purchase-coach-filter], [data-close-purchase-schedule]" : "#purchaseScheduleAvailableOnly" });
+  openAppSheet("purchaseScheduleSheet", { initialFocus: !purchaseSchedulePickerCoach() || purchaseUsesFlexibleCouponSchedule(product, flow) ? "[data-purchase-coach-filter], [data-close-purchase-schedule]" : "#purchaseScheduleAvailableOnly" });
 }
 
 function movePurchaseSchedulePickerWeek(offset = 0) {
@@ -1102,7 +1108,7 @@ let memberHoldingDataPromise = null;
 
 async function ensureMembershipPurchaseData({ force = false } = {}) {
   if (state.dataMode !== "live" || !state.member?.profileId) return true;
-  if (memberPurchaseDataLoaded && !force) return true;
+  if (memberPurchaseDataLoaded && !force && !failedPurchaseCatalogues.has(state.liveMembershipProducts)) return true;
   if (memberPurchaseDataPromise) return memberPurchaseDataPromise;
   memberPurchaseDataPromise = Promise.allSettled([
     syncLiveMembershipProductsFromServer(),
@@ -1110,7 +1116,8 @@ async function ensureMembershipPurchaseData({ force = false } = {}) {
     syncMemberDiscountCouponsFromServer(),
     syncMemberEnrollmentFromServer(),
   ]).then((results) => {
-    const requiredReady = results[0]?.status === "fulfilled" && results[1]?.status === "fulfilled";
+    const requiredReady = results[0]?.status === "fulfilled" && !failedPurchaseCatalogues.has(state.liveMembershipProducts)
+      && results[1]?.status === "fulfilled" && results[1]?.value === true;
     memberPurchaseDataLoaded = requiredReady;
     renderProducts();
     return requiredReady;
