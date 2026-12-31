@@ -177,7 +177,7 @@ function renderMemberDetailModal(member) {
       ${coachMemberChartPanelMarkup(memberUserId, member.displayName || member.name, 5)}
     </section>
     <button class="member-detail-settlement" type="button" data-open-coach-settlement>
-      <span><b>이번 달 정산</b><small>내 담당 매출 기준</small></span>
+      <span><b>${escapeHtml(coachSettlementPeriodLabel())}</b><small>내 담당 매출 기준</small></span>
       <strong id="memberDetailSettlementValue" data-linked="${String(memberSettlement.linked)}">${escapeHtml(memberSettlement.label)}</strong>
       <span aria-hidden="true">›</span>
     </button>

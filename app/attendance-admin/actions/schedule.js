@@ -256,17 +256,39 @@ function findScheduleSheetTicket(memberName, coachId, lessonSource, durationMinu
     || null;
 }
 
+// Check concrete dates only. The server expands weekly anchors and handles exceptions.
+function scheduleEmploymentIssue(coach, lessonDate) {
+  const valid = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  if (!valid(lessonDate)) return "수업일을 확인해 주세요.";
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  if (lessonDate < today) return "";
+  const from = coach?.employmentStartedOn;
+  const to = coach?.employmentEndedOn;
+  if ((from && !valid(from)) || (to && !valid(to)) || (from && to && from > to)) {
+    return "코치 근무 기간을 확인해 주세요.";
+  }
+  if (from && lessonDate < from) return lessonDate + " 수업은 코치 근무 시작일 전입니다.";
+  if (to && lessonDate > to) return lessonDate + " 수업은 코치 근무 종료일 이후입니다.";
+  return "";
+}
+
+function checkScheduleEmployment(coach, lessonDate) {
+  const issue = scheduleEmploymentIssue(coach, lessonDate);
+  if (issue) throw new Error(issue);
+}
+
 function validateScheduleSheetRows(rows) {
   const seen = new Map();
   return rows.map((row) => {
-    const next = { ...row, issues: scheduleSheetBaseIssues(row) };
+    const next = { ...row, lessonDate: adminWeekDateForDay(row.day), issues: scheduleSheetBaseIssues(row) };
     const source = normalizeScheduleSheetLessonSource(row.lessonSourceLabel || row.lessonSource);
     const ticket = findScheduleSheetTicket(
       row.memberName,
       row.coachId,
       source,
       row.durationMinutes,
-      adminWeekDateForDay(row.day),
+      next.lessonDate,
     );
     next.lessonSource = source;
     next.ticketId = ticket?.id || "";
@@ -277,6 +299,8 @@ function validateScheduleSheetRows(rows) {
     if (seen.has(duplicateKey)) next.issues.push("붙여넣기 중복");
     else seen.set(duplicateKey, true);
     if (candidate && !adminManualOverrideEnabled()) {
+      const issue = scheduleEmploymentIssue(coaches.find(item => item.id === row.coachId), next.lessonDate);
+      if (issue) next.issues.push(issue);
       const conflict = getLessonConflict(candidate);
       if (conflict) next.issues.push("시간 겹침");
       const exactDuplicate = getAdminManualExactDuplicate(candidate);
@@ -465,7 +489,7 @@ function groupScheduleSheetCandidates(rows = []) {
     if (!candidate) return;
     const key = `${candidate.ticketId}|${candidate.coachId}|${candidate.lessonSource}|${candidate.durationMinutes}`;
     if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key).push(candidate);
+    grouped.get(key).push({ ...candidate, lessonDate: row.lessonDate });
   });
   return [...grouped.values()];
 }
@@ -739,6 +763,7 @@ async function saveLiveAdminRegularScheduleAnchor(candidate) {
   if (!ticket?.serverTicketId || !coach?.serverRoleId || !lessonDate || !candidate.time) {
     throw new Error("정규수업의 회원권·코치·날짜 연결을 확인해 주세요.");
   }
+  checkScheduleEmployment(coach, lessonDate);
   if (!state.lessonOperationKey) {
     state.lessonOperationKey = createAdminOperationKey("regular-anchor");
   }
@@ -769,6 +794,7 @@ async function saveLiveAdminRegularLessonSeries(candidate) {
     target_coach_role_id: coach.serverRoleId,
     target_duration_minutes: candidate.durationMinutes,
   };
+  checkScheduleEmployment(coach, lessonDate);
   if (!state.lessonOperationKey) {
     state.lessonOperationKey = createAdminOperationKey("lesson-series");
   }
@@ -793,6 +819,7 @@ async function resetLiveAdminRegularSchedule(candidate) {
   if (!editingLesson?.serverLessonId || !coach?.serverRoleId || !startDate) {
     throw new Error("새 시작일과 정규수업·코치 연결을 확인해 주세요.");
   }
+  checkScheduleEmployment(coach, startDate);
   if (!state.lessonOperationKey) {
     state.lessonOperationKey = createAdminOperationKey("lesson-schedule-reset");
   }
@@ -899,6 +926,9 @@ async function saveLiveAdminLessonSet(candidates = []) {
   }));
   if (targetSchedules.some((schedule) => !schedule.lessonDate || !schedule.startTime)) {
     throw new Error("저장할 수업 날짜와 시간을 확인해 주세요.");
+  }
+  if (!adminManualOverrideEnabled()) {
+    for (const schedule of targetSchedules) checkScheduleEmployment(coach, schedule.lessonDate);
   }
   const payload = {
     target_branch_id: branchId,

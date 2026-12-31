@@ -26,6 +26,19 @@
     <link rel="stylesheet" href="../shared/tennisnote-bottom-sheet.css?v=1.0.634" />
     <link rel="stylesheet" href="../shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
       <link rel="stylesheet" href="../shared/tennisnote-payment-activity.css?v=03b5f680c48cbedf" />
+    <style>
+      #brandSplashFallback {
+        left: max(16px, env(safe-area-inset-left, 0px));
+        right: max(16px, env(safe-area-inset-right, 0px));
+        width: auto;
+        max-width: 420px;
+        margin-inline: auto;
+        box-sizing: border-box;
+        opacity: 1;
+        color: #12312d;
+      }
+      #brandSplashFallback:not([hidden]) ~ .tn-mode-transition-card { display: none; }
+    </style>
   </head>
   <body>
     <section id="brandSplash" class="brand-splash" role="status" aria-label="Tennis Note 불러오는 중">
@@ -1413,7 +1426,7 @@
       </article>
     </section>
 
-    <script defer src="../shared/tennisnote-payment-activity.js?v=b8abe0ba4cf30212"></script>
+    <script defer src="../shared/tennisnote-payment-activity.js?v=9d9947c9956ed038"></script>
     <script defer src="../shared/config.local.js?v=local"></script>
     <script defer src="../shared/tennisnote-runtime-environment.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-escape-html.js?v=1.0.634"></script>
@@ -1426,7 +1439,7 @@
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.807&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.815&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -1443,7 +1456,7 @@
     <script defer src="./domain/journal.js?v=a3b4d3a6ce81d7f0"></script>
     <script defer src="./domain/curriculum.js?v=1.0.634"></script>
     <script defer src="./domain/payment.js?v=e420b729c366131a"></script>
-    <script defer src="./domain/purchase.js?v=f4ea00792f6454e9"></script>
+    <script defer src="./domain/purchase.js?v=5369b756d11c4df9"></script>
     <script defer src="./domain/tickets.js?v=aef7612ca7cb0c66"></script>
     <script defer src="./domain/policy.js?v=1.0.634"></script>
     <script defer src="./domain/lessons.js?v=1.0.634"></script>
@@ -1454,11 +1467,11 @@
     <script defer src="./domain/notices.js?v=notifications-e69080eba94c69b7"></script>
     <script defer src="./domain/values.js?v=1.0.634"></script>
     <script defer src="./domain/onboarding.js?v=b67eee85dccce68b"></script>
-    <script defer src="./views/home.js?v=6d9acc23b15967ba"></script>
+    <script defer src="./views/home.js?v=ea7dd127cdc1003c"></script>
     <script defer src="./views/schedule.js?v=20e40b37684f4786"></script>
-    <script defer src="./views/profile.js?v=8c1c11a679675de9"></script>
-    <script defer src="./views/tickets.js?v=012216d52688185d"></script>
-    <script defer src="./views/products.js?v=5353ecc9b32fffea"></script>
+    <script defer src="./views/profile.js?v=2df5e29041d438e6"></script>
+    <script defer src="./views/tickets.js?v=2be8b141018d7161"></script>
+    <script defer src="./views/products.js?v=0570ea0c89037de8"></script>
     <script defer src="./views/journal.js?v=bfcbe2df641a695e"></script>
     <script defer src="./views/curriculum.js?v=f0b2c74bdacfa8bb"></script>
     <script defer src="./views/requests.js?v=1.0.634"></script>
@@ -1470,20 +1483,20 @@
     <script defer src="./forms/common.js?v=c917dea6f984f6da"></script>
     <script defer src="./forms/members.js?v=96fbfd01aa99aa42"></script>
     <script defer src="./forms/notices.js?v=1.0.634"></script>
-    <script defer src="./forms/payment.js?v=0416c4c98108ea12"></script>
+    <script defer src="./forms/payment.js?v=579781a24da491b8"></script>
     <script defer src="./forms/schedule.js?v=d7c1fec39b690e79"></script>
     <script defer src="./forms/tickets.js?v=0aeba22ad388f91b"></script>
     <script defer src="./ui/common.js?v=1.0.634"></script>
     <script defer src="./events/account.js?v=9419b57e6a361ace"></script>
     <script defer src="./events/makeup.js?v=1.0.634"></script>
-    <script defer src="./events/journal.js?v=fc850edbe83769ae"></script>
-    <script defer src="./events/profile.js?v=a0a72cf9b9e98c48"></script>
+    <script defer src="./events/journal.js?v=2f4181418baf2f1a"></script>
+    <script defer src="./events/profile.js?v=530caee23e145243"></script>
     <script defer src="./events/schedule.js?v=1.0.634"></script>
     <script defer src="./events/home.js?v=c5b9916f7c0ef046"></script>
     <script defer src="./data/auth.js?v=e901bb72da77f4d3"></script>
-    <script defer src="./data/sync.js?v=387ae92d18e75abf"></script>
+    <script defer src="./data/sync.js?v=a91ab0e0958e505a"></script>
     <script defer src="./data/push.js?v=2154ca5fcf7c7143"></script>
-    <script defer src="./data/payment.js?v=5177b97f237ec6e2"></script>
+    <script defer src="./data/payment.js?v=983146cbae387852"></script>
     <script defer src="./data/journal.js?v=1.0.634"></script>
     <script defer src="./data/tickets.js?v=member-native-e1c0e31eff4e"></script>
     <script defer src="./data/onboarding.js?v=1.0.634"></script>
@@ -1492,12 +1505,12 @@
     <script defer src="./ui/login-entry.js?v=1.0.634"></script>
     <script defer src="./storage.js?v=7a3f457ad11c9e89"></script>
     <script defer src="./actions/requests.js?v=1cb317456daa1cb4"></script>
-    <script defer src="./actions/enrollment.js?v=11a15a78b07595b7"></script>
+    <script defer src="./actions/enrollment.js?v=916d441984b8b4af"></script>
     <script defer src="./actions/profile.js?v=d6e1900660099dbe"></script>
-    <script defer src="./actions/journal.js?v=92d1cf034ea0125c"></script>
-    <script defer src="./actions/payment.js?v=23294db63730217e"></script>
+    <script defer src="./actions/journal.js?v=36e1853947a6cdb2"></script>
+    <script defer src="./actions/payment.js?v=5329da2e3abde077"></script>
     <script defer src="./actions/refunds.js?v=c8de1e686d4d1f4e"></script>
-    <script defer src="./actions/session.js?v=fa0ad4f430ccd483"></script>
+    <script defer src="./actions/session.js?v=97ab938db6a36342"></script>
     <script defer src="./actions/onboarding.js?v=55a1018ec0626c7a"></script>
     <script defer src="../shared/tennisnote-admin-attendance-portal.js?v=cb9272e19408a644"></script>
     <script>
@@ -1517,7 +1530,7 @@
           };
           const appScript = document.createElement("script");
           appScript.type = "module";
-          appScript.src = "./app.js?v=a7729957c7c32729";
+          appScript.src = "./app.js?v=4e717ed574f9a533";
           appScript.addEventListener("error", fallback, { once: true });
           document.body.appendChild(appScript);
           window.setTimeout(fallback, 12_000);
@@ -1530,7 +1543,7 @@
             return;
           }
           const appScript = document.createElement("script");
-          appScript.src = "./app.js?v=a7729957c7c32729";
+          appScript.src = "./app.js?v=4e717ed574f9a533";
           document.body.appendChild(appScript);
         };
         if (document.readyState === "loading") {

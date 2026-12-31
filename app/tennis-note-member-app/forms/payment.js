@@ -273,14 +273,68 @@ async function readPairOrderOnce(context, ownsScreen) {
 
 // The same confirmation sheet can dispatch again while the first prepare is awaiting a result.
 const activePurchaseConfirmations = new WeakSet();
+// A replacement dialog has a new object identity even when the order is the same.
+const pendingPurchaseOrders = new Set();
+
+function purchaseConfirmationOrder(context) {
+  if (!context.paymentId) return "";
+  return JSON.stringify([state.member?.authUserId, state.member?.profileId,
+    context.product?.branchId, context.paymentId]);
+}
+
+// A verified payment by itself is not evidence of ticket issuance.
+function stopVerifiedPurchase(context) {
+  if (!context.paymentId || !memberPaymentScreenCurrent(context)) return false;
+  const confirmed = (state.paymentRequests || []).some(row => row?.serverSynced === true
+    && row.serverStatus === "verified" && row.paymentId === context.paymentId
+    && row.productId === context.product?.id
+    && (!row.branchId || row.branchId === context.product?.branchId));
+  const returned = !pairAttemptScope(context.product) && verifiedPaymentReturns.has(paymentReturnKey(context.paymentId));
+  if (!confirmed && !returned) return false;
+  const message = $("#paymentConfirmationMessage");
+  if (message) message.textContent = "이미 결제가 확인된 주문입니다. 결제 내역에서 회원권 처리 상태를 확인해 주세요.";
+  const pay = $("#openPreparedPaymentButton");
+  const bank = $("#switchPaymentToBankTransferButton");
+  if (pay) {
+    pay.disabled = true;
+    pay.textContent = "결제 확인됨";
+  }
+  if (bank) bank.hidden = true;
+  message?.scrollIntoView?.({ block: "nearest" });
+  return true;
+}
+
 async function completePreparedPayment() {
   const context = preparedPaymentContext;
   if (!context || activePurchaseConfirmations.has(context)) return;
+  if (!memberPaymentScreenCurrent(context)) return;
+  const orderKey = purchaseConfirmationOrder(context);
+  const personal = state.dataMode === "live" && Number(context.product?.groupSize) === 1;
+  // A reopened sheet can have a newly generated order ID while its original prepare is still pending.
+  const intentKey = personal && context.reviewKey
+    ? JSON.stringify(["review", paymentReturnMember(), context.reviewKey]) : "";
+  if (personal && checkingPaymentReturns.has(paymentReturnMember())) {
+    const message = $("#paymentConfirmationMessage");
+    if (message) {
+      message.textContent = "이전 주문을 확인하고 있습니다. 결제 결과를 먼저 확인해 주세요.";
+      message.scrollIntoView?.({ block: "nearest" });
+    }
+    return;
+  }
+  if ((orderKey && pendingPurchaseOrders.has(orderKey)) || (intentKey && pendingPurchaseOrders.has(intentKey))) {
+    const message = $("#paymentConfirmationMessage");
+    if (message) message.textContent = "같은 주문을 처리 중입니다. 다시 결제하지 말고 결제 내역을 확인해 주세요.";
+    return;
+  }
+  if (orderKey) pendingPurchaseOrders.add(orderKey);
+  if (intentKey) pendingPurchaseOrders.add(intentKey);
   activePurchaseConfirmations.add(context);
   try {
     return await completePurchaseConfirmationOnce(context);
   } finally {
     activePurchaseConfirmations.delete(context);
+    if (orderKey) pendingPurchaseOrders.delete(orderKey);
+    if (intentKey) pendingPurchaseOrders.delete(intentKey);
   }
 }
 
@@ -288,9 +342,16 @@ async function completePurchaseConfirmationOnce(context) {
   let ownedPaymentId = context?.paymentId;
   const ownsScreen = () => memberPaymentScreenCurrent(context) && context.paymentId === ownedPaymentId;
   if (!ownsScreen() || context.awaitingGateway || context.preparingPair) return;
-  const reviewCurrent = () => !context.reviewKey ||
-    (state.selectedPaymentMethod === context.methodId
+  const reviewCurrent = () => {
+    const product = context.product;
+    if (pairAttemptScope(product)) {
+      const group = state.groupAccount;
+      if (!pairCheckoutAllowed(group, product) || !pairRenewalGroupReady(product)
+          || (group.paymentMode === "separate" && !groupModeAvailable791(group, "separate"))) return false;
+    }
+    return !context.reviewKey || (state.selectedPaymentMethod === context.methodId
       && context.reviewKey === purchaseReviewKey(purchaseFlowProduct(), context.methodId));
+  };
   const stopChangedReview = () => {
     if (reviewCurrent()) return false;
     const alert = $("#paymentConfirmationMessage");
@@ -300,9 +361,10 @@ async function completePurchaseConfirmationOnce(context) {
   if (!context.unresolvedPair && stopChangedReview()) return;
   const resume = context.unresolvedPair && context.readyForSameOrder ? context.pairAttempt : null;
   if (resume) {
+    if (stopChangedReview() || stopVerifiedPurchase(context)) return;
     if (!confirmSamePairWindow(context, resume, ownsScreen)) return;
   } else if (context.unresolvedPair) return readPairOrderOnce(context, ownsScreen);
-  if (!resume && showCompletedPreparedPaymentIfKnown(context)) return;
+  if (!resume && (showCompletedPreparedPaymentIfKnown(context) || stopVerifiedPurchase(context))) return;
   // A successful close may advance the original flow from review to completed.
   const closedOwner = () => {
     const ownsResult = memberPaymentOwner(context.product);
@@ -366,6 +428,19 @@ async function completePurchaseConfirmationOnce(context) {
       context.preparedPayment = preparedPayment;
     }
     const effectivePaymentId = String(preparedPayment?.paymentId || requestedPaymentId);
+    if (!pairScope && ((preparedPayment.productId && preparedPayment.productId !== product.id)
+      || (preparedPayment.branchId && preparedPayment.branchId !== product.branchId)
+      || (effectivePaymentId !== requestedPaymentId && preparedPayment.reusedPurchaseIntent !== true)
+      || (preparedPayment.reusedPurchaseIntent === true && (preparedPayment.ok !== true
+        || !preparedPayment.paymentId || preparedPayment.amount !== paymentAmount
+        || (preparedPayment.method && preparedPayment.method !== methodId))))) {
+      if (button) button.textContent = "결제 보류";
+      if (message) {
+        message.textContent = "이전 주문과 현재 주문이 다릅니다. 결제 내역을 확인해 주세요.";
+        message.scrollIntoView?.({ block: "nearest" });
+      }
+      return;
+    }
     context.paymentId = effectivePaymentId;
     ownedPaymentId = effectivePaymentId;
     if (pairScope) {
@@ -379,13 +454,23 @@ async function completePurchaseConfirmationOnce(context) {
       }
     }
     if (["verified", "already_verified"].includes(String(preparedPayment.status))) {
-      const receiptState = String(preparedPayment.fulfillmentState || "group_payment_review_required");
+      if (!pairScope && (preparedPayment.ok !== true || !preparedPayment.paymentId || preparedPayment.amount !== paymentAmount
+        || (preparedPayment.method && preparedPayment.method !== methodId))) {
+        if (button) button.textContent = "결제 보류";
+        if (message) {
+          message.textContent = "기존 주문의 상품과 금액을 확인해 주세요. 결제창은 열리지 않았습니다.";
+          message.scrollIntoView?.({ block: "nearest" });
+        }
+        return;
+      }
+      const receiptState = String(preparedPayment.fulfillmentState || "");
+      const receiptLabel = pairScope ? groupPaymentStatusText(receiptState) : "결제 확인 · 처리 상태는 결제 내역에서 확인해 주세요.";
       closePaymentConfirmationModal();
       createPaymentRecord(product, { paymentId: effectivePaymentId, serverPaymentId: preparedPayment.localPaymentId,
         paidAmount: Number(preparedPayment.amount), method: paymentMethodDefinition(preparedPayment.method || methodId).label,
-        fulfillmentState: receiptState, status: groupPaymentStatusText(receiptState) });
+        fulfillmentState: pairScope ? receiptState : "", status: receiptLabel });
       const flow = purchaseFlowState(); flow.open = true; flow.step = 4;
-      flow.completionStatus = groupPaymentStatusText(receiptState);
+      flow.completionStatus = receiptLabel;
       const ownsClosedScreen = closedOwner();
       await syncMemberPendingPaymentsFromServer(ownsClosedScreen);
       if (!ownsClosedScreen()) return;
@@ -401,6 +486,8 @@ async function completePurchaseConfirmationOnce(context) {
       return;
     }
     if (stopChangedReview()) return;
+    // A ticket or a verified receipt can arrive while prepare resolves to an existing order.
+    if ((!pairScope && showCompletedPreparedPaymentIfKnown(context)) || stopVerifiedPurchase(context)) return;
     if (message) message.textContent = "결제창을 여는 중입니다.";
     if (!ownsScreen() || context.awaitingGateway) return;
     if (resume && (!pairResumeCurrent(resume, product) || effectivePaymentId !== resume.originalKey
@@ -449,6 +536,8 @@ async function completePurchaseConfirmationOnce(context) {
       const diagnosticCode = reportPaymentProviderError(providerError, "payment_window_response");
       createPaymentRecord(product, {
         paymentId: effectivePaymentId,
+        paidAmount: paymentAmount,
+        methodId,
         serverPaymentId: preparedPayment?.localPaymentId || "",
         method: `${method.label} 결제 실패`,
         status: detail,
@@ -472,33 +561,39 @@ async function completePurchaseConfirmationOnce(context) {
     } else {
       const paidPaymentId = response?.paymentId || effectivePaymentId;
       const oneDayPurchase = purchaseFlowState().purchasePurpose === "one_day";
-      let verifiedStatus = oneDayPurchase ? "결제 완료 · 서버 검증 후 원데이 예약 확인" : "결제 완료 · 서버 검증 후 회원권 충전 대기";
+      let verifiedPayment = false;
+      let verifiedStatus = "서버 검증 대기 · 결제 내역 확인 필요";
       try {
         const verification = await verifyServerPayment(paidPaymentId, ownsScreen);
         if (!ownsScreen()) return;
-        if (verification?.ok) {
-          context.fulfillmentState = String(verification.fulfillmentState || "");
+        if (verification?.ok === true && ["verified", "already_verified"].includes(verification.status)
+          && (verification.paymentId === undefined || verification.paymentId === paidPaymentId)) {
+          verifiedPayment = true;
+          context.fulfillmentState = verification.fulfillmentState === "schedule_review_required" ? verification.fulfillmentState : "";
           verifiedStatus = verification.status === "verified"
             ? oneDayPurchase ? "서버 검증 완료 · 원데이 예약 확인" : "서버 검증 완료 · 이용권 충전 확인 필요"
             : "서버 검증 확인 · 관리자 확인 필요";
         }
-      } catch (error) {
+      } catch {
         if (!ownsScreen()) return;
-        verifiedStatus = `결제 완료 · 서버 검증 대기 · ${paymentServerErrorMessage(error)}`;
       }
       verifiedStatus = groupPaymentStatusText(context.fulfillmentState) || verifiedStatus;
       createPaymentRecord(product, {
         fulfillmentState: context.fulfillmentState || "",
         paymentId: paidPaymentId,
+        paidAmount: paymentAmount,
+        methodId,
         serverPaymentId: preparedPayment?.localPaymentId || "",
         method: method.label,
         status: verifiedStatus,
       });
-      state.ticketHistory.unshift({ text: oneDayPurchase ? `${product.title} 결제 완료 접수 · 원데이 예약 확인 중` : `${product.title} 결제 완료 접수 · 검증 후 회원권 충전`, tone: "wait" });
+      state.ticketHistory.unshift({ text: `${product.title} · ${verifiedStatus}`, tone: "wait" });
       const flow = purchaseFlowState();
       flow.open = true;
       flow.step = 4;
-      flow.completionStatus = groupPaymentStatusText(context.fulfillmentState) || (oneDayPurchase ? "원데이 예약이 완료되었습니다" : "결제가 접수되었습니다");
+      flow.completionStatus = groupPaymentStatusText(context.fulfillmentState)
+        || (!verifiedPayment ? "결제 결과 확인 중 · 다시 결제하기 전에 결제 내역을 확인해 주세요."
+          : oneDayPurchase ? "결제 확인 · 원데이 예약 상태를 확인해 주세요." : "결제가 확인되었습니다");
     }
   } catch (error) {
     if (!ownsScreen()) return;

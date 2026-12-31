@@ -55,12 +55,32 @@ async function setMemberGroupPaymentMode(mode) { if (mode !== "separate") return
   }
 }
 
+// Pending options and discounts belong to the member and branch that started the read.
+let purchaseOptionsRead = 0;
+let purchaseWalletRead = 0;
+
+function purchaseReadOwner(client) {
+  const scope = () => {
+    const session = client.getSession?.();
+    if (!session?.access_token) return "";
+    return JSON.stringify([client.sessionSubject?.(session) || session.user?.id, state.dataMode,
+      state.member?.authUserId, state.member?.profileId, state.liveProfileId,
+      state.member?.branchId || (state.member && currentLiveTicket()?.branchId) || "",
+      document.getElementById("branchLinkSelection")?.value || ""]);
+  };
+  const original = scope();
+  return () => Boolean(original && window.TennisNoteDataClient === client && original === scope());
+}
+
 async function syncMemberPaymentOptionsFromServer(targetBranchId = "") {
   const client = window.TennisNoteDataClient;
   if (!client?.invokeFunction || !client.getSession?.()?.access_token) return false;
+  const request = ++purchaseOptionsRead;
+  const ownsRead = purchaseReadOwner(client);
   const branchId = targetBranchId || currentLiveTicket()?.branchId || upcomingLiveTickets()[0]?.branchId || null;
   try {
     const options = await client.invokeFunction("portone-payment/options", { body: { branchId } });
+    if (request !== purchaseOptionsRead || !ownsRead()) return false;
     state.livePaymentOptions = {
       allowedMethods: paymentMethodIdList(options?.allowedMethods || ["tosspay"]),
       bankTransferEnabled: options?.bankTransferEnabled === true,
@@ -74,6 +94,7 @@ async function syncMemberPaymentOptionsFromServer(targetBranchId = "") {
     normalizeSelectedPaymentMethod();
     return true;
   } catch {
+    if (request !== purchaseOptionsRead || !ownsRead()) return false;
     state.livePaymentOptions = { allowedMethods: ["tosspay"], bankTransferEnabled: false, paymentMethods: [], settingsVersion: 0, settingsAppliedAt: "", methodAvailability: [], features: { threeMonth: true, oneDay: true, coupons: true }, productFamilyLabels: {} };
     normalizeSelectedPaymentMethod();
     return false;
@@ -83,13 +104,17 @@ async function syncMemberPaymentOptionsFromServer(targetBranchId = "") {
 async function syncMemberDiscountCouponsFromServer() {
   const client = window.TennisNoteDataClient;
   if (!client?.invokeFunction || !client.getSession?.()?.access_token) return false;
+  const request = ++purchaseWalletRead;
+  const ownsRead = purchaseReadOwner(client);
   const branchId = currentLiveTicket()?.branchId || upcomingLiveTickets()[0]?.branchId || state.liveMembershipProducts?.[0]?.branchId || null;
   try {
     const response = await client.invokeFunction("portone-payment/coupon-wallet", { body: { branchId } });
+    if (request !== purchaseWalletRead || !ownsRead()) return false;
     state.discountCoupons = Array.isArray(response?.coupons) ? response.coupons : [];
     renderDiscountCouponWallet();
     return true;
   } catch {
+    if (request !== purchaseWalletRead || !ownsRead()) return false;
     state.discountCoupons = [];
     renderDiscountCouponWallet();
     return false;
@@ -105,6 +130,7 @@ async function syncMembershipPricingQuotesFromServer(products = state.liveMember
     return false;
   }
   const member = state.member;
+  const ownsQuotes = purchaseReadOwner(client);
   const targets = (products || []).filter((product) => (
     isOneDayMembershipProduct(product) && product.firstLessonOfferEnabled === true
   ));
@@ -122,7 +148,7 @@ async function syncMembershipPricingQuotesFromServer(products = state.liveMember
       return [String(product.id), null];
     }
   }));
-  if (request !== purchaseQuoteRead || member !== state.member || client !== window.TennisNoteDataClient) return false;
+  if (request !== purchaseQuoteRead || member !== state.member || !ownsQuotes()) return false;
   // Keep the reviewed price book until the existing mandatory group quote is refreshed at checkout.
   const retained = (products || []).flatMap(product => {
     const q = membershipPricingQuote(product);

@@ -216,88 +216,378 @@ function memberRefundRequestForBilling(item = {}) {
 
 
 
+// Never infer first-entry permission from zero ledger rows.
+// Only a unique server projection and the current matching individual ticket may qualify.
+const firstReads811 = new WeakMap();
+const firstBlocked811 = new Set();
+let firstSequence811 = 0;
+function rememberPrior811(projections = [], rows = []) {
+  for (const row of projections || []) {
+    if (row?.ticket_id && (row.payment_protected || row.payment_id || row.source_payment_id ||
+        row.payment_record_state !== "unentered" || row.projection_source !== "unentered"))
+      firstBlocked811.add(row.ticket_id);
+  }
+  for (const row of rows || []) {
+    const id = row?.ticket_id || row?.ticketId;
+    if (id) firstBlocked811.add(id);
+  }
+}
+
+function firstReadStart811() {
+  return { time:Date.now(), tick:performance.now(), load:paymentLoad807, revision:deskReadRevision807,
+    proof:adminImportAuthState.deskProof };
+}
+
+function retainFirstReads811(owner, start, projections) {
+  if (start.load !== paymentLoad807 || start.revision !== deskReadRevision807 ||
+      start.proof !== adminImportAuthState.deskProof) return;
+  const items = new Map();
+  for (const row of projections) {
+    const id = row.ticket_id;
+    if (items.has(id) || !completeProjection807(row,owner.branch) ||
+        row.projection_source !== "unentered" || firstBlocked811.has(id)) {
+      items.set(id,null);
+      continue;
+    }
+    const when = row.projection_updated_at;
+    const iso = /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(when);
+    if (!iso || Date.parse(when)>Date.now() || new Date(iso[1]).toISOString().slice(0,10)!==iso[1]) {
+      items.set(id,null);
+      continue;
+    }
+    items.set(id,{row,original:JSON.stringify(row),stamp:++firstSequence811});
+  }
+  firstReads811.set(owner,{...start,items});
+}
+
+function firstEntryProjection811(member,ticket) {
+  try {
+    const owner = paymentOwner807, read = firstReads811.get(owner);
+    if (!read || paymentReadState807() !== "empty" || !deskCan("payment.collect") ||
+        !deskReadable("members") || !state.liveScheduleLoaded || state.liveScheduleLoading ||
+        read.proof !== adminImportAuthState.deskProof || read.load !== paymentLoad807 ||
+        read.revision !== deskReadRevision807 || !Number.isFinite(SERVER_PAYMENT_REFRESH_STALE_MS) ||
+        [Date.now()-read.time,performance.now()-read.tick].some(ms =>
+          !Number.isFinite(ms) || ms < 0 || ms >= SERVER_PAYMENT_REFRESH_STALE_MS) ||
+        adminLiveDataState.payments.length || adminLiveDataState.memberPaymentProjections.length ||
+        billings.length || !member || !ticket) return null;
+    const id = ticket.serverTicketId, item = read.items.get(id);
+    if (!item || firstBlocked811.has(id) || item.original !== JSON.stringify(item.row)) return null;
+    const row = item.row, payer = row.user_id;
+    const users = adminLiveDataState.users.filter(user=>user.id===payer);
+    const products = adminLiveDataState.products.filter(product=>product.id===ticket.productId);
+    if (users.length !== 1 || users[0].status !== "active" || users[0].merged_into_user_id ||
+        users[0].permanently_deleted_at || products.length !== 1 || products[0].group_size !== 1 ||
+        products[0].branch_id !== owner.branch) return null;
+    if (ticket.id !== id || ticket.serverUserId !== payer || member.serverUserId !== payer ||
+        ticket.status !== "active" || member.status !== "active" || member.serverStatus !== "active" ||
+        member.branchId !== owner.branch || ticket.branchId !== owner.branch ||
+        ticket.explicitSourceNull811 !== true || ticket.sourcePaymentId !== null || ticket.source_payment_id != null ||
+        ticket.memberRecord !== null || member.memberRecord !== null || member.unlinkedVerifiedPayment ||
+        adminLiveDataState.tickets.filter(t=>t.serverTicketId===id).length !== 1 ||
+        !adminLiveDataState.tickets.includes(ticket) ||
+        ticket.serverUpdatedAt !== row.projection_updated_at || ticket.groupSize !== 1 ||
+        ticket.lessonTypeCode !== "one_on_one" || !Array.isArray(ticket.participantUserIds) ||
+        ticket.participantUserIds.length !== 1 || ticket.participantUserIds[0] !== payer ||
+        memberServerUserIds(member).length !== 1 || memberServerUserIds(member)[0] !== payer ||
+        members.find(m=>m.id===member.id) !== member || tickets.find(t=>t.serverTicketId===id) !== ticket ||
+        tickets.filter(t=>t.serverTicketId===id).length !== 1 ||
+        expiredTickets.some(t=>t.serverTicketId===id) ||
+        members.filter(m=>memberServerUserIds(m).includes(payer)).length !== 1) return null;
+    for (const source of [adminLiveDataState.memberMembershipRecords,adminLiveDataState.memberDatabaseRecords]) {
+      if (!Array.isArray(source) || source.some(r=>r.ticket_id===id || r.current_ticket_id===id)) return null;
+    }
+    if (adminLiveDataState.groupTicketLinks?.some(r=>r.ticket_id===id)) return null;
+    if (item.target && (item.target !== ticket || item.member !== member)) return null;
+    item.target=ticket;
+    item.member=member;
+    return { ...row, payment_amount:null, protected:false, payment:null, firstEntry811:item.stamp };
+  } catch { return null; }
+}
+
+let paymentProjectionLease807 = null;
+
+function revokePaymentLease807() {
+  firstReads811.delete(paymentOwner807);
+  rememberPrior811(adminLiveDataState.memberPaymentProjections,adminLiveDataState.payments);
+  rememberPrior811([],billings);
+  paymentProjectionLease807 = null;
+  window.dispatchEvent(new CustomEvent("tennisnote:payment-read-invalidated"));
+}
+
+// Public read helpers expose only state, never credentials or payment details.
+function paymentReadState807() {
+  try {
+    if (serverPaymentSyncState.loading || serverPaymentSyncState.readState807 === "loading") return "loading";
+    if (!serverPaymentSyncState.loaded || !paymentOwner807?.valid(adminLiveDataState.branches) ||
+        !deskReadable("billing")) return "unknown";
+    const value = serverPaymentSyncState.readState807;
+    if (value === "empty") return "empty";
+    return value === "rows" && serverPaymentSyncState.tone === "good" ? "rows" : "unknown";
+  } catch { return "unknown"; }
+}
+
+function completeProjection807(row, branch) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  if (!["ticket_id","user_id","payment_id","source_payment_id","payment_status",
+       "payment_record_state","payment_recorded_on","payment_method","payment_amount",
+       "payment_protected","projection_source","projection_updated_at"].every(key => Object.hasOwn(row,key))) return false;
+  if (!isUuid(row.ticket_id) || !isUuid(row.user_id) ||
+      (row.branch_id !== undefined && row.branch_id !== branch) ||
+      (row.source_payment_id !== null && !isUuid(row.source_payment_id)) ||
+      !Number.isSafeInteger(row.payment_amount) || row.payment_amount < 0 ||
+      !(row.payment_method === null || typeof row.payment_method === "string") ||
+      !(row.payment_recorded_on === null || /^\d{4}-\d\d-\d\d$/.test(row.payment_recorded_on)) ||
+      typeof row.projection_updated_at !== "string" || !Number.isFinite(Date.parse(row.projection_updated_at)) ||
+      typeof row.payment_protected !== "boolean" ||
+      !["complete","incomplete","transfer_zero","unentered"].includes(row.payment_record_state)) return false;
+  if (row.payment_id !== null) {
+    if (!isUuid(row.payment_id) || typeof row.payment_status !== "string" || !row.payment_status ||
+        !["exact_ticket_payment","source_payment"].includes(row.projection_source) ||
+        (row.projection_source === "source_payment" && row.payment_id !== row.source_payment_id)) return false;
+    // A linked payment without a verified lock is not permission to edit.
+    return row.payment_status === "verified" && row.payment_protected && row.payment_record_state === "complete";
+  }
+  if (row.payment_status !== null || row.payment_protected || row.source_payment_id !== null ||
+      !["membership_record","database_record","unentered"].includes(row.projection_source)) return false;
+  if (row.payment_record_state === "unentered" && (row.payment_amount || row.payment_method || row.payment_recorded_on)) return false;
+  if (row.projection_source === "unentered" &&
+      (row.payment_record_state !== "unentered" || row.payment_amount !== 0 ||
+       row.payment_recorded_on !== null || row.payment_method !== null)) return false;
+  if (row.payment_record_state === "complete" &&
+      (!row.payment_recorded_on || !row.payment_method?.trim() || !row.payment_amount)) return false;
+  return row.payment_record_state !== "transfer_zero" ||
+    (row.payment_amount === 0 && row.payment_method === "membership_transfer");
+}
+
+function bindPaymentProjection807(owner, projections, payments) {
+  if (!Array.isArray(projections) || !Array.isArray(payments)) return;
+  // Keep the original response identities. Replaced, duplicated or mutated rows cannot supply edit permission.
+  const copies = new WeakMap();
+  for (const row of projections) {
+    if (completeProjection807(row, owner.branch)) copies.set(row, JSON.stringify(row));
+  }
+  paymentProjectionLease807 = { owner, projections, payments, copies };
+}
+
+function paymentProjectionReady807(member, ticket) {
+  try {
+    if (paymentReadState807() === "empty") return !!firstEntryProjection811(member,ticket);
+    const lease = paymentProjectionLease807;
+    const read = paymentReadState807();
+    if (!lease || read !== "rows" || !dashboardSummaryPaymentReady() ||
+        lease.owner !== paymentOwner807 || !deskReadable("members") ||
+        lease.projections !== adminLiveDataState.memberPaymentProjections ||
+        lease.payments !== adminLiveDataState.payments ||
+        (ticket?.branchId || ticket?.branch_id) !== lease.owner.branch) return false;
+    const ticketId = ticket.serverTicketId || ticket.id;
+    if (!isUuid(ticketId)) return false;
+    const users = new Set(memberServerUserIds(member).map(String));
+    const matches = lease.projections.filter(row => row.ticket_id === ticketId && users.has(row.user_id));
+    if (matches.length !== 1) return false;
+    const row = matches[0];
+    if (!lease.copies.has(row) || lease.copies.get(row) !== JSON.stringify(row) ||
+        memberPaymentProjectionRow(member,ticket) !== row) return false;
+    if (ticket.sourcePaymentId && ticket.sourcePaymentId !== row.source_payment_id) return false;
+    const linked = lease.payments.filter(item => item.ticket_id === ticketId && users.has(item.user_id));
+    if (!row.payment_protected && (linked.length || ticket.source_payment_id || ticket.sourcePaymentId)) return false;
+    return true;
+  } catch { return false; }
+}
+// Local 807 read adapter. Server entitlement is still required.
+let paymentEpoch807 = 0;
+let paymentLoad807 = 0;
+let paymentOwner807 = null;
+const paymentUnknown807 = "지점 또는 결제 내역 확인 필요";
+
+function forgetPaymentRead807() {
+  if (adminLocalPreviewMode) return;
+  rememberPrior811(adminLiveDataState.memberPaymentProjections,adminLiveDataState.payments);
+  rememberPrior811([],billings);
+  ++paymentEpoch807;
+  paymentOwner807 = null;
+  ++adminRefundListSequence;
+  adminRefundListOwner = null;
+  adminMemberRefundRequests = [];
+  replaceArray(billings, []);
+  replaceArray(billingLogs, []);
+  adminLiveDataState.payments = [];
+  adminLiveDataState.memberPaymentProjections = [];
+  for (const member of members) {
+    if (member?.unlinkedVerifiedPayment) member.unlinkedVerifiedPayment = null;
+  }
+  Object.assign(serverPaymentSyncState, {
+    loaded:false, loading:false, directLoaded:false, summaryVerified:false,
+    lastLoadedAt:0, readState807:"unknown", message:paymentUnknown807, tone:"danger",
+  });
+  adminViewRenderCache.delete("billing");
+  adminViewRenderCache.delete("dashboard");
+  revokePaymentLease807();
+}
+
+function capturePaymentOwner807(client) {
+  const identity = adminImportAuthState;
+  const profile = identity.profile, id = profile?.id, serial = adminProfileReadSerial;
+  const subject = adminOperationsSubject(), token = client?.getSession?.()?.access_token;
+  const branch = activeOperationBranchId(), epoch = paymentEpoch807;
+  const same = () => Boolean(client && client === window.TennisNoteDataClient &&
+    subject && subject === adminOperationsSubject() && subject === identity.user?.id &&
+    token && token === client.getSession?.()?.access_token && profile === identity.profile &&
+    id && profile.id === id && serial === adminProfileReadSerial);
+  const valid = branches => {
+    const proof = identity.deskProof;
+    return same() && epoch === paymentEpoch807 && isUuid(branch) && activeOperationBranchId() === branch &&
+      profile.status === "active" && profile.role === "admin" &&
+      (!profile.auth_user_id || profile.auth_user_id === subject) &&
+      serial && serial === identity.deskVerifiedSerial && proof?.serial === serial &&
+      proof.client === client && proof.profile === profile && proof.subject === subject && proof.branch === branch &&
+      identity.loaded && !identity.loading && operationsAccessReady() && adminApprovalReady() &&
+      operationsRole() === "admin" && Array.isArray(branches) &&
+      branches.filter(site => site?.id === branch && site.status === "active").length === 1;
+  };
+  return { branch, same, valid, epoch };
+}
+
+function confirmPaymentRows807(rows, branch, ids) {
+  if (!Array.isArray(rows) || rows.length > 500) throw new Error(paymentUnknown807);
+  for (const row of rows) {
+    if (!isUuid(row?.id) || row.branch_id !== branch || ids.has(row.id) ||
+        !isUuid(row.user_id) || typeof row.status !== "string" || !row.status ||
+        !Object.hasOwn(row,"ticket_id") || !Object.hasOwn(row,"final_amount") ||
+        !Number.isSafeInteger(row.amount) || row.amount < 0 ||
+        (row.final_amount !== null && (!Number.isSafeInteger(row.final_amount) || row.final_amount < 0)) ||
+        !Object.hasOwn(row,"refund_status") || !Object.hasOwn(row,"refund_breakdown")) throw new Error(paymentUnknown807);
+    ids.add(row.id);
+  }
+  return rows;
+}
+
+async function paymentProjections807(client,branch,current) {
+  if (!current()) throw new Error(paymentUnknown807);
+  const rows = await client.rpc("tn_admin_member_payment_projections",
+    {target_branch_id:branch},{requireCurrentSession:true,retryAuth:false});
+  if (!current() || !Array.isArray(rows) || rows.some(row =>
+      !row?.ticket_id || !row.user_id || typeof row.payment_protected !== "boolean" ||
+      (row.branch_id !== undefined && row.branch_id !== branch))) throw new Error(paymentUnknown807);
+  rememberPrior811(rows,[]);
+  return rows;
+}
+
+async function readStartupPayments807(client, owner, branches, settings) {
+  try {
+    const allowed = () => owner.valid(branches);
+    if (settings?.[2] !== true || !allowed()) return null;
+    const branch = owner.branch;
+    const firstRead = firstReadStart811();
+    const projections = await paymentProjections807(client,branch,allowed);
+    const rows = await client.selectRows("tn_payments", {
+      select:"id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,one_day_booking_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at", filters:{branch_id:branch}, order:"created_at.desc,id.desc",
+      limit:500, requireFresh:true, requireCurrentSession:true, retryAuth:false,
+    });
+    if (!allowed()) return null;
+    confirmPaymentRows807(rows,branch,new Set());
+    if (rows.length === 0) retainFirstReads811(owner,firstRead,projections);
+    return {rows,projections};
+  } catch {
+    return null;
+  }
+}
+
+async function readBillingPages807(client, branch, valid) {
+  const rows = [], ids = new Set();
+  for (let offset=0; offset<5000; offset+=500) {
+    if (!valid()) throw new Error(paymentUnknown807);
+    const part = await client.selectRows("tn_payments", {
+      select:"settlement_snapshot,staff_notice_state,id,user_id,branch_id,provider,provider_payment_id,purchase_intent_key,purchase_group_key,product_id,ticket_id,one_day_booking_id,revenue_month,revenue_month_source,revenue_attribution_status,revenue_exclusion_reason,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,bank_transfer_state,bank_transfer_error_code,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)", filters:{branch_id:branch}, order:"created_at.desc,id.desc",
+      limit:500, offset, requireCurrentSession:true, retryAuth:false, requireFresh:true,
+    });
+    if (!valid()) throw new Error(paymentUnknown807);
+    rows.push(...confirmPaymentRows807(part,branch,ids));
+    if (part.length < 500) return rows;
+  }
+  throw new Error(paymentUnknown807);
+}
+
 async function loadServerPaymentsIntoBilling(options = {}) {
   if (window.attendanceEntry?.deposit) return window.attendanceEntry.reload(options);
   const bankInboxActor = window.TennisNoteBankInbox?.capture();
   const inboxOwns = options.inboxOwns;
   if (inboxOwns && (!bankInboxActor || !inboxOwns() || serverPaymentSyncState.loading)) return false;
-  const silent = Boolean(options.silent);
-  const force = Boolean(options.force);
-  // 시작용 부분 목록은 전체 결제 조회를 대신하지 않는다.
-  if (
-    !force
-    && serverPaymentSyncState.loaded
-    && serverPaymentSyncState.directLoaded
-    && Date.now() - serverPaymentSyncState.lastLoadedAt < SERVER_PAYMENT_REFRESH_STALE_MS
-  ) {
-    return true;
-  }
-  const client = window.TennisNoteDataClient;
-  if (!client?.selectRows || !client.readiness?.().ready) {
-    serverPaymentSyncState.loaded = true;
-    serverPaymentSyncState.message = "Supabase 연결값이 없어 서버 결제 기록을 불러올 수 없습니다.";
-    serverPaymentSyncState.tone = "danger";
+  const client = window.TennisNoteDataClient, silent = Boolean(options.silent);
+  const owner = capturePaymentOwner807(client);
+  const valid = () => owner.valid(adminLiveDataState.branches) && deskReadable("billing") &&
+    (!inboxOwns || inboxOwns());
+  if (!client?.selectRows || !valid()) {
+    forgetPaymentRead807();
     renderBilling();
-    if (!silent) showToast("Supabase 연결값 확인 필요");
     return false;
   }
-
-  serverPaymentSyncState.loading = true;
-  serverPaymentSyncState.message = "서버 결제 기록을 불러오는 중입니다.";
-  serverPaymentSyncState.tone = "neutral";
-  renderBilling();
-
+  if (!options.force && serverPaymentSyncState.directLoaded && serverPaymentSyncState.loaded &&
+      !serverPaymentSyncState.loading && paymentOwner807?.valid(adminLiveDataState.branches) &&
+      Date.now() - serverPaymentSyncState.lastLoadedAt < SERVER_PAYMENT_REFRESH_STALE_MS) return true;
+  const load = ++paymentLoad807;
+  const current = () => load === paymentLoad807 && owner.epoch === paymentEpoch807;
+  const owns = () => current() && valid();
+  let committed = false;
+  Object.assign(serverPaymentSyncState, {
+    loading:true, directLoaded:false, summaryVerified:false, tone:"neutral", message:"결제 내역 확인 중",
+  });
   try {
-    const readPayments = (select) => (client.selectAllRows || client.selectRows).call(client, "tn_payments", {
-      select,
-      order: "created_at.desc",
-      limit: 500,
-      pageSize: 500,
-      maxRows: 5000,
-      ...(inboxOwns ? { requireCurrentSession:true, retryAuth:false, requireFresh:true } : {}),
-    });
-    let rows = [];
-    try {
-      rows = await readPayments("settlement_snapshot,staff_notice_state,id,user_id,branch_id,provider,provider_payment_id,purchase_intent_key,purchase_group_key,product_id,ticket_id,one_day_booking_id,revenue_month,revenue_month_source,revenue_attribution_status,revenue_exclusion_reason,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,bank_transfer_state,bank_transfer_error_code,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)");
-    } catch (error) {
-      if (inboxOwns) throw error;
-      try {
-        rows = await readPayments("id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at,tn_users(name)");
-      } catch (legacyJoinError) {
-        try {
-          rows = await readPayments("id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at");
-        } catch (refundSchemaError) {
-          rows = await readPayments("id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at");
-        }
-      }
+    revokePaymentLease807();
+    renderBilling();
+    const firstRead = firstReadStart811();
+    const projections = await paymentProjections807(client,owner.branch,owns);
+    const rows = await readBillingPages807(client,owner.branch,owns);
+    if (!owns()) return false;
+    const refunds = await loadAdminMemberRefundRequests();
+    if (!owns() || !refunds) return false;
+    window.TennisNoteBankInbox?.feed(rows,bankInboxActor);
+    if (!owns()) return false;
+    if (!rows.length) {
+      if (!inboxOwns && !adminMemberRefundRequests.length) retainFirstReads811(owner,firstRead,projections);
+      adminMemberRefundRequests = [];
+      adminRefundListOwner = null;
+      adminLiveDataState.payments = [];
+      adminLiveDataState.memberPaymentProjections = [];
+      replaceArray(billings, []);
+      replaceArray(billingLogs, []);
+      for (const member of members) if (member?.unlinkedVerifiedPayment) member.unlinkedVerifiedPayment = null;
+      paymentOwner807 = owner;
+      committed = true;
+      Object.assign(serverPaymentSyncState, {
+        loaded:true, readState807:"empty", tone:"neutral", message:paymentUnknown807,
+      });
+      renderAll();
+      return true;
     }
-    if (inboxOwns && !inboxOwns()) return false;
-    await loadAdminMemberRefundRequests();
-    if (inboxOwns && !inboxOwns()) return false;
-    window.TennisNoteBankInbox?.feed(rows, bankInboxActor);
-    const { added, updated, removed } = replaceServerPaymentRows(Array.isArray(rows) ? rows : []);
-    serverPaymentSyncState.loaded = true;
-    serverPaymentSyncState.directLoaded = true;
-    serverPaymentSyncState.lastLoadedAt = Date.now();
-    serverPaymentSyncState.message = `서버 결제 ${rows.length}건 확인 · 새로 추가 ${added}건 · 갱신 ${updated}건 · 정리 ${removed}건`;
-    serverPaymentSyncState.tone = "good";
-    billingLogs.unshift(serverPaymentSyncState.message);
+    adminLiveDataState.payments = rows;
+    adminLiveDataState.memberPaymentProjections = projections;
+    replaceServerPaymentRows(rows);
+    bindPaymentProjection807(owner,projections,rows);
+    paymentOwner807 = owner;
+    committed = true;
+    Object.assign(serverPaymentSyncState, {
+      loaded:true, directLoaded:true, lastLoadedAt:Date.now(),
+      readState807:"rows",
+      tone:"good",
+      message:"결제 내역 조회 완료",
+    });
+    billingLogs.unshift("결제 내역 조회 완료");
     renderAll();
-    if (!silent) showToast("서버 결제 기록 불러오기 완료");
+    if (!silent) showToast(serverPaymentSyncState.message);
     return true;
-  } catch (error) {
-    serverPaymentSyncState.loaded = true;
-    serverPaymentSyncState.message = `서버 결제 불러오기 실패: ${error?.message || "권한 또는 연결 확인 필요"}`;
-    serverPaymentSyncState.tone = "danger";
-    billingLogs.unshift(serverPaymentSyncState.message);
-    renderAll();
-    if (!silent) showToast("서버 결제 기록 확인 필요");
+  } catch {
+    committed = false;
+    if (!silent && owns()) showToast(paymentUnknown807);
     return false;
   } finally {
-    serverPaymentSyncState.loading = false;
-    if (state.view === "dashboard") renderDashboardFrontDesk();
-    renderBilling();
-    saveSnapshot();
+    if (current()) {
+      if (!committed || !valid()) forgetPaymentRead807();
+      else serverPaymentSyncState.loading = false;
+      if (state.view === "dashboard") renderDashboardFrontDesk();
+      renderBilling();
+      if (committed && paymentOwner807 === owner) saveSnapshot();
+    }
   }
 }
 

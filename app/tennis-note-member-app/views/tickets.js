@@ -2,6 +2,8 @@
 function branchTicketEmpty769() {
   if (state.dataMode==="live") {
     const sync=state.ticketSyncStatus;
+    const completed=recordsReadNoticeM03();
+    if (completed) return completed;
     if (sync?.tone==="alert" || /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(sync?.text || ""))
       return {title:"회원권 조회 실패",reason:[recordsPreviousCount(),"회원권을 다시 확인해 주세요."].filter(Boolean).join(" · "),check:true};
     if (/회원권 확인 중|결제 상태 서버 확인 중|^로그인 후/.test(sync?.text || ""))
@@ -61,13 +63,14 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
   const checkFailed = state.dataMode === "live"
     && (state.ticketSyncStatus?.tone === "alert" || /^(서버 회원권 확인 실패|실사용 데이터 연결 설정이 필요합니다)/.test(syncMessage));
   if (checking || checkFailed) {
+    const notice = branchTicketEmpty769();
     return `
       <section class="member-ticket-summary" aria-label="회원권 상태">
         <div class="member-ticket-summary-copy">
           <span>회원권 상태</span>
-          <strong role="status">${escapeHtml(branchTicketEmpty769().title)}</strong>
-          <small>${escapeHtml(branchTicketEmpty769().reason)}</small>
-          ${checkFailed ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
+          <strong role="status">${escapeHtml(notice.title)}</strong>
+          <small>${escapeHtml(notice.reason)}</small>
+          ${checkFailed && !notice.policyReview ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
         </div>
       </section>`;
   }
@@ -313,9 +316,10 @@ function renderCurrentTicketPanel() {
   // Historical links do not issue live rights. Keep deliberate shopping available
   // after a confirmed read, including a staff profile outside the member link flow.
   const linked = state.dataMode === "live" ? memberLinkedRecordStateM03() : "";
+  const policyReview = state.dataMode === "live" && recordsReadNoticeM03()?.policyReview;
   const explicitOnly = blocked && state.ticketSyncStatus?.tone !== "alert"
     && !/확인 중|^로그인 후/.test(state.ticketSyncStatus?.text || "") && !primaryTicket
-    && (linked === "linked" || (linked === "unconfirmed" && ["coach","admin"].includes(state.member?.role)))
+    && ((linked === "linked" && !joinPaint769?.partial) || (linked === "unconfirmed" && ["coach","admin"].includes(state.member?.role)))
     && !(state.liveTickets || []).length;
   if (browser) {
     browser.toggleAttribute("data-records-review", blocked && !explicitOnly);
@@ -362,7 +366,8 @@ function renderCurrentTicketPanel() {
   target.innerHTML = `
     ${primaryCard}
     ${primaryTicket ? recordsTicketTerms(primaryTicket) : ""}
-    ${state.ticketSyncStatus?.tone === "alert" ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
+    ${policyReview ? '<p class="membership-multiple-note">주당 수업 횟수는 지점에 문의해 주세요.</p>'
+      : state.ticketSyncStatus?.tone === "alert" ? '<button type="button" class="small-button" data-records-retry="true">다시 확인</button>' : ""}
     <div class="membership-action-row ${primaryTicket ? "has-ticket" : "is-empty"}">
       ${primaryAction}
       ${secondaryAction}

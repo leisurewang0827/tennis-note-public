@@ -4,6 +4,13 @@
 // 이 함수들을 순서대로 부른다.
 
 function bindProfileEvents() {
+  // A legacy draft may assign "3" to a select whose option is "3.0".
+  $("#profileSelfNtrp")?.addEventListener("change", event => {
+    const field = event.currentTarget;
+    if (event.isTrusted || field.selectedIndex >= 0) return;
+    const saved = recordsLevel(state.profile?.selfNtrp);
+    if (Array.from(field.options).some(option => option.value === saved)) field.value = saved;
+  });
   $("#profilePhotoInput")?.addEventListener("change", handleProfilePhotoChange);
   $("#removeProfilePhoto")?.addEventListener("click", removeProfilePhoto);
   $("#saveProfileInfo")?.addEventListener("click", saveProfileInfo);

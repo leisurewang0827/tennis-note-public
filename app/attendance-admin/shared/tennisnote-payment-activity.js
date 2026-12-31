@@ -41,23 +41,82 @@
     }).join("") : '<p role="status">표시할 결제 내역이 없습니다.</p>'}</section>`;
   }
 
+  let cacheClient = null;
+  let cacheScope = "";
+  let sequence = 0;
+
+  function resetActivityCache() {
+    cache.clear();
+    cacheClient = null;
+    cacheScope = "";
+  }
+
+  root.addEventListener?.("pagehide", resetActivityCache);
+
   async function read(client, context) {
-    if (!context || !context.ownerKey || !context.actorKey || typeof context.isCurrent !== "function" || !context.isCurrent()) return null;
-    const key = JSON.stringify([context.role, context.actorKey, context.ownerKey, context.branchId || null, context.paymentId || null]);
-    const previous = cache.get(key);
-    if (previous && Date.now() - previous.at < 60_000 && !context.force) return previous.value;
-    const value = await client.rpc("tn_payment_activity", {
-      target_branch_id: context.branchId || null,
-      target_payment_id: context.paymentId || null,
-      target_coach_role_id: context.role === "coach" ? context.ownerKey : null,
-    }, { requireFresh: true, requireCurrentSession: true, retryAuth: false });
-    if (!context.isCurrent()) return null;
-    const data = Array.isArray(value) ? value[0] : value;
-    if (!data || data.actorId !== context.actorKey || (context.role === "coach" && data.coachRoleId !== context.ownerKey) || data.role !== context.role || data.branchId !== (context.branchId || null) || !Array.isArray(data.rows)) {
-      throw new Error("payment_activity_scope_mismatch");
+    const { role, actorKey, ownerKey } = context || {};
+    const branchId = context?.branchId || null;
+    const paymentId = context?.paymentId || null;
+    const current = () => actorKey && ownerKey && typeof context.isCurrent === "function"
+      && context.isCurrent() && context.role === role && context.actorKey === actorKey
+      && context.ownerKey === ownerKey && (context.branchId || null) === branchId
+      && (context.paymentId || null) === paymentId;
+    try {
+      if (!current()) {
+        resetActivityCache();
+        return null;
+      }
+    } catch (error) {
+      resetActivityCache();
+      throw error;
     }
-    cache.set(key, { at: Date.now(), value: data });
-    return data;
+    const scope = JSON.stringify([role, actorKey, ownerKey, branchId]);
+    if (cacheClient !== client || cacheScope !== scope) {
+      cache.clear();
+      cacheClient = client;
+      cacheScope = scope;
+    }
+    const previous = cache.get(paymentId);
+    const age = previous?.value ? Date.now() - previous.at : -1;
+    if (age >= 0 && age < 60_000 && !context.force) return previous.value;
+
+    // Replace the old value before dispatch. Only the latest request for this key may publish.
+    const request = { order: ++sequence };
+    cache.set(paymentId, request);
+    const ownsKey = () => cache.get(paymentId) === request;
+    const discardOlder = () => {
+      for (const [key, entry] of cache) {
+        if (entry.order <= request.order) cache.delete(key);
+      }
+    };
+    try {
+      const value = await client.rpc("tn_payment_activity", {
+        target_branch_id: branchId,
+        target_payment_id: paymentId,
+        target_coach_role_id: role === "coach" ? ownerKey : null,
+      }, { requireFresh: true, requireCurrentSession: true, retryAuth: false });
+      if (!ownsKey()) return null;
+      if (!current()) {
+        discardOlder();
+        return null;
+      }
+      const data = Array.isArray(value) ? value[0] : value;
+      if (!data || data.actorId !== actorKey || (role === "coach" && data.coachRoleId !== ownerKey) || data.role !== role || data.branchId !== branchId || !Array.isArray(data.rows)) {
+        throw new Error("payment_activity_scope_mismatch");
+      }
+      if (data.unavailable) {
+        discardOlder();
+        return data;
+      }
+      request.at = Date.now();
+      request.value = data;
+      return data;
+    } catch (error) {
+      if (!ownsKey()) return null;
+      discardOlder();
+      if (!current()) return null;
+      throw error;
+    }
   }
 
   root.TennisNotePaymentActivity = { markup, details, read, orderLabel };

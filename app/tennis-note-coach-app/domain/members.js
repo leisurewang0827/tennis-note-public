@@ -179,16 +179,41 @@ function coachMemberChartDateLabel(item = {}) {
   return `${dateLabel}${item.startTime ? ` ${String(item.startTime).slice(0, 5)}` : ""}`;
 }
 
+function currentCoachMemberChart(userId) {
+  const entry = coachMemberChartCache.get(String(userId));
+  return entry?.owns?.() ? entry : null;
+}
+
 function coachMemberChartLocalItems(userId = "", memberName = "") {
+  const live = state.dataMode === "live" || state.liveProfileId;
   const normalizedName = String(memberName || "").trim();
   return state.lessonLogs
     .filter((log) => {
+      if (live) {
+        // A lesson's summary and next goal belong to the first participant.
+        // Neither a matching name nor a pending draft identifies completed history.
+        return userId && !coachLessonLogHasUnsyncedDraft(log) &&
+          (log.participantResults || []).some(result => result.recordStatus === "final" &&
+            String(result.userId || "") === String(userId));
+      }
       if ((log.participantResults || []).some((result) => String(result.userId || "") === String(userId))) return true;
       return normalizedName && recordMemberNames(log.member).includes(normalizedName);
     })
     .map((log) => {
       const participant = (log.participantResults || []).find((result) => String(result.userId || "") === String(userId)) || {};
-      const completedValue = log.completedAt || participant.finalizedAt || participant.updatedAt || "";
+      const completedValue = participant.finalizedAt || participant.updatedAt || log.completedAt || "";
+      if (live) {
+        const attended = ["completed", "attended", "present"].includes(participant.outcome);
+        return {
+          id: log.id, lessonId: log.serverLessonId || "", lessonDate: String(completedValue).slice(0, 10),
+          lessonLabel: log.lesson || "이전 수업", coachName: log.coach || currentCoachName(),
+          outcome: participant.outcome, debitLabel: coachCardDebitLabel([participant]),
+          coachComment: attended ? participant.coachComment || "피드백 미작성" : "출결 기록",
+          nextGoal: attended ? participant.nextGoal || "" : "",
+          nextCurriculumTitle: attended ? participant.nextCurriculumId || "" : "",
+          finalizedAt: completedValue,
+        };
+      }
       return {
         id: log.id,
         lessonId: log.serverLessonId || "",
@@ -206,7 +231,7 @@ function coachMemberChartLocalItems(userId = "", memberName = "") {
 }
 
 function coachMemberChartItems(userId = "", memberName = "") {
-  const serverItems = coachMemberChartCache.get(String(userId))?.items || [];
+  const serverItems = currentCoachMemberChart(userId)?.items || [];
   const merged = [...serverItems, ...coachMemberChartLocalItems(userId, memberName)];
   const seen = new Set();
   return merged
@@ -235,7 +260,7 @@ function coachMemberChartItemMarkup(item = {}) {
       <div>
         <div class="member-chart-item-head">
           <strong>${escapeHtml(outcome)}</strong>
-          <span>${deducted > 0 ? `${deducted}회 차감` : "차감 없음"}</span>
+          <span>${escapeHtml(item.debitLabel || (deducted > 0 ? `${deducted}회 차감` : "차감 없음"))}</span>
         </div>
         <p>${escapeHtml(item.coachComment || detail || "코치 기록이 완료되었습니다.")}</p>
         ${focus || curriculum ? `<small><b>다음 수업</b> ${escapeHtml(focus || curriculum)}</small>` : ""}
@@ -245,7 +270,7 @@ function coachMemberChartItemMarkup(item = {}) {
 }
 
 function coachMemberChartBodyMarkup(userId = "", memberName = "", limit = 5) {
-  const cache = coachMemberChartCache.get(String(userId)) || {};
+  const cache = currentCoachMemberChart(userId) || {};
   const items = coachMemberChartItems(userId, memberName);
   if (!items.length && cache.status === "loading") return `<p class="member-chart-state">이전 수업 기록을 불러오는 중입니다.</p>`;
   if (!items.length && cache.status === "error") return `<p class="member-chart-state is-error">기록을 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.</p>`;
@@ -268,6 +293,11 @@ function coachMemberChartPanelMarkup(userId = "", memberName = "", limit = 5) {
 }
 
 function relatedLessonsForMember(member) {
+  if (state.dataMode === "live" || state.liveProfileId) {
+    const id = String(member.serverUserId || "");
+    return id ? weekLessons().filter(lesson =>
+      lesson.v2Participants?.some(person => String(person.userId || "") === id)).slice(0, 3) : [];
+  }
   const name = member.groupMemberName || member.displayName || member.name;
   return weekLessons().filter((lesson) => String(lesson.member || "").includes(name) || String(lesson.member || "").includes(member.name)).slice(0, 3);
 }

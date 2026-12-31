@@ -691,49 +691,251 @@ function rankedAdminCurriculumChoices(choices, query) {
     .filter(Boolean);
 }
 
-function downloadSettlementCsv() {
-  const rows = [["정산일", "총매출", "수수료", "최종정산액"]].concat(settlements.map((item) => [item.date, item.sales, item.fee, item.net]));
-  const csv = rows.map((row) => row.join(",")).join("\n");
-  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "tennis-note-settlement-demo.csv";
-  link.click();
-  URL.revokeObjectURL(url);
-  billingLogs.unshift("코치 정산 CSV 다운로드 생성");
-  renderAll();
-  showToast("엑셀 다운로드 준비 완료");
-}
-
-function downloadTextFile(filename, content, type = "text/plain;charset=utf-8") {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-async function downloadWorkbook(filename, sheets) {
-  try {
-    await ensureXlsxLibrary();
-  } catch {
-    const firstSheet = sheets[0];
-    downloadRowsAsCsv(filename.replace(/\.xlsx$/i, ".csv"), firstSheet.rows);
-    showToast("엑셀 모듈을 불러오지 못해 CSV로 저장했습니다");
-    return;
+// Export context is short-lived. Never store the session or the projected rows in the DOM.
+const adminFiles812 = (() => {
+  const datasets = {
+    members:["members","member.read","member.export"],
+    tickets:["members","member.read","member.export"],
+    lessons:["schedule","schedule.read","schedule.export"],
+    weeklySchedule:["schedule","schedule.read","schedule.export"],
+    payments:["billing","payment.read","payment.export","sales.total"],
+    products:["settings","settings"],
+    coaches:["settings","staff.read","report.export"],
+  };
+  const notice = "내보내기 권한과 최신 자료를 다시 확인해 주세요.";
+  let generation = 0;
+  let lastPreviewScope = "";
+  function selection(kind) {
+    if (kind === "picker") return {key:"picker",format:""};
+    if (kind === "data") {
+      const key = $("#dataExportDataset")?.value;
+      const format = $("#dataExportFormat")?.value;
+      // No current export grant includes contact details.
+      if ($("#dataExportPrivateFields")?.checked !== false || !["json","xlsx","csv"].includes(format)
+          || !(key === "all" || Object.hasOwn(datasets,key))) return null;
+      return {key,format};
+    }
+    if (kind === "backup") return {key:"all",format:"json"};
+    if (kind === "visible") return {key:"members",format:"csv"};
+    if (kind === "template") return {key:"template",format:"xlsx"};
+    return null;
   }
-  const workbook = window.XLSX.utils.book_new();
-  sheets.forEach((sheet) => {
-    const worksheet = window.XLSX.utils.aoa_to_sheet(sheet.rows);
-    if (Array.isArray(sheet.columns)) worksheet["!cols"] = sheet.columns;
-    if (sheet.autoFilter) worksheet["!autofilter"] = { ref: sheet.autoFilter };
-    window.XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name.slice(0, 31));
-  });
-  window.XLSX.writeFile(workbook, filename);
+  function scope(kind) {
+    try {
+      const params = selection(kind);
+      const auth = adminImportAuthState, live = adminLiveDataState, client = window.TennisNoteDataClient;
+      const session = client?.getSession?.(), subject = adminOperationsSubject(), branch = activeOperationBranchId();
+      const cache = adminOperationalCacheScope(), proof = auth.deskProof;
+      const expiry = Number(session?.expires_at);
+      const key = deskScope();
+      if (!params || !key || adminDemoMode || !subject || !branch || !proof || proof.branch !== branch ||
+          !session?.access_token || (session.user?.id && session.user.id !== subject) ||
+          !Number.isFinite(expiry) || Date.now() >= (expiry < 1e12 ? expiry*1000 : expiry) ||
+          client.isOnline?.() === false || !navigator.onLine || !deskReadable("data") ||
+          !cache || cache !== live.operationalCacheScope || state.liveScheduleLoading ||
+          /실패|보호 모드/.test(state.liveScheduleMessage || "") || !adminAuthLastVerifiedAt ||
+          adminSecuritySaveState.status === "saving" || document.hidden) return null;
+      const keys = params.key === "all" ? Object.keys(datasets)
+        : kind === "template" ? ["products","coaches"] : kind === "picker" ? [] : [params.key];
+      const access = typeof adminAccess === "undefined" ? null : adminAccess;
+      for (const name of keys) {
+        const [view,...ops] = datasets[name];
+        if (!deskReadable(view) || (access && !ops.every(op => access.can(op) === true))) return null;
+      }
+      const money = keys.includes("payments");
+      const read = money ? deskPaymentState807() : "";
+      if (money && (!deskCan("sales.total") || !["rows","empty"].includes(read))) return null;
+      const directory = adminMemberDirectoryState;
+      if (kind === "visible" && (!rosterPageReady($("#memberRows")) ||
+          directory.contextKey !== memberDirectoryContextKey() || !Array.isArray(directory.rows))) return null;
+      if (keys.includes("weeklySchedule") && !activeAdminWeekIsLoaded()) return null;
+      const policy = JSON.stringify([adminSecurityConfigPayload(),adminLockSettings.pinConfigured]);
+      const revision = JSON.stringify([generation,key,cache,params,auth.deskCheck,adminAuthLastVerifiedAt,
+        policy,adminLockSession.unlockedUntil,adminSecuritySaveState.savedAt,adminLiveScheduleLastRefreshAt,
+        money && [read,serverPaymentSyncState.lastLoadedAt],
+        kind === "visible" && [directory.signature,directory.requestId,rosterSelectionScope()],
+        keys.includes("weeklySchedule") && activeAdminWeek().startDate]);
+      return {kind,...params,keys,branch,subject,profile:auth.profile.id,client,access,proof,revision,policy,
+        token:session.access_token,branches:live.branches,users:live.users,payments:money && live.payments};
+    } catch { return null; }
+  }
+  function current(owner) {
+    const now = scope(owner.kind);
+    return !!now && ["revision","client","token","proof","profile","access","branches","users","payments"]
+      .every(k => now[k] === owner[k]);
+  }
+  function permits(owner,name,row) {
+    return row?.branchId === owner.branch && (!row.branch_id || row.branch_id === owner.branch) &&
+      (!row.branchIds || (Array.isArray(row.branchIds) && row.branchIds.every(id => id === owner.branch))) &&
+      (!row.memberRecord?.branch_id || row.memberRecord.branch_id === owner.branch) &&
+      (!owner.access || datasets[name].slice(1).every(op => owner.access.row?.(op,row) === true));
+  }
+  // Same read contracts as the existing identity, security and operational loaders.
+  // No session bootstrap, refresh, mutation, or fallback to a cached profile.
+  async function verify(owner) {
+    if (!current(owner)) return false;
+    const {client,profile,branch} = owner;
+    const options = {requireCurrentSession:true,retryAuth:false,requireFresh:true};
+    const [identity,users,branches,security] = await Promise.all([
+      client.rpc("tn_current_identity_context",{},options),
+      client.selectRows("tn_users",{...options,select:"id,role,status",filters:{id:profile},limit:2}),
+      client.selectRows("tn_branches",{...options,select:"id,status",filters:{status:"active"},limit:2}),
+      client.rpc("tn_admin_security_settings",{},options),
+    ]);
+    if (!current(owner) || identity?.status !== "ok" || identity.actorUserId !== profile ||
+        !Array.isArray(users) || users.length !== 1 || users[0]?.id !== profile ||
+        users[0].role !== "admin" || users[0].status !== "active" ||
+        !Array.isArray(branches) || branches.length !== 1 || branches[0]?.id !== branch ||
+        branches[0].status !== "active" || typeof security?.enabled !== "boolean" ||
+        !Array.isArray(security.lockedViews) || (security.updatedAt || "") !== (adminSecuritySaveState.savedAt || "")) return false;
+    const lock = normalizeAdminLockSettings(security);
+    if (owner.policy !== JSON.stringify([adminSecurityConfigPayload(lock),lock.pinConfigured])) return false;
+    // A visible branch and an active administrator alone do not prove current site membership.
+    // The Seoul mapping check is an additional veto, never a substitute for export permission.
+    const site = await client.rpc("tn_read_bank_reports793",
+      {target_actor_id:profile,target_branch_id:branch},{...options,timeoutMs:6000});
+    return current(owner) && site?.ok === true && site.actorId === profile &&
+      site.branchId === branch && Array.isArray(site.items);
+  }
+  function project(owner) {
+    if (!current(owner)) return {};
+    const selected = (name,rows) => rows.filter(row => permits(owner,name,row));
+    const staff = selected("coaches",coaches).filter(row => row.id !== "coach-machine" &&
+      coaches.find(c => c.id === row.id) === row);
+    const productIds = new Set(adminLiveDataState.products.filter(p => p.branch_id === owner.branch).map(p => p.id));
+    const products = membershipProductsForActiveOperationProfile().filter(p => p.serverProductId && productIds.has(p.serverProductId) &&
+      permits(owner,"products",{...p,branchId:p.branchId || owner.branch}));
+    if (owner.kind === "template") return importTemplateSheets812(staff,products);
+    const source = {};
+    for (const name of owner.keys) {
+      if (name === "members") {
+        source.members = selected(name,members);
+        if (owner.kind === "visible") {
+          const page = new Set(adminMemberDirectoryState.rows.filter(row => !row.branch_id || row.branch_id === owner.branch).map(r => r.user_id).filter(Boolean));
+          const visible = new Set(Array.from($("#memberRows").querySelectorAll(
+            "tr.member-ticket-table-row[data-member-id]:not([hidden]):not([data-roster-off])"), r => r.dataset.memberId));
+          source.members = source.members.filter(m => visible.has(String(m.id)) && page.has(m.serverUserId));
+          return {members:{label:"회원",rows:[["회원명","연락처(마스킹)","상태","담당코치","회원권","잔여횟수"],
+            ...source.members.map(m => [m.name,String(m.phone || "").replace(/\D/g,"").length > 7 ? maskMemberPhone(m.phone) : "",
+              m.statusLabel,m.coach,m.lessonType,m.remaining])]}};
+        }
+      }
+      if (name === "tickets") source.tickets = selected(name,tickets);
+      if (name === "payments") source.payments = selected(name,deskBranchPayments());
+      if (name === "lessons" || name === "weeklySchedule") source.lessons = selected(name,lessons);
+    }
+    return exportRowsByDataset(owner.keys,source,staff,products);
+  }
+  function selected() {
+    const owner = scope("data");
+    if (!owner || Date.now() - adminAuthLastVerifiedAt >= ADMIN_AUTH_RECHECK_STALE_MS) return [];
+    const data = project(owner);
+    return current(owner) ? owner.keys.map(k => ({name:data[k].label,rows:data[k].rows})) : [];
+  }
+  function textFile(owner,filename,content,type) {
+    if (!current(owner)) return false;
+    const url = URL.createObjectURL(new Blob([content],{type}));
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      if (!current(owner)) return false;
+      link.click();
+      return true;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function save(owner) {
+    let fallback = false;
+    if (owner.format === "xlsx") {
+      try { await ensureXlsxLibrary(); } catch { fallback = true; }
+    }
+    if (!await verify(owner) || !current(owner)) return false;
+    const data = project(owner);
+    const sheets = owner.kind === "template" ? data : owner.keys.map(k => ({name:data[k].label,rows:data[k].rows}));
+    if (!sheets.length || !current(owner)) return false;
+    const stamp = new Date().toISOString().slice(0,10);
+    const file = "tennis-note-" + ({backup:"safe-backup-"+stamp,visible:"allMembers-"+stamp,
+      template:"monthly-import-simple-v2.1",data:owner.key+"-"+stamp})[owner.kind];
+    if (owner.format === "json") {
+      const payload = owner.kind === "backup" ? {
+        createdAt:new Date().toISOString(),
+        counts:Object.fromEntries(["members","tickets","lessons","payments","products","coaches"].map(k => [k,data[k].rows.length-1])),
+        data:Object.fromEntries(owner.keys.map(k => [k,data[k].rows])),
+      } : Object.fromEntries(sheets.map(s => [s.name,s.rows]));
+      return textFile(owner,file+".json",JSON.stringify(payload,null,2),"application/json;charset=utf-8");
+    }
+    if (owner.format === "csv" || fallback) {
+      const rows = owner.key === "all" ? sheets.flatMap(s => [[s.name],...s.rows,[]]) : sheets[0].rows;
+      const saved = textFile(owner,file+".csv","\ufeff"+rowsToCsv(rows),"text/csv;charset=utf-8");
+      if (saved && fallback) showToast("엑셀 모듈을 불러오지 못해 CSV로 저장했습니다");
+      return saved;
+    }
+    const workbook = window.XLSX.utils.book_new();
+    for (const sheet of sheets) {
+      const worksheet = window.XLSX.utils.aoa_to_sheet(sheet.rows);
+      if (sheet.columns) worksheet["!cols"] = sheet.columns;
+      if (sheet.autoFilter) worksheet["!autofilter"] = {ref:sheet.autoFilter};
+      window.XLSX.utils.book_append_sheet(workbook,worksheet,sheet.name.slice(0,31));
+    }
+    if (!current(owner)) return false;
+    window.XLSX.writeFile(workbook,file+".xlsx");
+    return true;
+  }
+  function controls() {
+    const active = scope("data");
+    const enabled = !!active;
+    const available = !!scope("picker");
+    const template = !!scope("template");
+    for (const [id,ok] of [["downloadDataExportButton",enabled],["downloadSafeBackupButton",!!scope("backup")],
+      ["exportMembersButton",!!scope("visible")],["downloadImportTemplateButton",template],["downloadMemberImportTemplateButton",template],
+      ["downloadSettlementButton",false],["dataExportPrivateFields",false]]) {
+      const el = $("#"+id);
+      if (el && el.disabled === ok) el.disabled = !ok;
+    }
+    for (const id of ["dataExportDataset","dataExportFormat"]) {
+      const el = $("#"+id);
+      if (el && el.disabled === available) el.disabled = !available;
+    }
+    const preview = $("#dataExportPreview");
+    if (preview && (!enabled || active.revision !== lastPreviewScope ||
+        Date.now()-adminAuthLastVerifiedAt >= ADMIN_AUTH_RECHECK_STALE_MS)) {
+      const all = $("#dataExportDataset")?.value === "all";
+      const message = enabled ? "저장 전에 권한과 자료를 다시 확인합니다."
+        : available && all ? "전체 내보내기와 백업에는 주간 레슨표와 수납 조회가 필요합니다. 회원 등 필요한 항목을 선택할 수 있습니다."
+        : notice;
+      if (preview.textContent !== message) preview.textContent = message;
+    }
+    lastPreviewScope = active?.revision || "";
+    return enabled;
+  }
+  function invalidate() {
+    generation++;
+    if ($("#dataExportPrivateFields")) $("#dataExportPrivateFields").checked = false;
+    $("#dataExportPreview")?.replaceChildren();
+    controls();
+  }
+  async function run(kind) {
+    generation++;
+    const owner = scope(kind);
+    try {
+      if (owner && await save(owner)) {
+        billingLogs.unshift("내보내기 생성 · " + owner.key + " " + owner.format);
+        showToast("내보내기 완료");
+        return true;
+      }
+    } catch { /* No alternate save path after a failed authorization or save. */ }
+    invalidate();
+    showToast(notice);
+    return false;
+  }
+  return Object.freeze({run,selected,controls,invalidate});
+})();
+
+function downloadSettlementCsv() {
+  // The legacy demo settlement array has no branch or server owner.
+  return adminFiles812.run("settlement");
 }
+
 
 async function readWorkbookFile(file) {
   await ensureXlsxLibrary();
@@ -807,33 +1009,11 @@ function scheduleAdminInitialLiveSync() {
 }
 
 function selectedExportSheets() {
-  const includePrivate = $("#dataExportPrivateFields")?.checked || false;
-  const dataset = $("#dataExportDataset")?.value || "all";
-  const allRows = exportRowsByDataset(includePrivate);
-  if (dataset === "all") return Object.values(allRows).map((item) => ({ name: item.label, rows: item.rows }));
-  const selected = allRows[dataset] || allRows.members;
-  return [{ name: selected.label, rows: selected.rows }];
+  return adminFiles812.selected();
 }
 
-async function downloadDataExport() {
-  const format = $("#dataExportFormat")?.value || "xlsx";
-  const dataset = $("#dataExportDataset")?.value || "all";
-  const sheets = selectedExportSheets();
-  const stamp = new Date().toISOString().slice(0, 10);
-  if (format === "json") {
-    const payload = Object.fromEntries(sheets.map((sheet) => [sheet.name, sheet.rows]));
-    downloadTextFile(`tennis-note-${dataset}-${stamp}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
-  } else if (format === "csv") {
-    const rows = dataset === "all"
-      ? sheets.flatMap((sheet) => [[sheet.name], ...sheet.rows, []])
-      : sheets[0].rows;
-    downloadRowsAsCsv(`tennis-note-${dataset}-${stamp}.csv`, rows);
-  } else {
-    await downloadWorkbook(`tennis-note-${dataset}-${stamp}.xlsx`, sheets);
-  }
-  billingLogs.unshift(`데이터 내보내기 생성: ${dataset} ${format}`);
-  renderAll();
-  showToast("데이터 내보내기 완료");
+function downloadDataExport() {
+  return adminFiles812.run("data");
 }
 
 function writeCommunityPost() {

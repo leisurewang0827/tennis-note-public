@@ -16,6 +16,8 @@ function renderVisibleMemberSettlement() {
 
 function renderCoachSettlement() {
   ownReport797.validate();
+  const period = coachSettlementPeriodLabel();
+  for (const label of $$(".coach-settlement-compact-label, .member-detail-settlement b")) label.textContent = period;
   const monthInput = $("#coachSettlementMonth");
   if (monthInput && monthInput.value !== coachSettlementMonth()) monthInput.value = coachSettlementMonth();
   const settlement = state.coachSettlement || {};

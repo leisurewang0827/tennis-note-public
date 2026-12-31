@@ -7,6 +7,18 @@
 //  원래 순서 그대로 유지한다. stopImmediatePropagation 은 쓰이지 않는다.)
 
 function bindDataEvents() {
+  for (const event of ["tennisnote:payment-read-invalidated","tennisnote:admin-live-data","storage","offline","pagehide"]) {
+    window.addEventListener(event,adminFiles812.invalidate);
+  }
+  document.addEventListener("visibilitychange",adminFiles812.invalidate);
+  const exportControls = new MutationObserver(() => adminFiles812.controls());
+  if ($("#memberRows")) exportControls.observe($("#memberRows"),{childList:true,attributes:true,attributeFilter:["aria-busy"]});
+  if ($("#adminToolsModal")) exportControls.observe($("#adminToolsModal"),{attributes:true,attributeFilter:["hidden"]});
+  document.addEventListener("pointerdown", event => {
+    if (event.target?.closest?.(".data-export-panel,#exportMembersButton,#downloadMemberImportTemplateButton,#downloadImportTemplateButton"))
+      adminFiles812.controls();
+  },true);
+  adminFiles812.controls();
   $("#downloadImportTemplateButton")?.addEventListener("click", downloadImportTemplate);
   $("#dataImportFile")?.addEventListener("change", (event) => handleDataImportFile(event.target.files?.[0]));
   $("#clearDataImportButton")?.addEventListener("click", clearDataImportResult);
@@ -15,6 +27,9 @@ function bindDataEvents() {
   $("#downloadDataExportButton")?.addEventListener("click", downloadDataExport);
   $("#downloadSafeBackupButton")?.addEventListener("click", downloadSafeBackup);
   ["#dataExportDataset", "#dataExportFormat", "#dataExportPrivateFields"].forEach((selector) => {
-    $(selector)?.addEventListener("change", renderDataTools);
+    $(selector)?.addEventListener("change", () => {
+      adminFiles812.invalidate();
+      renderDataTools();
+    });
   });
 }

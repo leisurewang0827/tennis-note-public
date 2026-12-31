@@ -80,44 +80,98 @@ function createPaymentRecord(product, overrides = {}) {
   pushPaymentRequestToShared(request);
 }
 
+// Redirects identify an order, never the purchase form restored at startup.
+const checkingPaymentReturns = new Map();
+const verifiedPaymentReturns = new Set();
+
+function paymentReturnMember() {
+  return JSON.stringify([state.member?.authUserId, state.member?.profileId, state.member?.branchId]);
+}
+
+function paymentReturnKey(paymentId) {
+  return JSON.stringify([paymentReturnMember(), paymentId]);
+}
+
+// A same-account sign-in can replace the session while verification is pending.
+// Compare only for continuity. The server and memberPaymentOwner still decide ownership.
+function paymentReturnSessionCurrent(client) {
+  const sessionId = token => {
+    try {
+      const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const id = JSON.parse(atob(payload)).session_id;
+      return typeof id === "string" ? id : "";
+    } catch {
+      return "";
+    }
+  };
+  const initial = client?.getSession?.()?.access_token;
+  const id = sessionId(initial);
+  // Legacy sessions have no stable ID. Keep the comparison local to this attempt.
+  const legacy = id ? null : initial;
+  return () => {
+    if (client !== window.TennisNoteDataClient) return false;
+    const token = client?.getSession?.()?.access_token;
+    return Boolean(token && (id ? sessionId(token) === id : token === legacy));
+  };
+}
+
 async function handlePaymentRedirectResult() {
   const params = new URLSearchParams(window.location.search);
   const paymentId = params.get("paymentId") || "";
   if (!paymentId) return false;
   const errorCode = params.get("code") || "";
-  const message = params.get("message") || params.get("pgMessage") || "";
   clearPaymentRedirectParams();
-  if (errorCode) {
-    await reconcileRejectedServerPayment(paymentId);
-    await syncMemberTicketsFromServer();
-    state.pendingPaymentCheckStatus = { tone: "alert", text: message || "결제가 완료되지 않았습니다." };
-    state.ticketHistory.unshift({ text: message || `결제 미완료 · ${errorCode}`, tone: "alert" });
-    renderAll();
-    setView("shopView");
-    return true;
-  }
+  const owner = memberPaymentOwner();
+  if (!owner?.() || params.getAll("paymentId").length !== 1) return true;
+  const member = paymentReturnMember();
+  const key = paymentReturnKey(paymentId);
+  const sameSession = paymentReturnSessionCurrent(window.TennisNoteDataClient);
+  if (!sameSession()) return true;
+  const pending = checkingPaymentReturns.get(member);
+  if ((pending?.key === key && pending.sameSession()) || verifiedPaymentReturns.has(key)) return true;
+  const attempt = { key, sameSession };
+  checkingPaymentReturns.set(member, attempt);
+  const current = () => checkingPaymentReturns.get(member) === attempt && sameSession() && owner();
+  const flow = state.purchaseFlow;
+  const idle = () => current() && state.purchaseFlow === flow && !flow?.open
+    && !preparedPaymentContext && !activeAppSheetId;
+  const startedIdle = idle();
   try {
-    const verification = await verifyServerPayment(paymentId);
-    const oneDayPurchase = purchaseFlowState().purchasePurpose === "one_day";
-    state.pendingPaymentCheckStatus = verification?.ok
-      ? { tone: "done", text: oneDayPurchase ? "결제 검증이 끝났습니다. 원데이 예약을 확인합니다." : "결제 검증이 끝났습니다. 회원권 상태를 확인합니다." }
-      : { tone: "wait", text: "결제 접수 후 서버 검증을 기다리는 중입니다." };
-    state.ticketHistory.unshift({ text: "결제창 복귀 · 서버 검증 완료", tone: verification?.ok ? "done" : "wait" });
-    const flow = purchaseFlowState();
-    flow.open = true;
-    flow.step = 4;
-    flow.completionStatus = verification?.ok && oneDayPurchase ? "원데이 예약이 완료되었습니다" : verification?.ok ? "결제가 확인되었습니다" : "결제가 접수되었습니다";
-  } catch (error) {
-    state.pendingPaymentCheckStatus = { tone: "alert", text: `결제 검증 확인 필요 · ${paymentServerErrorMessage(error)}` };
-    state.ticketHistory.unshift({ text: "결제창 복귀 · 관리자 검증 확인 필요", tone: "alert" });
+    let result;
+    try {
+      result = errorCode
+        ? await reconcileRejectedServerPayment(paymentId, current)
+        : await verifyServerPayment(paymentId, current);
+    } catch {
+      // Neither a redirect nor an interrupted check proves a payment or a booking.
+    }
+    if (!current()) return true;
+    const confirmed = result?.ok === true && ["verified", "already_verified"].includes(result.status)
+      && (result.paymentId === undefined || result.paymentId === paymentId);
+    const text = confirmed
+      ? (result.fulfillmentState === "partner_payment_required"
+        ? groupPaymentStatusText(result.fulfillmentState)
+        : "복귀한 주문의 결제가 확인되었습니다. 결제 내역에서 처리 상태를 확인해 주세요.")
+      : "복귀한 주문의 결제 결과를 확인하지 못했습니다. 다시 결제하기 전에 결제 내역을 확인해 주세요.";
+    const tone = confirmed ? "done" : "wait";
+    if (errorCode) await Promise.allSettled([syncMemberTicketsFromServer()]);
+    else await Promise.allSettled([
+      syncMemberTicketsFromServer(),
+      syncMemberLessonsFromServer(null, { force: true }),
+    ]);
+    if (!current()) return true;
+    if (confirmed) verifiedPaymentReturns.add(key);
+    if (startedIdle && idle()) {
+      state.pendingPaymentCheckStatus = { tone, text };
+      state.ticketHistory.unshift({ text, tone });
+      renderAll();
+      setView("shopView");
+    }
+    showToast(text);
+    return true;
+  } finally {
+    if (checkingPaymentReturns.get(member) === attempt) checkingPaymentReturns.delete(member);
   }
-  await Promise.allSettled([
-    syncMemberTicketsFromServer(),
-    syncMemberLessonsFromServer(null, { force: true }),
-  ]);
-  renderAll();
-  setView("shopView");
-  return true;
 }
 
 async function cancelPendingTicketPayment(ticketId = "") {

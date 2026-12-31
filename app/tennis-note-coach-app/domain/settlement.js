@@ -30,6 +30,12 @@ function coachSettlementMonth() {
   return state.settlementMonth;
 }
 
+function coachSettlementPeriodLabel() {
+  const month = coachSettlementMonth();
+  return month === coachSettlementCurrentMonth() ? "이번 달 정산"
+    : `${month.slice(0, 4)}년 ${Number(month.slice(5))}월 정산`;
+}
+
 function coachSettlementRuleLabel(settlement = {}) {
   if (settlement.ruleType === "effective_periods") return "수업·결제 기준일별 조건 · 월 합계에서 원 단위 반올림" + (settlement.sourceEvidenceLabel ? ` · ${settlement.sourceEvidenceLabel}` : "") + (settlement.sourceHoldLabel ? ` · ${settlement.sourceHoldLabel}` : settlement.confirmationReady ? "" : " · 새 계산은 미리보기이며 기존 확정 내역은 유지됩니다");
   if (settlement.ruleType === "hourly") return `시급 ${formatCoachWon(settlement.hourlyRate)}`;

@@ -365,8 +365,9 @@ function bindOnsiteMemberLookup(root, valid) {
         results.textContent = "지점이 변경됐습니다. 다시 검색해 주세요.";
         return;
       }
-      const distinct = [...new Map(eligible.map(row => [row.user_id, row])).values()];
-      const label = row => [row.name, normalizedMemberPhone(row.phone).slice(-4), row.coach_name].join("|");
+      const distinct = eligible;
+      const displayName = value => String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+      const label = row => JSON.stringify([displayName(row.name), normalizedMemberPhone(row.phone).slice(-4), displayName(row.coach_name)]);
       const ambiguous = distinct.filter(row => distinct.some(other => row !== other && label(other) === label(row)));
       results.textContent = ambiguous.length ? "이름·전화 끝자리·코치가 같아 구분할 수 없는 회원은 회원 목록에서 먼저 확인하세요."
         : distinct.length ? "" : "등록할 수 있는 회원을 찾지 못했습니다.";
@@ -762,37 +763,100 @@ function renderMemberTicketLessonSetup(member, ticket, allLiveData = adminLiveDa
     </div>`;
 }
 
-function renderMemberBulkToolbar(visibleMembers = [], filteredSelectionIds = null) {
+// Explicit selections may span pages of one query, never different filters or actors.
+function rosterSelectionScope() {
+  return JSON.stringify([memberDirectoryContextKey(), state.memberFilter, state.memberSearch?.trim(),
+    state.memberCoachFilter, state.memberTicketFilter, state.memberTicketGridFilter, $("#globalSearch")?.value.trim()]);
+}
+
+function rosterPageInputs(body) {
+  return Array.from(body.querySelectorAll("input[data-select-member-row]")).filter(input =>
+    !input.disabled && !input.closest("tr[hidden],tr[data-roster-off]"));
+}
+
+function rosterPageReady(body) {
+  const remote = !adminLocalPreviewMode && window.TennisNoteDataClient?.rpc;
+  return state.view === "members" && operationsRole() === "admin" && operationsAccessReady()
+    && !adminImportAuthState.loading && !["app_link","journal"].includes(state.memberFilter)
+    && body?.rosterSelectionScope === rosterSelectionScope() && body.getAttribute("aria-busy") !== "true"
+    && (!remote || (adminMemberDirectoryState.loaded && !adminMemberDirectoryState.loading &&
+      !adminMemberDirectoryState.error && adminMemberDirectoryState.signature === adminMemberDirectorySignature()));
+}
+
+function rosterTouchTarget(input) {
+  if (!input || input.closest("label")) return;
+  const label = document.createElement("label");
+  label.style.cssText = "display:grid;place-items:center;width:44px;min-height:44px;cursor:pointer;margin:auto";
+  const cell = input.closest("th,td");
+  if (cell) { cell.style.paddingInline = "0"; cell.style.minWidth = "44px"; }
+  input.replaceWith(label);
+  label.append(input);
+}
+
+function renderMemberBulkToolbar() {
+  const body = $("#memberRows");
+  if (!body) return;
+  const ready = rosterPageReady(body);
+  const prior = body.rosterTargets || new Map();
   const selected = selectedMemberIdSet();
-  const validIds = new Set(members.map((member) => Number(member.id)));
-  state.selectedMemberIds = [...selected].filter((id) => validIds.has(id));
-  const selectedMembers = members.filter((member) => selectedMemberIdSet().has(Number(member.id)));
+  const identities = new Map();
+  // Match the exact set of server identities used by the existing bulk action.
+  for (const member of members) {
+    const id = Number(member.id);
+    if (!selected.has(id)) continue;
+    identities.set(id, identities.has(id) ? null : JSON.stringify([rosterIdentity(member), memberServerUserIds(member).slice().sort()]));
+  }
+  const confirmed = new Map();
+  for (const id of selected) {
+    const key = identities.get(id);
+    if (key && (!prior.has(id) || prior.get(id) === key)) confirmed.set(id, key);
+  }
+  body.rosterTargets = confirmed;
+  state.selectedMemberIds = [...confirmed.keys()];
+  const selectedMembers = members.filter(member => confirmed.has(Number(member.id)));
   const selectedMembersAreInactive = selectedMembers.length > 0
-    && selectedMembers.every((member) => memberListStatus(member) === "inactive" && member.authRole !== "admin");
+    && selectedMembers.every(member => memberListStatus(member) === "inactive" && member.authRole !== "admin");
   const toolbar = $("#memberBulkToolbar");
-  if (toolbar) toolbar.hidden = operationsRole() !== "admin" || ["journal", "app_link"].includes(state.memberFilter);
-  if ($("#memberBulkCount")) $("#memberBulkCount").textContent = String(state.selectedMemberIds.length);
-  ["runMemberBulkAction", "deleteSelectedMembers", "clearMemberBulkSelection"].forEach((id) => {
-    if ($(`#${id}`)) $(`#${id}`).disabled = !state.selectedMemberIds.length;
-  });
-  const filteredIds = Array.isArray(filteredSelectionIds)
-    ? filteredSelectionIds.map(Number)
-    : null;
-  if ($("#selectAllFilteredMembers")) {
-    const allFilteredSelected = filteredIds
-      ? filteredIds.length > 0 && filteredIds.every((id) => selectedMemberIdSet().has(id))
-      : state.selectedMemberIds.length > 0 && state.selectedMemberIds.length === adminMemberDirectoryState.total;
-    $("#selectAllFilteredMembers").textContent = allFilteredSelected
-      ? "전체 해제"
-      : "전체 선택";
+  if (toolbar) {
+    toolbar.hidden = operationsRole() !== "admin" || ["journal", "app_link"].includes(state.memberFilter);
+    toolbar.querySelectorAll(":scope > button, :scope > select").forEach(control => { control.style.minHeight = "44px"; });
+  }
+  for (const input of body.querySelectorAll("input[data-select-member-row]"))
+    input.checked = confirmed.has(Number(input.dataset.selectMemberRow));
+  const visible = new Set(rosterPageInputs(body).map(input => Number(input.dataset.selectMemberRow)));
+  const count = [...visible].filter(id => confirmed.has(id)).length;
+  const all = visible.size > 0 && count === visible.size;
+  const badge = $("#memberBulkCount");
+  if (badge) {
+    badge.textContent = String(confirmed.size);
+    let extra = toolbar?.querySelector("[data-roster-other]");
+    if (!extra && toolbar) {
+      extra = document.createElement("small");
+      extra.dataset.rosterOther = "";
+      badge.parentElement.after(extra);
+    }
+    if (extra) {
+      extra.hidden = confirmed.size === count;
+      extra.textContent = extra.hidden ? "" : `표시 밖 ${confirmed.size - count}명 포함`;
+    }
+  }
+  for (const id of ["runMemberBulkAction", "deleteSelectedMembers", "clearMemberBulkSelection"]) {
+    const button = $("#" + id);
+    if (button) button.disabled = !confirmed.size || (!ready && id !== "clearMemberBulkSelection");
+  }
+  const pageButton = $("#selectAllFilteredMembers");
+  if (pageButton) {
+    const scope = body.querySelector("tr[data-roster-off]") ? "펼친 행" : "이 페이지";
+    pageButton.textContent = scope + (all ? " 해제" : " 선택");
+    pageButton.disabled = !ready || !visible.size;
   }
   const selectAll = $("#selectVisibleMembers");
   if (selectAll) {
-    const visibleIds = visibleMembers.map((member) => Number(member.id));
-    const selectedCount = visibleIds.filter((id) => selected.has(id)).length;
-    selectAll.checked = Boolean(visibleIds.length && selectedCount === visibleIds.length);
-    selectAll.indeterminate = selectedCount > 0 && selectedCount < visibleIds.length;
-    selectAll.disabled = operationsRole() !== "admin" || !visibleIds.length;
+    rosterTouchTarget(selectAll);
+    selectAll.checked = all;
+    selectAll.indeterminate = count > 0 && !all;
+    selectAll.disabled = !ready || !visible.size;
+    selectAll.setAttribute("aria-label", "현재 페이지에 펼친 회원 선택");
   }
   const permanentDeleteOption = $('#memberBulkAction option[value="permanent_delete"]');
   if (permanentDeleteOption) {
@@ -1096,12 +1160,16 @@ function rosterMemberRow(entry) {
   title.textContent = "목록 " + tickets.length + "권 · 발급 이력 " + history.length + "권";
   details.append(title);
   for (const ticket of history) {
-    const prior = history.some(prev => prev !== ticket && ticket.purchased && prev.expires
-      && prev.expires < ticket.purchased && memberTicketsUseSameRenewalPlan(prev, ticket));
+    // A matching plan is historical context, never proof of renewal.
+    const prior = ticket.serverUserId && ticket.serverUserId === member.serverUserId
+      && ["current", "paused", "upcoming"].includes(window.TennisNoteTicketState?.derive(ticket))
+      && history.some(prev => prev !== ticket && prev.serverUserId === ticket.serverUserId
+        && prev.expires && prev.expires < ticket.purchased && memberTicketsUseSameRenewalPlan(prev, ticket)
+        && ["expired", "exhausted"].includes(window.TennisNoteTicketState.derive(prev)));
     const line = document.createElement("div");
     line.textContent = [memberTicketLifecyclePositionLabel(member, ticket),
       getTicketDisplayProduct(ticket) || ticket.product, ticket.actualLessonStart || ticket.purchased || "시작일 미상",
-      "~", ticket.expires || "만료일 미상", memberTicketStatusLabel(ticket), prior ? "· 같은 상품·코치 재등록 후보" : ""].join(" ");
+      "~", ticket.expires || "만료일 미상", memberTicketStatusLabel(ticket), prior ? "· 같은 상품·코치의 이전 회원권 있음" : ""].join(" ");
     details.append(line);
   }
   cells[4].append(details);
@@ -1257,6 +1325,8 @@ function rosterDirectory(body, records, pending, pageNote) {
   const context = JSON.stringify(scope);
   if (bar.context !== context) {
     bar.context = context;
+    bar.columnDrafts = new Map();
+    bar.page = null;
     bar.mode = "ticket";
     bar.group = "";
   }
@@ -1282,9 +1352,36 @@ function rosterDirectory(body, records, pending, pageNote) {
     const item = byTicket.get(id);
     if (!item.people.some(p => rosterIdentity(p) === key)) item.people.push(member);
     // Use the actual holder for existing actions, even if a participant appeared first.
-    if (ticket.serverUserId && ticket.serverUserId === member.serverUserId) Object.assign(item, { member, tr });
+    if (ticket.serverUserId && ticket.serverUserId === member.serverUserId)
+      Object.assign(item, { member, tr, tickets: [ticket] });
   });
+  // Use the same holder projection for the member summaries and the visible ticket row.
+  for (const entry of entries.values()) {
+    entry.tickets = entry.tickets.map(t => byTicket.get(rosterTicketId(t)).tickets[0]);
+  }
   const rows = [...(byMember ? entries : byTicket).values()];
+  // A participant's first row may disappear when its shared ticket is represented by the holder.
+  // Keep one existing checkbox per represented member, never select a hidden participant.
+  const checks = new Map();
+  for (const tr of originals) {
+    const box = tr.querySelector("input[data-select-member-row]");
+    if (box) checks.set(box.dataset.selectMemberRow, box);
+  }
+  function placeChecks() {
+    const placed = new Set();
+    for (const tr of body.rows) {
+      const id = tr.dataset.memberId;
+      if (placed.has(id) || !checks.has(id) || tr.hasAttribute("data-roster-off") ||
+          !tr.cells[0]?.classList.contains("member-select-column")) continue;
+      const box = checks.get(id);
+      const target = box.closest("label") || box;
+      if (target.parentElement !== tr.cells[0]) tr.cells[0].replaceChildren(target);
+      rosterTouchTarget(box);
+      tr.cells[0].style.paddingInline = "0";
+      tr.cells[0].style.minWidth = "44px";
+      placed.add(id);
+    }
+  }
   const noTicket = [...entries.values()].filter(e => !e.tickets.length);
   const bucket = row => {
     if (bar.group === "member") return rosterIdentity(row.member);
@@ -1351,6 +1448,8 @@ function rosterDirectory(body, records, pending, pageNote) {
           const hide = expander.getAttribute("aria-expanded") === "true";
           groupRows.forEach(row => row.toggleAttribute("data-roster-off", hide));
           expander.setAttribute("aria-expanded", String(!hide));
+          placeChecks();
+          renderMemberBulkToolbar();
         };
         heading.append(expander);
       }
@@ -1363,6 +1462,7 @@ function rosterDirectory(body, records, pending, pageNote) {
       body.append(...noTicket.map(e => e.tr));
     }
   }
+  placeChecks();
   if (!pending && !byMember && !bar.group) mountTicketFindA19(bar, body, rows);
   if (toggle) toggle.hidden = byMember;
   if (usage && byMember) usage.textContent = "잔여·상태";
@@ -1371,6 +1471,14 @@ function rosterDirectory(body, records, pending, pageNote) {
   const allowed = byMember ? [...compact, "auth"] : ids;
   const simple = state.memberTableView !== "detail";
   const tableKey = byMember ? "roster.member" : simple ? "roster.ticket.simple" : "roster.ticket.detail";
+  // Narrow screens scroll the name and selection columns out of view.
+  // Start a new page or projection at the first column, preserving same-page scroll.
+  if (bar.page !== page || bar.tableKey !== tableKey) {
+    const scroller = table.closest(".member-table-scroll");
+    if (scroller) scroller.scrollLeft = 0;
+    bar.page = page;
+    bar.tableKey = tableKey;
+  }
   const initial = byMember ? compact : simple ? ["name","auth","product","usage","method","amount","actions"] : ids;
   const columns = head.map((cell, i) => ({ id: ids[i], label: i === 0 ? "선택" : cell.textContent.trim(),
     fixed: ["name","product","actions"].includes(ids[i]), initial: initial.includes(ids[i]) }));
@@ -1379,9 +1487,10 @@ function rosterDirectory(body, records, pending, pageNote) {
   table.toggleAttribute("data-roster-compact", simple && !byMember);
   table.classList.toggle("is-detail", !simple || byMember);
   shared.mount(bar.querySelector("[data-roster-picker]"), {
+    drafts: bar.columnDrafts,
     scope: rosterScope(tableKey), current: () => rosterScope(tableKey), columns, allowed,
     apply(selected) {
-      table.style.setProperty("--member-select-width", selected.includes("select") ? "42px" : "0px");
+      table.style.setProperty("--member-select-width", selected.includes("select") ? "44px" : "0px");
       for (const row of [table.tHead.rows[0], ...body.rows]) {
         if (row.cells.length !== ids.length) continue;
         Array.from(row.cells).forEach((cell, i) => cell.toggleAttribute("data-roster-off", !selected.includes(ids[i])));
@@ -1461,12 +1570,13 @@ function renderMembers(options = {}) {
       (state.memberListPage + 1) * memberListPageSize,
     );
   renderDashboardPager("#memberListPager", filteredTotal, state.memberListPage, "member-directory", memberListPageSize);
-  renderMemberBulkToolbar(
-    visibleMembers,
-    serverDirectoryReady || serverDirectoryPending ? null : filtered.map((member) => Number(member.id)),
-  );
-
   const memberRows = $("#memberRows");
+  const selectionScope = rosterSelectionScope();
+  if (memberRows.rosterSelectionScope !== selectionScope) {
+    state.selectedMemberIds = [];
+    memberRows.rosterTargets = new Map();
+    memberRows.rosterSelectionScope = selectionScope;
+  }
   memberRows?.setAttribute("aria-busy", String(serverDirectoryPending));
   const rosterContext = JSON.stringify([actorContext, rosterScope("members"), adminMemberDirectorySignature(),
     state.memberTicketGridFilter, state.memberCoachFilter, state.memberTableView, serverDirectoryPending, serverDirectoryReady]);
@@ -1605,6 +1715,7 @@ function renderMembers(options = {}) {
       row.classList.toggle("is-selected", Number(row.dataset.memberId) === Number(state.selectedMemberId));
     });
   }
+  renderMemberBulkToolbar();
   if (memberAdminEditEnabled) {
     $("#showChangedMemberRows")?.removeAttribute("hidden");
     const failedButton = $("#showFailedMemberRows");

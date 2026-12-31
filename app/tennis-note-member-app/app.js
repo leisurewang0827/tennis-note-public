@@ -1200,6 +1200,48 @@ let memberHomeScheduleEpoch = 0;
 let memberLiveScheduleLastRefreshAt = 0;
 let memberConnectivityHideTimer = 0;
 let memberScheduleRevisionWatcher = null;
+// A stored member snapshot does not decide the landing role. Keep the
+// existing opaque launch screen until routing, not all background sync, settles.
+function memberLaunchGate(pending) {
+  const shell = document.querySelector("main.app-shell");
+  let released = false;
+  let timer;
+  const release = () => {
+    if (released) return;
+    released = true;
+    window.clearTimeout(timer);
+    if (shell) shell.inert = false;
+    setMemberSessionRestoring(false);
+    hideBrandSplash();
+  };
+  if (!pending) {
+    release();
+  } else {
+    if (shell) shell.inert = true;
+    setMemberSessionRestoring(true);
+    window.__tennisNoteBootReady?.();
+    timer = window.setTimeout(() => {
+      const retry = $("#brandSplashFallback");
+      if (!retry || released || coachModeNavigationStarted) return;
+      retry.querySelector("strong").textContent = "로그인 확인이 지연되고 있습니다";
+      retry.hidden = false;
+    }, 8000);
+  }
+  return { release, readError: null };
+}
+
+function memberLaunchCanRestore(client, cached, error) {
+  if (!error || !cached?.authUserId || !cached.profileId || cached !== state.member ||
+      client !== window.TennisNoteDataClient || !client?.getSession?.()?.access_token ||
+      client.sessionSubject?.() !== cached.authUserId ||
+      (state.liveProfileId && state.liveProfileId !== cached.profileId)) return false;
+  if (error.status >= 400 && error.status < 500) return false;
+  return client.isOfflineError?.(error) || error.offline === true ||
+    ["offline", "server_connection_failed", "server_request_timeout", "request_timeout",
+      "session_refresh_temporarily_unavailable"].includes(error.code || error.message) ||
+    /failed to fetch|networkerror|load failed/i.test(error.message || "");
+}
+
 async function initApp() {
   registerPwaServiceWorker();
   window.TennisNoteModeTransition?.warm("../tennis-note-coach-app/index.html?v=1.0.673");
@@ -1230,17 +1272,11 @@ async function initApp() {
   );
   const isModeTransition = Boolean(sessionStorage.getItem("tennis-note-member-mode-transition"));
   sessionStorage.removeItem("tennis-note-member-mode-transition");
-  const canOpenRestoredMember = Boolean(hasStoredSession && state.member);
-  if (canOpenRestoredMember && !emailPasswordRecoveryPending) {
-    openAppFromSession(false);
-    setMemberSessionRestoring(false);
-  } else {
-    setMemberSessionRestoring(hasStoredSession || isModeTransition || oauthReturnPending);
-  }
-  hideBrandSplash();
+  const cachedMember = hasStoredSession && !oauthReturnPending ? state.member : null;
+  const launch = memberLaunchGate(hasStoredSession || isModeTransition || oauthReturnPending);
 
   if (openLocalCurriculumPreview()) {
-    setMemberSessionRestoring(false);
+    launch.release();
     return;
   }
 
@@ -1252,19 +1288,22 @@ async function initApp() {
   void syncAppleLoginAvailability();
   let openedFromSupabase = false;
   try {
-    openedFromSupabase = await applySupabaseMemberSession(true);
+    openedFromSupabase = await applySupabaseMemberSession(true, launch);
   } catch (error) {
+    launch.readError = error;
     const status = $("#memberEmailLoginStatus");
     if (status && isTransientNetworkError(error)) status.textContent = identityErrorMessage(error);
     else if (status && (oauthReturnPending || error?.code === "bad_oauth_state")) status.textContent = oauthLoginErrorMessage(error);
   }
-  setMemberSessionRestoring(false);
+  // Keep the member shell inert during the outgoing coach navigation.
+  // hideBrandSplash() also finishes the member transition and removes its overlay.
+  if (coachModeNavigationStarted) return;
+  launch.release();
   if (emailPasswordRecoveryPending) {
     $("#appScreen").hidden = true;
     $("#loginScreen").hidden = false;
     return;
   }
-  if (coachModeNavigationStarted) return;
   await handlePaymentRedirectResult();
   if (!openedFromSupabase && state.member) {
     const needsRealSession = client?.readiness?.().ready;
@@ -1277,6 +1316,9 @@ async function initApp() {
       $("#loginScreen").hidden = false;
       return;
     }
+    // A rejected mapping, changed account or superseded attempt must never
+    // fall through to the cached member. Only a matching offline read may do so.
+    if (!memberLaunchCanRestore(client, cachedMember, launch.readError)) return;
     markTicketSyncLoginNeeded();
     openAppFromSession(true);
     renderAll();

@@ -1241,37 +1241,8 @@ async function saveMemberManagementPolicySettings() {
   }
 }
 
-function exportVisibleMembers(allMembers = members) {
-  const visibleMembers = filteredMembers();
-  const bodyRows = visibleMembers.flatMap((member) => {
-    const memberTickets = memberOperationalTickets(member);
-    return (memberTickets.length ? memberTickets : [null]).map((ticket) => {
-      const record = memberDatabaseRecord(member, ticket);
-      const payment = ticket ? null : latestMemberPayment(member);
-      return [
-        member.name,
-        member.phone || "",
-        member.birthYear || "",
-        member.neighborhood || "",
-        memberGenderLabel(member.gender),
-        ticket?.coach || member.coach,
-        memberManagementLessonMethodLabel(record, ticket),
-        memberManagementLessonTypeLabel(record?.lesson_type || ticket?.lessonTypeCode),
-        memberManagementLessonDaysLabel(record, ticket),
-        record?.lesson_start_on || ticket?.actualLessonStart || ticket?.purchased || "",
-        record?.total_sessions ?? ticket?.total ?? "",
-        record?.used_sessions ?? ticket?.used ?? "",
-        record?.remaining_sessions ?? ticket?.remaining ?? "",
-        record?.payment_recorded_on || payment?.paidAt || payment?.verifiedAt || "",
-        record ? paymentMethodLabel(record.payment_method) : paymentMethodLabel(payment?.method),
-        record?.payment_amount ?? payment?.finalAmount ?? payment?.amount ?? "",
-        record ? record.admin_note || "" : member.note || "",
-      ];
-    });
-  });
-  const rows = [["이름", "전화번호", "출생년도", "거주동", "성별", "레슨강사", "레슨방식", "레슨종류", "레슨요일", "레슨시작일", "총회차", "소진회차", "잔여회차", "결제일자", "결제수단", "결제금액", "비고"], ...bodyRows];
-  downloadRowsAsCsv(`tennis-note-allMembers-${new Date().toISOString().slice(0, 10)}.csv`, rows);
-  showToast(`${visibleMembers.length}명 · 회원권 ${bodyRows.length}행을 내보냈습니다`);
+function exportVisibleMembers() {
+  return adminFiles812.run("visible");
 }
 
 async function saveMemberTicketLessonSetup(button) {

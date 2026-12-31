@@ -3,13 +3,49 @@
 // 서버(Supabase)에 붙는다. 권한은 여기가 아니라 RLS 정책이 책임진다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
-function activateLiveCoachProfile(profileId) {
+function dismissCoachPrivatePanels() {
+  for (const id of ["lessonEditModal", "memberDetailModal", "coachSettlementModal"]) {
+    const panel = document.getElementById(id);
+    if (panel) panel.hidden = true;
+    if (activeCoachModalId === id) activeCoachModalId = "";
+  }
+  window.TennisNoteOneDayFeedback?.unmount($("#lessonEditModalContent"));
+  $("#lessonEditModalContent")?.replaceChildren();
+  $("#memberDetailContent")?.replaceChildren();
+  coachModalReturnContext = null;
+  pendingCoachModalReturnContext = null;
+  state.revealedMemberContactKey = "";
+  state.editingLessonId = null;
+  state.coachQuickAdd = null;
+  state.viewingCurriculumId = null;
+  state.viewingMemberDetailId = "";
+  state.viewingMemberGroupName = "";
+  refreshCoachModalState();
+}
+
+function activateLiveCoachProfile(profileId, role) {
   const nextProfileId = String(profileId || "");
   const profileChanged = state.liveProfileId !== nextProfileId;
 
   state.dataMode = "live";
   state.liveProfileId = nextProfileId;
-  if (!profileChanged) return;
+  const previous = state.coach || state.lastCoachScope;
+  const roleChanged = role && (previous?.coachRoleId !== role.id || previous?.branchId !== role.branch_id);
+  if (role) state.lastCoachScope = { coachRoleId: role.id, branchId: role.branch_id };
+  if (!profileChanged && !roleChanged) return;
+
+  ++coachScheduleV2RequestSequence;
+  coachMemberChartCache.clear();
+  dismissCoachPrivatePanels();
+  state.scheduleV2WorkspaceLoaded = false;
+  state.scheduleV2SyncError = "";
+  state.makeupEntitlements = [];
+  state.pastReadOnlyHistory = [];
+  state.lessonChartDrafts = {};
+  state.memberQuery = "";
+  state.memberPage = 0;
+  state.focusedLogId = "";
+  state.focusedMakeupId = "";
 
   resetCoachSettlementHistory();
 
@@ -38,7 +74,7 @@ function activateLiveCoachProfile(profileId) {
   state.viewingMemberGroupName = "";
   state.writingLessonId = null;
   state.editingMakeupId = null;
-  localStorage.removeItem(sharedStorageKey);
+  if (profileChanged) localStorage.removeItem(sharedStorageKey);
 }
 
 async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
@@ -63,12 +99,21 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
     const scopedOpened = await window.TennisNoteScopedCoachApp?.activate({user,profile,coachRole,attempt:r4Attempt});
     if (r4Attempt !== undefined && !window.TennisNoteScopedCoachApp.accepts(r4Attempt)) return false;
     if (!owns()) return false;
-    if (scopedOpened) return true;
+    if (scopedOpened) {
+      // The legacy dialogs are siblings of the app shell and stay visible when it hides.
+      dismissCoachPrivatePanels();
+      ++coachScheduleV2RequestSequence;
+      coachMemberChartCache.clear();
+      state.coach = null;
+      return true;
+    }
     if (!canUseCoachAppProfile(profile, coachRole) || !coachRole?.id || !coachRole.branch_id ||
         coachRole.user_id !== profile.id || (coachRole.employment_status || "active") !== "active" ||
         coachRole.archived_at || coachRole.deleted_at) {
       resetCoachSettlementHistory();
       renderCoachSettlementHistory();
+      dismissCoachPrivatePanels();
+      coachMemberChartCache.clear();
       state.coach = null;
       $("#coachAppScreen").hidden = true;
       $("#coachLoginScreen").hidden = false;
@@ -76,7 +121,7 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
       saveSnapshot();
       return true;
     }
-    activateLiveCoachProfile(profile.id);
+    activateLiveCoachProfile(profile.id, coachRole);
     const displayName = profile?.name || user?.user_metadata?.name || user?.email || state.selectedCoachName || approvedCoachesFromAdmin()[0]?.name || "코치";
     state.coach = {
       provider: session.provider || "Supabase",
@@ -93,18 +138,23 @@ async function applySupabaseCoachSession(showFromLogin = false, scopedAttempt) {
     renderAll();
     openCoachApp(showFromLogin);
     saveSnapshot();
+    const current = coachPrivateReadGuard(client);
     void (async () => {
-      if (await syncCoachSchedulePreview().catch(() => false)) {
+      const preview = await syncCoachSchedulePreview().catch(() => false);
+      if (!current()) return;
+      if (preview) {
         renderAll();
         saveSnapshot();
       }
       await syncLiveSchedulePolicy(state.coach.branchId);
+      if (!current()) return;
       await Promise.allSettled([
         syncCoachLessonsFromServer(),
         syncCoachJournalEntriesFromServer(),
         syncCoachSettlementFromServer(),
         syncNativeCoachPushRegistration(profile),
       ]);
+      if (!current()) return;
       renderAll();
       saveSnapshot();
     })();

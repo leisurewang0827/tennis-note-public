@@ -744,7 +744,7 @@ function memberManagementDatabaseFields({
         ${ticketStatus === "pending_payment" ? '<option value="pending_payment" selected>결제 대기 유지</option>' : ""}
         <option value="expired" ${ticketStatus === "expired" ? "selected" : ""}>만료</option>
       </select></label>` : ""}
-      ${paymentProtected ? '<div class="member-management-warning span-2"><strong>확인 완료 결제</strong><span>회원권 정보만 수정할 수 있습니다. 결제 변경·환불은 결제관리에서 진행하세요.</span></div>' : ""}
+      ${paymentProtected ? (paymentProjection?.unconfirmed807 ? '<div class="member-management-warning span-2" data-payment-notice807 style="background:var(--panel);color:var(--ink)"><strong>결제 내역 확인 필요</strong><span>조회 권한과 내역을 확인하기 전에는 결제를 수정할 수 없습니다.</span></div>' : '<div class="member-management-warning span-2" data-payment-notice807><strong>확인 완료 결제</strong><span>회원권 정보만 수정할 수 있습니다. 결제 변경·환불은 결제관리에서 진행하세요.</span></div>') : ""}
       ${isAssign ? `<input name="paymentRecordState" type="hidden" value="${escapeHtml(paymentRecordState)}" />
         <div class="form-field member-payment-derived"><span class="member-field-label">결제 상태<em class="is-optional">자동</em></span><strong data-member-payment-derived-state>${escapeHtml(memberPaymentRecordStateLabel(paymentRecordState))}</strong><small data-member-payment-missing></small></div>` : `<label class="form-field">${memberManagementFieldLabel("결제 구분")}<select name="paymentRecordState" ${paymentControlState}>${memberPaymentRecordStateOptions({
           payment_record_state: paymentRecordState,
@@ -970,7 +970,7 @@ function memberQuickEditorMarkup(member, ticket, options = {}) {
               ${ticket.status === "pending_payment" ? '<option value="pending_payment" selected>결제 대기 유지</option>' : ""}
               <option value="expired" ${ticket.status === "expired" ? "selected" : ""}>만료</option>
             </select></label>` : ""}
-            ${paymentProtected ? '<div class="member-management-warning member-inline-payment-protected"><strong>확인 결제 보존</strong><span>결제 변경·환불은 결제관리에서 진행하세요.</span></div>' : ""}
+            ${paymentProtected ? (paymentProjection?.unconfirmed807 ? '<div class="member-management-warning member-inline-payment-protected" data-payment-notice807 style="background:var(--panel);color:var(--ink)"><strong>결제 내역 확인 필요</strong><span>조회 권한과 내역을 확인하기 전에는 결제를 수정할 수 없습니다.</span></div>' : '<div class="member-management-warning member-inline-payment-protected" data-payment-notice807><strong>확인 결제 보존</strong><span>결제 변경·환불은 결제관리에서 진행하세요.</span></div>') : ""}
             <label class="member-inline-payment-state"><span>결제 구분</span><select name="paymentRecordState" ${paymentControlState}>${memberPaymentRecordStateOptions({
               payment_record_state: paymentRecordState,
               payment_recorded_on: paymentProjection?.payment_recorded_on,
@@ -1063,7 +1063,7 @@ function memberInlineEditorMarkup(member, ticket) {
             </select></label>
             <label><span>주 횟수</span><input name="weeklyFrequency" type="number" min="1" max="7" value="${weeklyFrequency}" ${ticket ? "" : "disabled"} /></label>
           </div>
-          ${ticket ? `${paymentProtected ? '<div class="member-management-warning"><strong>확인 결제 보존</strong><span>회원권 정보만 수정할 수 있습니다. 결제 변경·환불은 결제관리에서 진행하세요.</span></div>' : ""}<div class="member-inline-editor-grid member-inline-editor-grid--ticket">
+          ${ticket ? `${paymentProtected ? (paymentProjection?.unconfirmed807 ? '<div class="member-management-warning" data-payment-notice807 style="background:var(--panel);color:var(--ink)"><strong>결제 내역 확인 필요</strong><span>조회 권한과 내역을 확인하기 전에는 결제를 수정할 수 없습니다.</span></div>' : '<div class="member-management-warning" data-payment-notice807><strong>확인 결제 보존</strong><span>회원권 정보만 수정할 수 있습니다. 결제 변경·환불은 결제관리에서 진행하세요.</span></div>') : ""}<div class="member-inline-editor-grid member-inline-editor-grid--ticket">
             <label><span>시작일</span><input name="startsOn" type="date" value="${escapeHtml(startsOn)}" required /></label>
             <label><span>만료일</span><input name="expiresOn" type="date" value="${escapeHtml(expiresOn)}" required /></label>
             <label><span>총</span><input name="totalSessions" type="number" min="0" step="1" value="${total}" required /></label>

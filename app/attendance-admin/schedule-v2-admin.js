@@ -2164,7 +2164,7 @@
         const coach = plan.coachById.get(String(lesson.coachRoleId));
         const scheduledAvailable = coachAvailableForLesson(coach, plan.date, startTime, lesson.durationMinutes || 20);
         const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
-        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${(reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search)) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
+        lessonCards.push(withAbsence(lesson, `grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}`, `<button type="button" class="schedule-v2-lesson schedule-v2-week-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${(reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search)) ? "is-filtered" : ""} ${scheduledAvailable ? "" : "is-outside-hours"}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 3} / span ${span};grid-column:${plan.columnStart + lane}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}${card.warning ? " · " + card.warning : ""}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`));
       });
 
       collections.standaloneHistory.forEach((lesson) => {
@@ -2271,7 +2271,7 @@
       const scheduledAvailable = coachAvailableForLesson(period.coaches[laneIndex], lesson.lessonDate, lesson.startTime, lesson.durationMinutes || 20);
       const card = lessonCardMarkup(lesson, { memberLabel, kind, historyLabel, substituteLabel, scheduledAvailable });
       const filtered = reviewIds !== null ? !reviewIds.has(String(lesson.id)) : search && !card.searchText.includes(search);
-      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
+      return withAbsence(lesson, `grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}`, `<button type="button" class="schedule-v2-lesson kind-${escapeHtml(kind)} status-${escapeHtml(lesson.status || "scheduled")} ${card.classes} ${filtered ? "is-filtered" : ""}" data-v2-lesson-id="${escapeHtml(lesson.id)}" data-v2-search-text="${escapeHtml(card.searchText)}" data-v2-feedback-pending="${card.needsFeedback}" data-v2-review="${lesson.status === "scheduled" && Boolean(attendanceReview(lesson))}" style="grid-row:${rowIndex + 2} / span ${span};grid-column:${laneIndex + 2}" aria-label="${escapeHtml(`${lessonEditAriaLabel(lesson, memberLabel, kind)} · ${lessonCardState(lesson).label}${card.warning ? " · " + card.warning : ""}`)}"><strong>${escapeHtml(memberLabel)}</strong>${card.detailMarkup}${card.stateMarkup}</button>`);
     }).join("");
     const historyCards = standaloneHistory.map((lesson) => {
       const rowIndex = startIndex.get(String(lesson.startTime).slice(0, 5));
@@ -2441,7 +2441,9 @@
           available.set(key, {date,id,start});
         }
         if (!names.has(id)) {
-          const label = String(rows[0].name) + " · " + (names.size + 1);
+          const name = String(rows[0].name);
+          const sameName = payload.coaches.filter(item => String(item.name) === name);
+          const label = sameName.length > 1 ? name + " (동명 " + (sameName.indexOf(rows[0]) + 1) + ")" : name;
           names.set(id,label);
           coach.add(new Option(label, id));
         }
@@ -2491,7 +2493,11 @@
         row.textContent = dateLabel(date)+" "+minutesTime(start)+"–"+(start+duration===1440?"24:00":minutesTime(start+duration))+" · "+names.get(id);
         list.append(row);
       }
-      status.textContent = hits.length ? "시작 시각 "+hits.length+"개"+(hits.length>100?" · 빠른 순서로 100개만 표시합니다.":"") : "조건에 맞는 빈 칸이 없습니다.";
+      const times = new Set(hits.map(hit => hit.date + "|" + hit.start));
+      status.textContent = hits.length
+        ? "시작 시각 " + times.size + "개 · 코치별 " + hits.length + "건 · 코트·정원 미확인"
+          + (hits.length > 100 ? " · 빠른 순서로 100건만 표시합니다." : "")
+        : "조건에 맞는 코치 빈 시간이 없습니다.";
       expiry = setTimeout(clear, 60000 - Date.now()%60000);
     };
     grid.prepend(pane);
@@ -2717,6 +2723,30 @@
     return `${label} · ${dateLabel(move.original_lesson_date)} ${String(move.original_start_time).slice(0, 5)} → ${dateLabel(move.current_lesson_date || move.requested_lesson_date)} ${String(move.current_start_time || move.requested_start_time).slice(0, 5)}`;
   }
 
+  // Review actual upcoming regular lessons. Approved exceptions stay on the timetable.
+  function regularWorkNotice(lesson) {
+    const payload = state.payload;
+    if (!payload || lesson?.scheduleKind !== "regular" || !["scheduled", "pending_change"].includes(lesson.status)
+      || lesson.expectedRegularSlot || !payload.scheduleDates?.includes(lesson.lessonDate)
+      || (lesson.branchId && lesson.branchId !== payload.branchId)) return "";
+    const date = lesson.lessonDate, time = String(lesson.startTime || "").slice(0, 5);
+    const duration = Number(lesson.durationMinutes);
+    if (!validScheduleDate(date) || !Number.isFinite(scheduleMinute(time))
+      || Date.parse(date + "T" + time + ":00+09:00") < Date.now()) return "";
+    if (!Number.isInteger(duration) || duration <= 0 || payload.operationDaysUnavailable) return "운영시간 확인";
+    if (closureAtDate(date, time, duration)) return "휴무 일정 확인";
+    const substitute = lesson.substitute?.coachRoleId || lesson.substituteCoachRoleId;
+    const roles = [[lesson.coachRoleId, "담당"]];
+    if (substitute) roles.push([substitute, "대타"]);
+    for (const [id, label] of roles) {
+      const coach = payload.coaches.find(item => String(item.roleId) === String(id));
+      if (!scheduleRole(coach)) return label + " 근무표 확인";
+      if (!employedOn(coach, date)) return label + " 근무기간 확인";
+      if (!coachAvailableForLesson(coach, date, time, duration)) return label + " 근무시간 확인";
+    }
+    return "";
+  }
+
   function lessonCardMarkup(lesson, { memberLabel, kind, historyLabel = "", substituteLabel = "", scheduledAvailable = true } = {}) {
     if (lesson.expectedRegularSlot) {
       return {
@@ -2732,12 +2762,14 @@
     const kindLabel = kindLabels[kind] || kind || "수업";
     const moved = memberMoveForLesson(lesson);
     const moveLabel = moved ? (moved.status === "auto_approved" ? "회원 자동 변경" : "회원 요청 승인") : "";
-    const searchText = `${memberLabel} ${historyLabel} ${kindLabel} ${cardState.label} ${moveLabel}`.trim().toLowerCase();
+    const warning = regularWorkNotice(lesson) || (scheduledAvailable ? "" : "근무시간 확인 필요");
+    const searchText = `${memberLabel} ${historyLabel} ${kindLabel} ${cardState.label} ${moveLabel} ${warning}`.trim().toLowerCase();
     return {
+      warning,
       classes: `${typeClass} ${cardState.className}`,
       searchText,
       stateMarkup: `<small class="schedule-v2-card-state">${escapeHtml(cardState.label)}</small>`,
-      detailMarkup: `<span>${escapeHtml(moveLabel || kindLabel)} · ${Number(lesson.durationMinutes || 20)}분${escapeHtml(substituteLabel)}</span>${historyLabel ? `<small class="schedule-v2-lesson-history">기존 ${escapeHtml(historyLabel)} 자리</small>` : ""}${scheduledAvailable ? "" : '<small class="schedule-v2-lesson-warning">근무시간 확인 필요</small>'}`,
+      detailMarkup: `<span>${escapeHtml(moveLabel || kindLabel)} · ${Number(lesson.durationMinutes || 20)}분${escapeHtml(substituteLabel)}</span>${historyLabel ? `<small class="schedule-v2-lesson-history">기존 ${escapeHtml(historyLabel)} 자리</small>` : ""}${warning ? `<small class="schedule-v2-lesson-warning">${escapeHtml(warning)}</small>` : ""}`,
       needsFeedback: cardState.needsFeedback,
     };
   }
@@ -3144,6 +3176,13 @@
       .filter(Boolean);
     if (!selectedTickets.length) return { error: "정규 회원권 정보를 다시 선택해 주세요." };
     const selectedDate = form.elements.lessonDate.value;
+    // Validate supplied dates before sorting or converting to a weekday. Date
+    // normalizes nonexistent dates (e.g. February 30) into the following month.
+    if (!validScheduleDate(selectedDate) || selectedTickets.some(ticket => {
+      const from = ticket.startsOn || ticket.starts_on;
+      const to = ticket.expiresOn || ticket.expires_on;
+      return (from && !validScheduleDate(from)) || (to && !validScheduleDate(to));
+    })) return { error: "정규 일정의 시작일과 회원권 사용기간을 확인해 주세요." };
     const latestStart = selectedTickets
       .map((ticket) => ticket.startsOn || ticket.starts_on)
       .filter(Boolean)
@@ -3182,6 +3221,31 @@
       const unitsPerAnchor = Math.max(1, Math.ceil(duration / ticketUnit));
       return Math.max(required, Math.ceil(weeklyUnits / unitsPerAnchor));
     }, 1);
+  }
+
+  function regularFillNotice(results, hasConflict, actor) {
+    // An emitted date is evidence of an actual occurrence. The week view is
+    // not evidence of future closures or which dates a fill should generate.
+    const payload = state.payload;
+    const scoped = matchesIntegrityContext(actor) && actor.branchId === payload?.branchId;
+    const conflicts = new Set(), outside = new Set();
+    if (scoped) {
+      for (const result of results) {
+        for (const row of Array.isArray(result.conflicts) ? result.conflicts : []) {
+          if (validScheduleDate(row?.lessonDate)) conflicts.add(row.lessonDate);
+        }
+        for (const row of Array.isArray(result.createdLessons) ? result.createdLessons : []) {
+          if (!row?.coachRoleId || !validScheduleDate(row.lessonDate)) continue;
+          const coach = payload.coaches.find(item => item.roleId === row.coachRoleId);
+          if (scheduleRole(coach) && !employedOn(coach, row.lessonDate)) outside.add(row.lessonDate);
+        }
+      }
+    }
+    const when = dates => dates.size ? [...dates].sort()[0] + (dates.size > 1 ? " 외 " : " ") : "";
+    const warnings = [];
+    if (hasConflict) warnings.push(when(conflicts) + "시간 겹침");
+    if (outside.size) warnings.push(when(outside) + "코치 근무기간 확인");
+    return warnings.length ? warnings.join(" · ") + ". 정규수업 배정 결과를 확인해 주세요." : "";
   }
 
   function singleAnchorNeedsFillVerification(result, prepared, duration) {
@@ -3458,7 +3522,8 @@
     const moved = memberMoveForLesson(lesson);
     $("#scheduleV2SummarySchedule").textContent = `${dateLabel(lesson.lessonDate)} · ${String(lesson.startTime || "").slice(0, 5)} · ${coach?.name || "코치 확인"}${substitute}${moved ? ` · ${memberMoveDescription(moved)}` : ""}`;
     $("#scheduleV2SummaryTicket").textContent = lessonTicketCountsText(lesson) || (lesson.oneDayBooking ? "원데이 · 회원권 차감 없음" : "회원권 연결 확인");
-    $("#scheduleV2SummaryStatus").textContent = `${kind} · ${Number(lesson.durationMinutes || 20)}분 · ${attendanceReview(lesson, new Date(), true) || statusLabels[lesson.status] || lesson.status || "예정"}`;
+    const warning = regularWorkNotice(lesson);
+    $("#scheduleV2SummaryStatus").textContent = `${kind} · ${Number(lesson.durationMinutes || 20)}분 · ${attendanceReview(lesson, new Date(), true) || statusLabels[lesson.status] || lesson.status || "예정"}${warning ? " · " + warning : ""}`;
   }
 
   function setEditorMode(mode = "summary", lesson = state.editingLesson) {
@@ -4694,6 +4759,9 @@
     const source = String(error?.message || error || "server_error");
     const labels = {
       schedule_v2_coach_time_overlap: "같은 코치의 수업 시간이 겹칩니다.",
+      schedule_v2_employment_date: "수업일이 코치 근무기간 안에 있는지 확인해 주세요.",
+      schedule_v2_shift_unavailable: "수업 전체가 코치 근무시간 안에 있는지, 휴무나 휴게시간과 겹치는지 확인해 주세요.",
+      schedule_v2_branch_hours: "수업 시작과 종료가 지점 운영시간 안에 있는지 확인해 주세요.",
       schedule_v2_expected_regular_slot_reserved: "누락된 미래 고정수업 자리입니다. 고정수업을 먼저 복구하거나 다른 시간을 선택해 주세요.",
       schedule_v2_expected_regular_slot_reference_required: "복구할 고정수업 정보를 다시 불러와 주세요.",
       schedule_v2_expected_regular_slot_ticket_not_found: "회원권을 찾을 수 없습니다. 회원권 상태를 다시 확인해 주세요.",
@@ -5045,6 +5113,8 @@
     let successMessage = "서버 저장 완료 · 최신 시간표를 다시 확인했습니다.";
     let successTone = "success";
     let balanceWarningFallback = false;
+    const seriesResults = [];
+    const seriesActor = currentIntegrityContext();
     try {
       if (state.editingLesson && editScope === "future") {
         const prepared = regularRuleFromEditor(form, duration, participants);
@@ -5057,6 +5127,7 @@
         });
         const normalizedRevision = Array.isArray(saveResult) ? saveResult[0] || {} : saveResult || {};
         const fillResult = normalizedRevision.fillResult || {};
+        seriesResults.push(normalizedSaveResult(fillResult));
         successMessage = fillResult.anchorPending
           ? "정규시간 변경 완료 · 필요한 나머지 정규시간을 시간표에서 선택해 주세요."
           : `정규시간 변경 완료 · 기존 미래 ${Number(normalizedRevision.cancelledFutureCount) || 0}회는 취소 이력으로 보존했습니다.`;
@@ -5071,6 +5142,7 @@
             target_operation_key: operationKey("admin-series"),
             target_replace_v2_rules: false,
           });
+          seriesResults.push(normalizedSaveResult(saveResult));
           if (singleAnchorNeedsFillVerification(saveResult, prepared, duration)) {
             const firstResult = Array.isArray(saveResult) ? saveResult[0] || {} : saveResult || {};
             const verifiedResult = await api.rpc("tn_schedule_v2_fill_regular_series", {
@@ -5081,6 +5153,7 @@
               target_replace_v2_rules: false,
             });
             const normalizedVerified = Array.isArray(verifiedResult) ? verifiedResult[0] || {} : verifiedResult || {};
+            seriesResults.push(normalizedVerified);
             saveResult = {
               ...normalizedVerified,
               createdCount: Number(firstResult.createdCount || 0) + Number(normalizedVerified.createdCount || 0),
@@ -5137,6 +5210,15 @@
       } else if (!balanceWarningFallback && Number(normalizedResult.createdCount) > 1) {
         successMessage = `정규시간 저장 완료 · 미래수업 ${Number(normalizedResult.createdCount)}회가 연결되었습니다.`;
       }
+      // A follow-up fill can omit earlier conflicts. Capacity skips are not overlaps.
+      const seriesConflict = seriesResults.some(row => Number(row.conflictCount) > 0
+        || (Array.isArray(row.conflicts) && row.conflicts.length > 0));
+      const seriesReview = seriesResults.length && !balanceWarningFallback
+        ? regularFillNotice(seriesResults, seriesConflict, seriesActor) : "";
+      if (seriesReview) {
+        successTone = "warning";
+        successMessage = seriesReview + (hasInsufficientBalance ? " 잔여 횟수도 확인해 주세요." : "");
+      }
       if (past) {
         if (!samePastEditor()) return;
         invalidateCurrentWorkspaceCache();
@@ -5157,10 +5239,10 @@
           : "지난 수업을 추가했습니다. 출결을 입력해 주세요.", "warning");
         return;
       }
-      const optimisticLesson = optimisticLessonFromEditor({ form, duration, kind, participants, result: saveResult });
+      const optimisticLesson = seriesReview ? null : optimisticLessonFromEditor({ form, duration, kind, participants, result: saveResult });
       closeEditorAfterSuccessfulSave(optimisticLesson, savedViewState, successMessage, successTone);
       const refreshed = await refreshWorkspaceAfterWrite(api, savedViewState);
-      if (refreshed) setStatus(successMessage, successTone);
+      if (refreshed && (!seriesReview || !seriesActor || matchesIntegrityContext(seriesActor))) setStatus(successMessage, successTone);
     } catch (error) {
       if (!past) setEditorMessage(errorMessage(error));
       else if (samePastEditor()) setEditorMessage(hold, "warning");

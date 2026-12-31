@@ -19,7 +19,7 @@ function renderFrontDeskQueue(desk, admin, showBilling) {
   if (!visible) { queue.replaceChildren(); queue.renderedContent = ""; return; }
   const today = currentBillingMonthKst();
   const locked = isAdminLockActive() && adminLockSettings.lockedViews.includes("billing") && !isAdminUnlocked();
-  const ready = showBilling && deskReadable("billing") && !locked && !serverPaymentSyncState.loading && dashboardSummaryPaymentReady();
+  const ready = showBilling && !locked && deskPaymentState807() === "rows";
   const items = ready ? deskBranchPayments() : [];
   const pending = ready ? billingGroupsForMonth(items.filter(item => billingOperationalMonthMatches(item, today))).deposit.length : 0;
   const previous = ready ? billingPreviousMonthOptions(items, today, "") : new Map();
@@ -39,7 +39,7 @@ function renderFrontDeskQueue(desk, admin, showBilling) {
   queue.innerHTML = markup;
   queue.querySelector("[data-desk-lessons]")?.addEventListener("click", () => $("#metricLessons")?.parentElement?.click());
   const open = (month, filter) => {
-    const groups = ready && month ? billingGroupsForMonth(items.filter(item => billingOperationalMonthMatches(item,month))) : null;
+    const groups = ready && deskPaymentState807() === "rows" && month ? billingGroupsForMonth(items.filter(item => billingOperationalMonthMatches(item,month))) : null;
     deskOpenBilling(context, month, filter, groups?.[filter]?.length ?? null);
   };
   queue.querySelector("[data-desk-deposit]")?.addEventListener("click", () => open(today, "deposit"));
@@ -55,7 +55,7 @@ function renderDashboardFrontDesk() {
   if (!desk) return;
   const admin = operationsAccessReady() && operationsRole() === "admin";
   if (deskList && (deskList.context !== deskScope() || !deskReadable(deskList.view || (deskList.key === "records" ? "notes" : "schedule")) ||
-      (deskList.key === "records" && !deskReadable("billing")))) deskClearList();
+      ((deskList.key === "records" || deskList.view === "billing") && deskPaymentState807() !== "rows"))) deskClearList();
   desk.hidden = !admin;
   const sales = $("#dashboardSales");
   sales.hidden = !admin || !operationsViewAllowed("billing")
@@ -72,10 +72,10 @@ function renderDashboardFrontDesk() {
   sales.onclick = () => deskOpenBilling(context,month,"sales");
   if (isAdminLockActive() && adminLockSettings.lockedViews.includes("billing") && !isAdminUnlocked()) {
     amount.textContent = "잠금 해제 후 확인";
-  } else if (!serverPaymentSyncState.loading && dashboardSummaryPaymentReady()) {
+  } else if (deskPaymentState807() === "rows") {
     const { monthPaidAmount, excluded } = billingMonthSales(deskBranchPayments(), month);
     amount.textContent = deskSalesAmountLabel(monthPaidAmount,excluded);
-  } else if (!serverPaymentSyncState.loading && serverPaymentSyncState.loaded) {
+  } else if (deskPaymentState807() !== "loading") {
     amount.textContent = "결제 내역 확인 필요";
   }
 }
@@ -116,7 +116,7 @@ function renderDashboard() {
     const liveReportMetrics = [
       { label: "활성 회원", value: `${branchMembers.filter((member) => member.status === "active").length}명`, detail: "회원권 기준", tone: "" },
       { label: "현재 주 수업", value: `${branchLessons.length}개`, detail: "레슨표 기준", tone: "calm" },
-      { label: "완료 기록", value: records ? `${records.done.length}건` : "—", detail: deskRecordSummary(records), tone: records && records.issue.some(row => deskRecordKind(row).endsWith("오류")) ? "warning" : "" },
+      { label: "완료 기록", deskRecord:true, value: records ? `${records.done.length}건` : "—", detail: deskRecordSummary(records), tone: records && records.issue.some(row => deskRecordKind(row).endsWith("오류")) ? "warning" : "" },
       { label: "활성 코치", value: `${branchCoaches.filter((coach) => coach.status === "active").length}명`, detail: "승인된 코치 권한 기준", tone: "accent" },
     ];
     reportTarget.innerHTML = (adminDemoMode ? reportMetrics.slice(0, 4) : liveReportMetrics)
@@ -125,7 +125,7 @@ function renderDashboard() {
           <article>
             <span>${item.label}</span>
             <strong>${dashboardReady ? item.value : "—"}</strong>
-            <small>${dashboardReady ? item.detail : "최신 자료를 불러오는 중"}</small>
+            <small${item.deskRecord ? " data-desk-record-detail" : ""}>${dashboardReady ? item.detail : "최신 자료를 불러오는 중"}</small>
           </article>`,
       )
       .join("");
@@ -192,7 +192,7 @@ function deskReadable(view) {
 }
 
 function deskBranchPayments() {
-  if (!deskReadable("billing")) return [];
+  if (deskPaymentState807() !== "rows") return [];
   const branch = activeOperationBranchId();
   return operationBranchBillings().filter(item => adminDemoMode || (branch && item.branchId === branch));
 }
@@ -213,7 +213,7 @@ function deskRecordKind(record) {
 function deskVisibleRecords(groups) {
   if (!deskReadable("notes")) return null;
   const branch = activeOperationBranchId();
-  const canReadBilling = deskReadable("billing");
+  const canReadBilling = deskPaymentState807() === "rows";
   const visible = row => (row.pendingType !== "payment" || canReadBilling) &&
     (!row.branchId || row.branchId === branch);
   return {
@@ -271,7 +271,7 @@ function renderDeskMetrics(setMetric, groups, ready) {
   };
   const canCount = {lessons:schedule,changes:schedule && (adminDemoMode || !adminScheduleV2ApprovalUnavailable()),
     records:deskReadable("notes")};
-  const paymentReady = deskReadable("billing") && dashboardSummaryPaymentReady();
+  const paymentReady = deskPaymentState807() === "rows";
   const pending = paymentReady ? billingGroupsForMonth(deskBranchPayments()
     .filter(item => billingOperationalMonthMatches(item,month))).pending : [];
   const errors = data.records.filter(row => row.kind.endsWith("오류")).length;
@@ -294,7 +294,7 @@ function renderDeskMetrics(setMetric, groups, ready) {
     };
   }
   const billing = $("#metricBilling")?.parentElement;
-  if (billing) billing.onclick = () => deskOpenBilling(context,month,"pending",paymentReady ? pending.length : null);
+  if (billing) billing.onclick = () => deskOpenBilling(context,month,"pending",paymentReady && deskPaymentState807() === "rows" ? pending.length : null);
   if (deskList && (deskList.context !== context || !ready || !canCount[deskList.key])) deskClearList();
   else if (deskList) deskShowList({...deskList,rows:data[deskList.key],stamp,today},deskList.filter,true);
 }
@@ -309,6 +309,7 @@ function deskClearList() {
 function deskShowList(snapshot,filter,refresh=false) {
   const {context,key,rows,stamp,today,button} = snapshot;
   const destination = snapshot.view || (key === "records" ? "notes" : "schedule");
+  if (destination === "billing" && deskPaymentState807() !== "rows") return deskClearList();
   const host = $("#deskList");
   if (!host || context !== deskScope() || !deskReadable(destination) || state.view !== "dashboard") return deskClearList();
   if (!deskList && !refresh && deskNav.at(-1)?.target !== "list") deskRemember("list",button);

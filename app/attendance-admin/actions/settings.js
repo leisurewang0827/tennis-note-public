@@ -135,6 +135,7 @@ function updateActiveOperationProfileFromCurrent() {
 }
 
 function resetOperationBranchViewState() {
+  forgetPaymentRead807();
   state.selectedMemberId = null;
   state.selectedMemberIds = [];
   state.selectedScheduleLessonIds = [];

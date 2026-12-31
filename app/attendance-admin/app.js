@@ -915,9 +915,103 @@ const branchSalesEffectiveOptionsState = {
 let adminViewRenderRevision = 0;
 const adminViewRenderCache = new Map();
 
+// A15/A17. The read contract never substitutes for the existing PIN or permission checks.
+function deskPaymentState807() {
+  try {
+    if (typeof paymentReadState807 !== "function" || !deskReadable("billing")) return "unknown";
+    const read = paymentReadState807();
+    if (read === "loading" || read === "empty") return read;
+    if (read !== "rows" || serverPaymentSyncState.loading || !dashboardSummaryPaymentReady()) return "unknown";
+    return "rows";
+  } catch {
+    return "unknown";
+  }
+}
+
+function deskProjectionConfirmed807(member,ticket) {
+  try {
+    return deskPaymentState807() === "rows" && typeof paymentProjectionReady807 === "function" &&
+      paymentProjectionReady807(member,ticket) === true;
+  } catch {
+    return false;
+  }
+}
+
+function deskUnknownProjection807() {
+  return {protected:true, payment_protected:true, payment_record_state:"incomplete", payment:null, unconfirmed807:true};
+}
+
+let deskReadRevision807 = 0;
+function invalidateDeskPayment807() {
+  ++deskReadRevision807;
+  clearDeskPaymentSurfaces807("unknown");
+  for (const form of document.querySelectorAll("form[data-ticket-id][data-initial-payment]")) {
+    if (!form.dataset.ticketId || (form.id === "memberManagementForm" && memberManagementModalState.action !== "correct")) continue;
+    const fields = form.querySelectorAll('[name="paymentRecordState"],[name="paymentAmount"],[name="paymentDate"],[name="paymentMethod"]');
+    if (!fields.length) continue;
+    form.dataset.paymentRevoked807 = "1";
+    form.removeAttribute("data-initial-payment");
+    for (const field of fields) {
+      field.disabled = true;
+      field.setAttribute("aria-disabled","true");
+      if (field.tagName === "SELECT") field.replaceChildren();
+      else { field.value = ""; field.removeAttribute("value"); }
+    }
+    const warning = form.querySelector("[data-payment-notice807]") || document.createElement("p");
+    warning.setAttribute("role","status");
+    warning.style.background = "var(--panel)";
+    warning.style.color = "var(--ink)";
+    warning.textContent = "결제 내역 확인 필요 · 다시 조회한 뒤 편집 화면을 열어 주세요.";
+    if (!warning.parentElement) form.prepend(warning);
+  }
+  for (const cell of document.querySelectorAll(
+    "#memberRows .member-payment-date-column, #memberRows .member-payment-method-column, " +
+    "#memberRows .member-payment-amount-column, .member-payment-summary-line, " +
+    ".member-db-section--billing dl > div:not(.wide) dd"
+  )) cell.textContent = "확인 필요";
+}
+
+function deskMayComparePayment807(form) {
+  if (form.dataset.paymentRevoked807) return false;
+  try {
+    const initial = JSON.parse(decodeURIComponent(form.dataset.initialPayment));
+    if (initial.deskRevision807 !== deskReadRevision807 || initial.deskProtected807 !== false) return false;
+    const id = form.dataset.memberInlineForm || memberManagementModalState.memberId;
+    const member = members.find(row => String(row.id) === String(id));
+    const ticket = [...tickets,...expiredTickets].find(row => row.serverTicketId === form.dataset.ticketId);
+    if (!member || !ticket) return false;
+    if (initial.firstEntry811 !== undefined || deskPaymentState807() === "empty") {
+      if (form.id !== "memberManagementForm" && (!memberAdminEditEnabled || Date.now() >= memberAdminEditExpiresAt)) return false;
+      const first = firstEntryProjection811(member,ticket);
+      return Boolean(first && first.firstEntry811 === initial.firstEntry811 &&
+        initial.state === "unentered" && initial.amount === 0 && !initial.method && !initial.date);
+    }
+    return deskPaymentState807() === "rows" && memberTicketPaymentProjection(member,ticket)?.protected === false;
+  } catch {
+    return false;
+  }
+}
+
+function guardDeskPaymentSubmit807(event) {
+  const form = event.target;
+  if (!form.dataset?.ticketId || !form.elements?.paymentAmount) return;
+  if (form.id === "memberManagementForm" && memberManagementModalState.action !== "correct") return;
+  let firstEntry = false;
+  try { firstEntry = JSON.parse(decodeURIComponent(form.dataset.initialPayment))?.firstEntry811 !== undefined; }
+  catch { firstEntry = true; }
+  if (!form.dataset.paymentRevoked807 && (deskMayComparePayment807(form) || !firstEntry &&
+      ["paymentAmount","paymentDate","paymentMethod","paymentRecordState"].every(name =>
+        !form.elements[name] || form.elements[name].disabled))) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  showToast("결제 내역을 다시 확인한 뒤 편집 화면을 열어 주세요.");
+}
+
+
 const memberPaymentRecordStates = new Set(["unentered", "complete", "transfer_zero", "incomplete"]);
 
 function memberTicketLinkedPayment(member = null, ticket = null) {
+  if (ticket && !deskProjectionConfirmed807(member,ticket)) return null;
   const ticketId = String(ticket?.serverTicketId || ticket?.id || "");
   const userIds = memberServerUserIds(member).map(String);
   if (!ticketId || !userIds.length) return null;
@@ -936,7 +1030,17 @@ function memberTicketLinkedPayment(member = null, ticket = null) {
 }
 
 function memberTicketPaymentProjection(member = null, ticket = null) {
+  if (ticket && deskPaymentState807() === "empty") {
+    return typeof firstEntryProjection811 === "function"
+      ? firstEntryProjection811(member,ticket) || deskUnknownProjection807()
+      : deskUnknownProjection807();
+  }
+  if (ticket && !deskProjectionConfirmed807(member,ticket)) return deskUnknownProjection807();
   const serverProjection = memberPaymentProjectionRow(member, ticket);
+  if (ticket && (!serverProjection || typeof serverProjection.payment_protected !== "boolean" ||
+      !Number.isSafeInteger(serverProjection.payment_amount) || serverProjection.payment_amount < 0)) {
+    return deskUnknownProjection807();
+  }
   if (serverProjection) {
     const payment = (adminLiveDataState.payments || []).find((candidate) => (
       String(candidate.id || candidate.serverPaymentId || "") === String(serverProjection.payment_id || "")
@@ -971,6 +1075,9 @@ function memberTicketPaymentProjection(member = null, ticket = null) {
 
 function memberPaymentInitialSnapshot(projection = null) {
   return encodeURIComponent(JSON.stringify({
+    deskRevision807:deskReadRevision807,
+    ...(projection?.firstEntry811 ? {firstEntry811:projection.firstEntry811} : {}),
+    deskProtected807:projection?.protected === true,
     state: memberPaymentRecordState(projection),
     date: String(projection?.payment_recorded_on || ""),
     method: normalizeMemberPaymentMethod(projection?.payment_method || ""),
@@ -979,6 +1086,7 @@ function memberPaymentInitialSnapshot(projection = null) {
 }
 
 function memberInlinePaymentChanged(form) {
+  if (form?.dataset?.ticketId && !deskMayComparePayment807(form)) return false;
   const encoded = String(form?.dataset?.initialPayment || "");
   if (!encoded) return true;
   let initial = null;
@@ -1277,6 +1385,8 @@ let adminOperationalRevisionWatcher = null;
 let scheduleSessionInitialized = false;
 const adminLiveRefreshViews = new Set(["dashboard", "members", "schedule", "billing", "reports", "notes"]);
 function bindEvents() {
+  window.addEventListener("tennisnote:payment-read-invalidated", invalidateDeskPayment807);
+  document.addEventListener("submit",guardDeskPaymentSubmit807,true);
   // 화면별 등록 함수로 나눴다. 각 파일은 app/admin/events/ 에 있다.
   bindDelegatedEvents();
   bindCommonEvents();

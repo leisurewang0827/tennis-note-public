@@ -3,7 +3,7 @@
 // 사용자가 누른 것을 처리한다. 화면을 읽고 서버를 부르고 상태를 바꾼다.
 // app.js 에서 본문 그대로 옮겨왔고 전역 함수 선언이라 호출부는 예전과 같다.
 
-async function savePracticeLog() {
+async function savePracticeLog(draft) {
   const memoInput = $("#practiceMemo");
   if (!memoInput.value.trim()) {
     personalJournalStatus("오늘 운동 기록을 입력해 주세요.");
@@ -58,22 +58,26 @@ async function savePracticeLog() {
     log.personalOwnerId = state.member.profileId;
     log.personalClientKey ||= log.id;
     const checkpoint = (pendingLog) => {
+      if (!draft.sameOwner()) return;
       const index = state.practiceLogs.findIndex((item) => item.id === pendingLog.id);
       if (index < 0) state.practiceLogs.unshift(pendingLog);
       else state.practiceLogs[index] = pendingLog;
-      state.personalEditingId = pendingLog.id;
+      if (draft.sameSheet()) state.personalEditingId = pendingLog.id;
       saveSnapshot();
     };
     try {
       await window.TennisNotePersonalJournal.save(log, selectedFiles, checkpoint);
+      if (!draft.sameOwner()) return false;
       if (recoverySourceId) {
         state.practiceLogs = state.practiceLogs.filter((item) => item.id !== recoverySourceId);
       }
-      if (!await syncPersonalJournalFromServer()) {
+      const refreshed = await syncPersonalJournalFromServer();
+      if (!draft.sameOwner()) return false;
+      if (!refreshed) {
         showToast("기록과 첨부는 서버에 저장됐습니다. 목록 확인이 지연되어 다시 열 때 확인합니다.");
       }
     } catch (error) {
-      personalJournalStatus(window.TennisNotePersonalJournal.errorMessage(error));
+      if (draft.sameSheet()) personalJournalStatus(window.TennisNotePersonalJournal.errorMessage(error));
       return false;
     }
   } else {
@@ -81,6 +85,8 @@ async function savePracticeLog() {
     if (index < 0) state.practiceLogs.unshift(log); else state.practiceLogs[index] = log;
     if (requestFeedback) pushPracticeFeedbackToShared(log);
   }
+  // If the user continued typing, keep the editing key so a retry updates this entry.
+  if (!draft.unchanged()) return true;
   state.selectedJournalDate = journalDate;
   state.activeJournalMonth = journalDate.slice(0, 7);
   state.personalEditingId = null;
@@ -96,12 +102,34 @@ async function savePracticeLog() {
 let recordsJournalSaving = false;
 async function saveJournal() {
   if (recordsJournalSaving || $("#journalComposerSheet")?.hidden) return;
+  const sheet = $("#journalComposerSheet");
+  if (!sheet || sheet.dataset.tnSheetState === "closing") return;
+  const member = state.member;
+  const profileId = member?.profileId;
+  const branch = member?.branchId;
+  const mode = state.dataMode;
+  const sameOwner = () => state.dataMode === mode && state.member === member
+    && member?.profileId === profileId && member?.branchId === branch;
+  let reopened = false;
+  let changed = false;
+  const invalidate = () => { reopened = true; };
+  const edit = () => { changed = true; };
+  const sameSheet = () => sameOwner() && !reopened && !sheet.hidden && sheet.dataset.tnSheetState !== "closing";
+  const unchanged = () => sameSheet() && !changed;
+  const lifecycle = ["tennisnote:sheet-closed", "tennisnote:sheet-opened"];
+  const edits = ["input", "change"];
+  lifecycle.forEach(type => sheet.addEventListener(type, invalidate));
+  edits.forEach(type => sheet.addEventListener(type, edit, true));
   recordsJournalSaving = true;
-  try { return await saveRecordsJournalOnce(); }
-  finally { recordsJournalSaving = false; }
+  try { return await saveRecordsJournalOnce({ sameOwner, sameSheet, unchanged }); }
+  finally {
+    lifecycle.forEach(type => sheet.removeEventListener(type, invalidate));
+    edits.forEach(type => sheet.removeEventListener(type, edit, true));
+    recordsJournalSaving = false;
+  }
 }
 
-async function saveRecordsJournalOnce() {
+async function saveRecordsJournalOnce(draft) {
   const button = $("#saveJournal");
   if (button?.disabled || button?.dataset.personalSaving === "true") return;
   if (button) {
@@ -111,12 +139,12 @@ async function saveRecordsJournalOnce() {
   if (($("#journalMode")?.value || "lesson") === "lesson") {
     let saved = false;
     try {
-      saved = await submitLessonLog();
+      saved = await submitLessonLog(draft);
     } finally {
       if (button) button.disabled = false;
       renderJournalMode();
     }
-    if (saved) {
+    if (saved && draft.unchanged()) {
       window.TennisNoteInputGuard?.markSaved?.("#journalComposerSheet");
       closeAppSheet("journalComposerSheet");
     }
@@ -124,18 +152,18 @@ async function saveRecordsJournalOnce() {
   }
   let saved = false;
   if (button) button.dataset.personalSaving = "true";
-  try { saved = await savePracticeLog(); }
+  try { saved = await savePracticeLog(draft); }
   finally {
     if (button) { button.disabled = false; delete button.dataset.personalSaving; }
     renderJournalMode();
   }
-  if (saved) {
+  if (saved && draft.unchanged()) {
     window.TennisNoteInputGuard?.markSaved?.("#journalComposerSheet");
     closeAppSheet("journalComposerSheet");
   }
 }
 
-async function submitLessonLog() {
+async function submitLessonLog(draft) {
   const lesson = memberScheduleLessons().find((item) => item.id === $("#logLesson").value);
   if (!lesson) return false;
 
@@ -172,9 +200,11 @@ async function submitLessonLog() {
   if (hasLiveSession) {
     try {
       await persistLessonJournalToServer(log, files);
+      if (!draft.sameOwner()) return false;
       log.status = "coach_pending";
       state.ticketHistory.unshift({ text: `${dayName(lesson.day)} ${lessonRound()}회차 운동일지 · 서버 저장 완료`, tone: "done" });
     } catch {
+      if (!draft.sameOwner()) return false;
       log.status = "server_error";
       state.ticketHistory.unshift({ text: "운동일지 서버 저장 실패 · 네트워크와 저장공간을 확인해 주세요.", tone: "alert" });
       renderAll();
@@ -184,7 +214,7 @@ async function submitLessonLog() {
 
   pushLessonLogToShared(log);
   state.ticketHistory.unshift({ text: `${dayName(lesson.day)} ${lessonRound()}회차 수업기록 제출 · 코멘트/커리큘럼 작성 대기`, tone: "wait" });
-  if (mediaInput) mediaInput.value = "";
+  if (mediaInput && draft.unchanged()) mediaInput.value = "";
   renderAll();
   return true;
 }

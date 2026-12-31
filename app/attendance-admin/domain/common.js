@@ -2288,12 +2288,12 @@ function billingMemberTicketContext(item = {}) {
   return { member: member || null, ticket: ticket || null };
 }
 
-function downloadRowsAsCsv(filename, rows) {
-  downloadTextFile(filename, `\ufeff${rowsToCsv(rows)}`, "text/csv;charset=utf-8");
+function downloadImportTemplate() {
+  return adminFiles812.run("template");
 }
 
-async function downloadImportTemplate() {
-  await downloadWorkbook("tennis-note-monthly-import-simple-v2.1.xlsx", [
+function importTemplateSheets812(staff,products) {
+  return [
     {
       name: importMemberSheetName,
       rows: [importMemberColumns],
@@ -2304,11 +2304,8 @@ async function downloadImportTemplate() {
       autoFilter: "A1:Y1",
     },
     { name: "작성안내", rows: importGuideRows(), columns: [{ wch: 14 }, { wch: 72 }] },
-    { name: "선택값", rows: importCodeRows(), columns: [{ wch: 16 }, { wch: 42 }, { wch: 14 }, { wch: 40 }] },
-  ]);
-  billingLogs.unshift(`월별 데이터 이관 양식 ${importWorkbookVersion} 다운로드`);
-  renderAll();
-  showToast("엑셀 양식 다운로드 완료");
+    { name: "선택값", rows: importCodeRows(staff,products), columns: [{ wch: 16 }, { wch: 40 }, { wch: 14 }, { wch: 40 }] },
+  ];
 }
 
 function completeMonthlyImportWorkbook(workbookPayload) {
@@ -2680,23 +2677,7 @@ function blockServerPreview(message, serverPreview = null) {
 }
 
 function downloadSafeBackup() {
-  const payload = {
-    createdAt: new Date().toISOString(),
-    note: "Demo backup without raw private source files.",
-    counts: {
-      members: members.length,
-      tickets: tickets.length,
-      lessons: lessons.length,
-      payments: billings.length,
-      products: membershipProductDrafts.length,
-      coaches: coaches.filter((coach) => coach.id !== "coach-machine").length,
-    },
-    data: Object.fromEntries(Object.entries(exportRowsByDataset(false)).map(([key, value]) => [key, value.rows])),
-  };
-  downloadTextFile(`tennis-note-safe-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
-  billingLogs.unshift("안전 백업 JSON 다운로드 생성");
-  renderAll();
-  showToast("안전 백업 다운로드 완료");
+  return adminFiles812.run("backup");
 }
 
 function managementReportVisibleItems(widgetId, items = []) {

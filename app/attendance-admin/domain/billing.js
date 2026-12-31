@@ -159,6 +159,8 @@ function deskPaymentFacts(item) {
   if (pending) return { label:status === "refund_manual_pending" ? "환불 송금 대기"
     : status.endsWith("reconcile") || item.refundStatus === "reconcile_required" ? "취소·환불 결과 확인" : "환불 처리 중", net:null };
   if (item.refundStatus === "failed") return { label:"환불 결과 확인 필요", net:null };
+  if (item.deskRefundUnknown && (status === "paid" || status === "refunded"))
+    return { label:"환불액 확인 필요", net:null };
   if (status === "refunded" || (status === "paid" && returned > 0)) {
     if (!valid || !returned) return { label:"환불액 확인 필요", net:null };
     return { label:returned === amount ? "전액 환불" : "부분 환불", net:amount - returned };
@@ -171,11 +173,28 @@ function deskPaymentFacts(item) {
 }
 
 function deskReceiptAmount(item) {
-  if (item.deskZeroFinalAmount === true) return 0;
+  if (item.deskOrderUnknown) return null;
+  // Before confirmation the desk checks the requested amount, even for a zero placeholder.
+  if (item.deskZeroFinalAmount === true && !["server_ready","draft","check","unverified","failed"].includes(item.status)) return 0;
   const raw = item.finalAmount ?? item.amount;
   if (typeof raw !== "number" && !(typeof raw === "string" && /^\d+$/.test(raw.trim()))) return null;
   const value = Number(raw);
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function deskReceiptExportRows(scoped = []) {
+  const header = ["회원명","항목","주문금액","수단","상태","확인된 순수납"];
+  const read = deskPaymentState807();
+  if ((read !== "rows" && read !== "empty") || !deskCan("sales.total")) {
+    return [["수납 조회 권한 또는 최신 내역 확인 필요"]];
+  }
+  if (read === "empty") return [header];
+  const rows = deskLedger(scoped).map(({item,label,net,conflict}) => {
+    if (conflict) return ["","","","","내역 불일치 · 다시 확인",""];
+    return [item.member,item.item,deskReceiptAmount(item) ?? "확인 필요",
+      paymentMethodLabel(item.method),label,net ?? ""];
+  });
+  return [header, ...rows];
 }
 
 function deskLedgerKey(item) {

@@ -412,8 +412,7 @@ function showLinkedBranchRecords(records) {
   const tickets = Array.isArray(records.tickets) ? records.tickets : [];
   const lessons = Array.isArray(records.lessons) ? records.lessons : [];
   const lessonStatus = { scheduled: "예정", completed: "완료", cancelled: "취소", no_show: "불참", pending_change: "변경 대기" };
-  list("#branchLinkTickets", tickets.map((ticket) =>
-    `${ticket.startsOn || ""} ~ ${ticket.expiresOn || ""} · 잔여 ${Number(ticket.remaining) || 0}회`));
+  list("#branchLinkTickets", tickets.map(linkedTicketText769));
   list("#branchLinkLessons", lessons.map((lesson) =>
     `${lesson.date || ""} ${String(lesson.time || "").slice(0, 5)} · ${Number(lesson.durationMinutes) || 0}분 · ${lessonStatus[lesson.status] || "기록"}`));
   $("#branchLinkRecords").hidden = false;
@@ -460,7 +459,7 @@ async function connectSelectedBranchMember() {
     recordsPendingLink = context.branchId;
     selectedBranch06 = {owner: context.owner.profileId, id: context.branchId};
     void refreshJoin769();
-    status.textContent = "선택한 지점에 연결된 회원 기록입니다.";
+    status.textContent = "연결된 기록은 조회용입니다. 예약 가능 여부는 시간표에서 확인하세요.";
   } catch {
     if (branchLinkContextCurrent(context)) status.textContent = "연결 상태를 확인하지 못했습니다. 다시 시도해 주세요.";
   } finally {
@@ -846,11 +845,11 @@ function presentJoin769(el, entry, owner, current, modal = false) {
     buttons.append(submit,defer);
   } else {
     message.textContent = ({
-      pending:"연결 요청을 보냈습니다. 지점 승인 후 회원권과 시간표가 표시됩니다.",
+      pending:"연결 요청을 보냈습니다. 지점 승인 후 기존 기록을 조회할 수 있습니다.",
       rejected:"지점에서 연결을 승인하지 않았습니다. 담당자에게 등록 정보를 확인해 주세요.",
       unavailable:"연결을 확인하려면 지점 담당자에게 문의해 주세요.",
       none:"이름과 등록 정보를 지점 담당자에게 확인해 주세요.",
-    })[entry.status] || "지점에서 연결을 승인했습니다.";
+    })[entry.status] || "기존 기록 조회가 승인됐습니다.";
     if (entry.status === "pending") buttons.append(make("상태 확인",refresh));
   }
 }
@@ -859,8 +858,11 @@ let recordsPendingLink = "";
 async function refreshRecordsAfterLink(branch) {
   const owner = phoneVerificationOwner();
   const member = state.member;
-  const valid = () => member === state.member && memberOwnsSessionProfile(owner) && !document.hidden
-    && (!branch || branch === recordsBranch());
+  const role = member?.role;
+  const origin = member?.branchId;
+  const valid = () => state.dataMode === "live" && member === state.member && member?.status === "active"
+    && member.role === role && member.branchId === origin && memberOwnsSessionProfile(owner) && !document.hidden
+    && (!branch || (role === "member" && branch === recordsBranch()));
   if (!valid()) return;
   await syncMemberTicketsFromServer();
   if (!valid()) return;
@@ -904,7 +906,7 @@ function linkedRows06(entry, rows) {
 function presentBranch06(packages, owner, current) {
   if (!current()) return;
   const active = packages.find(p => p.branchId === selectedBranch06?.id && selectedBranch06.owner === owner.profileId)
-    || packages[0];
+    || packages.find(p => p.branchId === state.member?.branchId) || packages[0];
   selectedBranch06 = active ? {owner:owner.profileId, id:active.branchId} : null;
   renderApproved769(active ? [active] : []);
   lastLinkedViewM03=active && active.branchId ? {
@@ -925,6 +927,7 @@ function presentBranch06(packages, owner, current) {
       if (!next) return;
       selectedBranch06 = {owner:owner.profileId,id:next.branchId};
       presentBranch06(packages,owner,current);
+      if (joinPaint769?.partial) joinedNotice769(joinPaint769.partial,current,true);
       void refreshRecordsAfterLink(next.branchId);
       refreshLinkedViewsM03();
     });
@@ -940,7 +943,7 @@ function renderApproved769(packages) {
     for (const entry of packages) {
       const item = joinElement769("details","","join-records769");
       item.open=true;
-      item.append(joinElement769("summary",entry.label+" · 연결된 수업 기록"));
+      item.append(joinElement769("summary",entry.label+" · 연결된 수업 기록 (조회용)"));
       const list = document.createElement("ul");
       const tickets=entry.records.tickets, lessons=entry.records.lessons;
       const status={scheduled:"예정",completed:"완료",cancelled:"취소",no_show:"불참",pending_change:"변경 대기"};
@@ -966,7 +969,7 @@ function renderApproved769(packages) {
 // Linked records are separate from the signed-in branch's live membership.
 function memberLinkedRecordStateM03() {
   const view=joinPaint769;
-  if (!view || view.stamp!==joinRevision769 || view.branch!==state.member?.branchId ||
+  if (!view || view.member!==state.member || view.stamp!==joinRevision769 || view.branch!==state.member?.branchId ||
       !joinViewer769(view.owner)) return "unconfirmed";
   if (navigator.onLine===false || view.failure) return "error";
   if (view.loading) return "loading";
@@ -990,12 +993,15 @@ function refreshLinkedViewsM03() {
 }
 
 function linkedTicketText769(ticket) {
-  const state = window.TennisNoteTicketState?.classify?.(ticket)?.state;
+  const raw = ticket.remaining;
+  const count = typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
+  const known = Number.isSafeInteger(count) && count >= 0;
+  const state = window.TennisNoteTicketState?.classify?.({ ...ticket, remaining: known ? count : null })?.state;
   const label = ({ expired:"만료", exhausted:"모두 사용", cancelled:"취소", refunded:"환불",
     pending_payment:"결제 대기", voided:"무효", upcoming:"사용 예정", current:"이용 중",
     held:"이용 보류", paused:"휴회", unknown:"상태 확인 필요" })[state];
   const dates = [ticket.startsOn,ticket.expiresOn].filter(Boolean).join(" ~ ");
-  return ["회원권", label, "잔여 "+String(ticket.remaining ?? "확인 필요")+"회", dates].filter(Boolean).join(" · ");
+  return ["회원권", label, known ? `잔여 ${count}회` : "잔여 횟수 확인 필요", dates].filter(Boolean).join(" · ");
 }
 
 function joinedNotice769(message,current,retry=false) {
@@ -1013,8 +1019,15 @@ function joinedNotice769(message,current,retry=false) {
 async function refreshJoin769() {
   const owner=phoneVerificationOwner();
   const stamp=++joinRevision769;
-  const branch=state.member?.branchId;
-  const current=()=>stamp===joinRevision769 && state.member?.branchId===branch && joinViewer769(owner);
+  const member=state.member;
+  const branch=member?.branchId;
+  const current=()=>stamp===joinRevision769 && state.dataMode==="live" && state.member===member
+    && member?.branchId===branch && joinViewer769(owner);
+  if (lastLinkedViewM03 && (lastLinkedViewM03.member!==member || lastLinkedViewM03.branch!==branch)) {
+    selectedBranch06=null;
+    recordsPendingLink="";
+    lastLinkedViewM03=null;
+  }
   const root=$("#joinOffer769");
   clearJoinPanels769();
   root.replaceChildren();root.hidden=true;
@@ -1023,11 +1036,11 @@ async function refreshJoin769() {
   if (!current() || document.hidden) { lastLinkedViewM03=null; return; }
   if (navigator.onLine===false) {
     lastLinkedViewM03=null;
-    joinPaint769={owner,branch,stamp,failure:"offline"};
+    joinPaint769={owner,member,branch,stamp,failure:"offline"};
     joinedNotice769("인터넷 연결 후 기존 회원권을 다시 확인해 주세요.",current,true);
     return;
   }
-  joinPaint769={owner,branch,stamp,loading:true};
+  joinPaint769={owner,member,branch,stamp,loading:true};
   restoreLinkedViewM03(owner,branch,current);
   joinedNotice769("기존 회원권을 확인하고 있습니다.",current);
   const approved=[];
@@ -1078,7 +1091,7 @@ async function refreshJoin769() {
     }
     if (!current()) return;
     clearJoinPanels769();
-    const selected=selectedBranch06?.owner===owner.profileId ? selectedBranch06.id : null;
+    const selected=selectedBranch06?.owner===owner.profileId ? selectedBranch06.id : branch;
     const selectedFailure=failed.find(item=>item.id===selected);
     // Never replace a failed selected branch with another branch's records.
     if (!selectedFailure) presentBranch06(approved,owner,current);
@@ -1092,7 +1105,12 @@ async function refreshJoin769() {
     }
     // "none" can still start a separate identity review, so it cannot certify absence.
     const empty=!failure && !approved.length && !pending && info.choices.length===0;
-    joinPaint769={owner,branch,stamp,approved:!selectedFailure && approved.length>0,pending,failure,empty};
+    // Keep a retry for other branches without invalidating this selected read.
+    const displayed = selected || selectedBranch06?.id;
+    const partial = failure && !selectedFailure && displayed && selectedBranch06?.id===displayed
+      && approved.some(item=>item.branchId===displayed) ? "일부 지점의 기존 기록을 확인하지 못했습니다." : "";
+    joinPaint769={owner,member,branch,stamp,approved:!selectedFailure && approved.length>0,
+      pending,failure:partial ? "" : failure,partial,empty};
     if (joinPaint769.approved && selectedBranch06?.id && recordsPendingLink === selectedBranch06.id) {
       recordsPendingLink = "";
       void refreshRecordsAfterLink(selectedBranch06.id);
@@ -1102,7 +1120,7 @@ async function refreshJoin769() {
       const reason=failure==="stale-link" ? "회원권 연결이 변경됐습니다. 연결 상태를 확인해 주세요."
         : failure==="unavailable" ? "회원권 연결을 확인할 수 없습니다. 지점에 문의해 주세요."
         : "기존 회원권을 불러오지 못했습니다.";
-      joinedNotice769(scope+reason,current,true);
+      joinedNotice769(partial || scope+reason,current,true);
     } else if (pending && !approved.length) {
       for(const box of document.querySelectorAll("[data-joined-panel]")) {
         if (box.dataset.joinedPanel==="home") continue;
@@ -1116,11 +1134,12 @@ async function refreshJoin769() {
     if (stage==="options" && transientReadM03(error)) restoreLinkedViewM03(owner,branch,current);
     else lastLinkedViewM03=null;
     root.replaceChildren();root.hidden=true;
-    joinPaint769={owner,branch,stamp,approved:false,pending:false,failure:stage};
+    joinPaint769={owner,member,branch,stamp,approved:false,pending:false,failure:stage};
     joinedNotice769("기존 회원권을 불러오지 못했습니다.",current,true);
   } finally {
     if (stamp===joinRevision769) {
       if (!current() || document.hidden) {
+        joinPaint769=null;
         lastLinkedViewM03=null;
         clearJoinPanels769();
         root.replaceChildren();root.hidden=true;

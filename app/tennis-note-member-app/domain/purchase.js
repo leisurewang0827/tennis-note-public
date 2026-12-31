@@ -499,6 +499,12 @@ function restorePurchaseDataAfterFailedRefresh(previous = {}) {
 
 async function revalidatePurchaseBeforePrepare(productId = "") {
   const flow = purchaseFlowState();
+  const ownsMember = memberPaymentOwner();
+  const step = flow.step;
+  const reviewedCoach = flow.coachRoleId;
+  const currentReview = () => ownsMember?.() && state.purchaseFlow === flow && flow.productId === productId
+    && flow.open && flow.step === step && step !== 4 && flow.coachRoleId === reviewedCoach;
+  if (!currentReview()) return false;
   const previousProduct = purchaseFlowProduct();
   const previousMethodId = normalizeSelectedPaymentMethod();
   const selection = purchaseReviewKey(previousProduct, previousMethodId);
@@ -513,10 +519,16 @@ async function revalidatePurchaseBeforePrepare(productId = "") {
     pricingQuotes: state.membershipPricingQuotes,
     loaded: memberPurchaseDataLoaded,
   };
-  const dataReady = await ensureMembershipPurchaseData({ force: true });
-  if (flow !== purchaseFlowState() || flow.productId !== productId || !flow.open) return false;
+  const refreshing = ensureMembershipPurchaseData({ force: true });
+  const optionsRead = purchaseOptionsRead;
+  const walletRead = purchaseWalletRead;
+  const dataReady = await refreshing;
+  if (!currentReview()) return false;
   if (!dataReady) {
-    restorePurchaseDataAfterFailedRefresh(previousData);
+    // A newer response may already have installed a different set of methods or coupons.
+    if (optionsRead === purchaseOptionsRead && walletRead === purchaseWalletRead) {
+      restorePurchaseDataAfterFailedRefresh(previousData);
+    }
     setPurchaseRevalidationNotice("purchase_revalidation_network_failed", "상품과 가격을 다시 확인하지 못했습니다. 선택은 보존했으며 연결 후 다시 시도할 수 있습니다.");
     return false;
   }
@@ -557,6 +569,7 @@ async function revalidatePurchaseBeforePrepare(productId = "") {
   }
 
   const directoryReady = await refreshPurchaseScheduleAvailability({ force: true });
+  if (!currentReview() || state.selectedPaymentMethod !== previousMethodId) return false;
   if (!directoryReady) {
     setPurchaseRevalidationNotice("purchase_directory_refresh_failed", "선생님과 시간을 다시 확인하지 못했습니다. 선택은 보존했으며 연결 후 다시 시도할 수 있습니다.");
     return false;

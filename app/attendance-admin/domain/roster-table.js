@@ -38,7 +38,7 @@
   }
 
   // The host contains only this picker. Re-mount when the policy or dataset changes.
-  function mount(host, { scope, current, columns, allowed, apply }) {
+  function mount(host, { scope, current, columns, allowed, apply, drafts }) {
     const key = scopeKey(scope);
     const permitted = new Set(allowed);
     const schema = unique(columns.filter(c => permitted.has(c.id)), c => c.id);
@@ -66,7 +66,9 @@
       panel.append(label);
       return input;
     });
-    let store = "", pending = null;
+    // Only the current roster can carry an edit across a page redraw
+    // while its storage key resolves. Ledger callers omit drafts.
+    let store = "", pending = drafts?.get(key) || null;
     function display(ids) {
       if (!live()) return;
       const selected = normalize(ids);
@@ -81,12 +83,14 @@
         return;
       }
       pending = { selected, reset };
+      if (key && !store) drafts?.set(key, pending);
       display(selected);
       status.textContent = "";
       try {
         if (!store) throw new Error();
         if (reset) localStorage.removeItem(store);
         else localStorage.setItem(store, JSON.stringify(selected));
+        drafts?.delete(key);
         status.textContent = reset ? "기본값으로 복원했습니다." : "저장했습니다.";
       } catch { status.textContent = "이 화면에만 적용됩니다."; }
     }
@@ -100,7 +104,7 @@
       button.onclick = () => save(ids, reset);
       panel.append(button);
     }
-    display(defaults);
+    display(pending?.selected || defaults);
     return storageKey(key).then(value => {
       if (!live() || !value) return;
       store = value;

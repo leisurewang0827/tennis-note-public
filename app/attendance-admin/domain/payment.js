@@ -68,6 +68,10 @@ function paymentSourceText(item = {}) {
   return `${source}${status}`;
 }
 
+function deskManualReceipt(item) {
+  return ["cash","bank_transfer","bank","transfer"].includes(String(item.method || "").trim().toLowerCase());
+}
+
 function billingRowFromServerPayment(row = {}) {
   const providerPaymentId = row.provider_payment_id || row.providerPaymentId || row.id || "";
   const { status, statusLabel } = billingStatusFromServerPayment(row);
@@ -124,9 +128,16 @@ function billingRowFromServerPayment(row = {}) {
     source: "Supabase 결제",
     environment: isTest ? "테스트" : "실결제",
   };
-  // A17: keep a server zero for desk totals without changing action amounts or serialized rows.
-  if ((row.final_amount ?? row.finalAmount) === 0 && amount > 0) {
-    Object.defineProperty(item, "deskZeroFinalAmount", { value: true });
+  // Keep read-only evidence across JSON and structured clones. Action inputs stay unchanged.
+  const final = row.final_amount ?? row.finalAmount;
+  if (final === 0 && amount > 0) item.deskZeroFinalAmount = true;
+  if (deskManualReceipt(item)) {
+    const returned = row.refunded_amount ?? row.refundedAmount;
+    if (!Number.isSafeInteger(row.amount) || row.amount < 0 ||
+        (!Object.hasOwn(row,"final_amount") && !Object.hasOwn(row,"finalAmount")) ||
+        (final != null && (!Number.isSafeInteger(final) || final < 0))) item.deskOrderUnknown = true;
+    if (!Number.isSafeInteger(returned) || returned < 0 ||
+        (returned === 0 && (item.refundStatus !== "none" || item.refundedAt))) item.deskRefundUnknown = true;
   }
   return item;
 }

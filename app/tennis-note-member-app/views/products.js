@@ -74,9 +74,16 @@ function renderMemberPaymentAlerts() {
   const target = $("#memberPaymentAlerts");
   if (!target) return;
   target.hidden = Boolean(purchaseFlowState().open);
-  if (recordsActivityAllowed() && recordsActivityMember === state.member &&
-      state.paymentActivityOwner === String(state.member?.profileId || "") && state.paymentActivity) {
-    target.innerHTML = window.TennisNotePaymentActivity?.markup(state.paymentActivity, "member") || "";
+  if (state.dataMode === "live" || state.liveProfileId) {
+    // A notification is not a substitute for a failed payment history read.
+    const current = memberActivityRead?.owns() && recordsActivityMember === state.member;
+    if (current && memberActivityRead.pending) {
+      target.textContent = "결제 내역을 확인하고 있습니다.";
+    } else if (current && state.paymentActivityOwner === String(state.member.profileId) && state.paymentActivity) {
+      target.innerHTML = window.TennisNotePaymentActivity.markup(state.paymentActivity, "member");
+    } else {
+      target.textContent = state.member ? "결제 내역 미확인 · 잠시 후 다시 확인해 주세요." : "";
+    }
     return;
   }
   const alerts = (state.liveNotifications || [])

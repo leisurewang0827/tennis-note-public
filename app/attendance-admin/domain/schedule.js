@@ -1204,12 +1204,12 @@ function pendingLessonRecords(context) {
     });
 }
 
-function adminWeeklyScheduleExportRows() {
+function adminWeeklyScheduleExportRows(scoped,staff) {
   const week = activeAdminWeek();
   const rows = [
     ["주차", "기간", "날짜", "요일", "시간", "종료", "회원명", "회차", "수업구분", "상태", "담당코치", "실수업코치", "수업분", "메모"],
   ];
-  const weekLessons = lessons
+  const weekLessons = scoped
     .filter((lesson) => lesson.day && lesson.time && !isLessonCancelled(lesson) && lessonMatchesActiveScheduleWeek(lesson, lesson.day))
     .sort((left, right) => {
       const dayDiff = scheduleDays.indexOf(left.day) - scheduleDays.indexOf(right.day);
@@ -1233,10 +1233,10 @@ function adminWeeklyScheduleExportRows() {
       getLessonRoundLabel(lesson) || "",
       lesson.oneDayBooking ? "원데이" : isMakeupLesson(lesson) ? "보강" : lesson.type || "정규",
       getLessonStatusLabel(lesson),
-      scheduleCoachDisplayName(getCoachName(scheduleCoachId)),
-      scheduleCoachDisplayName(getCoachName(lesson.coachId || scheduleCoachId)),
+      scheduleCoachDisplayName(getCoachName(scheduleCoachId,staff)),
+      scheduleCoachDisplayName(getCoachName(lesson.coachId || scheduleCoachId,staff)),
       duration,
-      scheduleLessonExceptionLabel(lesson) || lesson.changeNote || "",
+      "",
     ]);
   });
   if (rows.length === 1) {

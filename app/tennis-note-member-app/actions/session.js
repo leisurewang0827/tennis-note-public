@@ -225,7 +225,7 @@ function handleSummaryAction(action) {
   }
 }
 
-async function applySupabaseMemberSession(showNotice = false) {
+async function applySupabaseMemberSession(showNotice = false, launch = null) {
   const r4EntryAttempt = window.TennisNoteR4CoachEntry?.reset();
   const client = window.TennisNoteDataClient;
   if (!client?.readiness?.().ready) return false;
@@ -251,8 +251,10 @@ async function applySupabaseMemberSession(showNotice = false) {
     });
     return false;
   }
+  let readingProfile = true;
   try {
     const current = await client.selectCurrentProfile();
+    readingProfile = false;
     if (r4EntryAttempt !== undefined && !window.TennisNoteR4CoachEntry.accepts(r4EntryAttempt)) return false;
     if (current?.profileBootstrapError?.code === "auth_profile_mapping_ambiguous") {
       const status = $("#memberEmailLoginStatus");
@@ -394,6 +396,7 @@ async function applySupabaseMemberSession(showNotice = false) {
     if (profile?.ntrp_survey && typeof profile.ntrp_survey === "object") state.profile.ntrpSurvey = profile.ntrp_survey;
     state.profile.ntrpCheckRequested = Boolean(profile?.ntrp_requested_at && !profile?.coach_ntrp);
     openAppFromSession(false, Boolean(loginHome));
+    launch?.release();
     if (loginHome === "coach") showToast("코치 승인을 확인할 수 없어 회원 홈을 열었습니다.");
     renderAll();
     try {
@@ -434,6 +437,7 @@ async function applySupabaseMemberSession(showNotice = false) {
     return true;
   } catch (error) {
     if (r4EntryAttempt !== undefined && !window.TennisNoteR4CoachEntry.accepts(r4EntryAttempt)) return false;
+    if (launch && readingProfile) launch.readError = error;
     const status = $("#memberEmailLoginStatus");
     const code = error?.payload?.code || error?.message || "";
     if (status && code === "verified_phone_member_ambiguous") {

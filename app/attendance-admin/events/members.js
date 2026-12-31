@@ -6,7 +6,48 @@
 // (같은 요소에 두 번 등록되는 건 document 뿐이고, 그건 delegated.js 에서
 //  원래 순서 그대로 유지한다. stopImmediatePropagation 은 쓰이지 않는다.)
 
+// Handle only roster selection at its own controls before the document's generic handlers.
+function bindRosterPageSelection() {
+  const body = $("#memberRows");
+  if (!body || body.rosterBound) return;
+  body.rosterBound = true;
+  const change = event => {
+    const single = event.target.matches("[data-select-member-row]");
+    if (!single && event.currentTarget === body) return;
+    event.stopPropagation();
+    const inputs = rosterPageInputs(body);
+    if (rosterPageReady(body) && (!single || inputs.includes(event.target))) {
+      const selected = selectedMemberIdSet();
+      const checked = event.type === "click"
+        ? !inputs.every(input => selected.has(Number(input.dataset.selectMemberRow)))
+        : event.target.checked;
+      for (const input of single ? [event.target] : inputs) {
+        const id = Number(input.dataset.selectMemberRow);
+        if (checked) selected.add(id);
+        else selected.delete(id);
+      }
+      state.selectedMemberIds = [...selected];
+    }
+    renderMemberBulkToolbar();
+  };
+  body.addEventListener("change", change);
+  $("#selectVisibleMembers")?.addEventListener("change", change);
+  $("#selectAllFilteredMembers")?.addEventListener("click", change);
+  for (const id of ["runMemberBulkAction", "deleteSelectedMembers"]) {
+    $("#" + id)?.addEventListener("click", event => {
+      const count = selectedMemberIdSet().size;
+      renderMemberBulkToolbar();
+      if (!rosterPageReady(body) || !count || count !== state.selectedMemberIds.length) {
+        event.stopPropagation();
+        event.preventDefault();
+        showToast("목록이 변경됐습니다. 선택한 회원을 다시 확인하세요.");
+      }
+    });
+  }
+}
+
 function bindMembersEvents() {
+  bindRosterPageSelection();
   $("#onsitePaymentMemberSearch")?.addEventListener("input", renderOnsitePaymentMembers);
   $("#onsitePaymentMemberSearch")?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;

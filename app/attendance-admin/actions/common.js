@@ -781,7 +781,7 @@ function importGuideRows() {
   ];
 }
 
-function importCodeRows(allCoaches = coaches) {
+function importCodeRows(allCoaches,products) {
   const coachRows = operationBranchCoaches(allCoaches)
     .filter((coach) => (
       coach.id !== "coach-machine"
@@ -790,7 +790,7 @@ function importCodeRows(allCoaches = coaches) {
       && coach.serverRoleId
     ))
     .map((coach) => ["담당코치", scheduleCoachDisplayName(coach.name), "", ""]);
-  const productRows = membershipProductsForActiveOperationProfile()
+  const productRows = products
     .filter((product) => product.status === "sale" && product.serverProductId)
     .map((product) => ["회원권명", product.title, "판매중", product.serverProductId]);
   return [
@@ -942,11 +942,67 @@ async function loadAdminScheduleV2ApprovalRequests() {
   }
 }
 
+// Roster sync has a single owner (syncAdminLiveData serializes refreshes).
+let rosterOwner814 = "";
+function rosterScope814(client) {
+  try {
+    if (client !== window.TennisNoteDataClient || !operationsAccessReady()) return "";
+    const session = client.getSession?.();
+    const subject = client.sessionSubject?.(session) || session?.user?.id;
+    const profile = adminImportAuthState.profile;
+    const branch = activeOperationBranchId();
+    if (!session?.access_token || !subject || subject !== adminImportAuthState.user?.id ||
+        !profile?.id || profile.status !== "active" || !["admin", "coach"].includes(profile.role) ||
+        (profile.auth_user_id && profile.auth_user_id !== subject) || !branch) return "";
+    return JSON.stringify([subject, profile.id, profile.role, branch]);
+  } catch { return ""; }
+}
+
+function dropRoster814() {
+  rosterOwner814 = "";
+  const directory = adminMemberDirectoryState;
+  Object.assign(directory, { requestId: directory.requestId + 1, total: 0, error: "", loading: false });
+  forgetPaymentRead807();
+  invalidateMemberSearchIndex();
+  adminViewRenderCache.clear();
+  adminSingleSheetReadSnapshot = null;
+  for (const key of Object.keys(adminLiveDataState)) {
+    if (key !== "branches" && Array.isArray(adminLiveDataState[key])) adminLiveDataState[key] = [];
+  }
+  adminLiveDataState.operationalCacheScope = "";
+  prepareAdminLiveMode();
+  Object.assign(state, { selectedMemberIds: [], liveScheduleLoading: false, liveScheduleLoaded: false,
+    liveScheduleMessage: "현재 지점의 명단 권한을 다시 확인해 주세요." });
+  for (const id of ["memberRows", "memberDetail", "memberQuickEditPopover", "memberListPager", "tnRoster"]) {
+    document.getElementById(id)?.replaceChildren();
+  }
+  for (const id of ["memberBulkToolbar", "memberManagementModal", "memberQuickEditPopover"]) {
+    const panel = document.getElementById(id);
+    if (panel) panel.hidden = true;
+  }
+  const summary = document.getElementById("memberFilterSummary");
+  if (summary) summary.textContent = state.liveScheduleMessage;
+  return false;
+}
+
 async function performAdminLiveDataSync(options = {}) {
   if (adminLocalPreviewMode) return false;
   const client = window.TennisNoteDataClient;
-  if (!client?.selectRows || !operationsAccessReady()) return false;
+  const scope814 = rosterScope814(client);
+  if (!client?.selectRows || !scope814) return dropRoster814();
+  if (rosterOwner814 && rosterOwner814 !== scope814) return dropRoster814();
+  rosterOwner814 = scope814;
+  const profile814 = adminImportAuthState.profile;
+  const serial814 = adminProfileReadSerial;
+  const current814 = () => scope814 === rosterOwner814 && profile814 === adminImportAuthState.profile
+    && serial814 === adminProfileReadSerial && scope814 === rosterScope814(client);
+  const assertRoster814 = () => {
+    if (!current814()) throw new Error("명단 조회 범위가 변경되었습니다.");
+  };
+  let rosterAccepted814 = false;
   const fullAdminAccess = operationsRole() === "admin";
+  const paymentActor = fullAdminAccess ? capturePaymentOwner807(client) : null;
+  const paymentLoadAtBoot = paymentLoad807;
   const wasLoaded = state.liveScheduleLoaded;
   Object.assign(state, {
     liveScheduleLoading: true,
@@ -959,27 +1015,43 @@ async function performAdminLiveDataSync(options = {}) {
         target_lesson_from: lessonWindow.from,
         target_lesson_to: lessonWindow.to,
       };
-    const operationalRosterPromise = fullAdminAccess
-      ? client.rpc("tn_admin_operational_roster_core", rosterParameters)
-        .catch((coreError) => {
-          if (!isMissingRpcError(coreError, "tn_admin_operational_roster_core")) {
-            console.warn("[Tennis Note] core operational roster unavailable; using full-source fallback", coreError);
-            return null;
-          }
-          console.warn("[Tennis Note] core operational roster missing; using compatible roster", coreError);
-          return client.rpc("tn_admin_operational_roster", rosterParameters);
-        })
-        .then((response) => (Array.isArray(response) ? response[0] : response) || null)
-        .catch((error) => {
-          console.warn("[Tennis Note] operational roster unavailable; using full-source fallback", error);
-          return null;
-        })
-      : Promise.resolve(null);
-    const rosterRows = (key, fallback) => operationalRosterPromise
-      .then((payload) => Array.isArray(payload?.[key]) ? payload[key] : fallback());
-    let operationalPaymentsFailed = false;
-    const adminSettingsPromise = loadAdminStartupSettingsFromServer();
-    const [serverBranches, serverUsers, serverCoachRoles, serverCoachAvailability, serverAuthLinks, serverAuthSwitches, serverSettlementTerms, serverProducts, serverTickets, ticketParticipants, lessonParticipants, serverLessons, serverRegularScheduleRules, serverOneDayBookings, serverEnrollments, serverChangeRequests, serverMakeupEntitlements, serverLessonRecords, serverCurriculumRefs, serverJournalEntries, serverMediaFiles, serverPayments, serverMemberPaymentProjections, serverGroupAccounts, serverGroupMembers, serverGroupTicketLinks, serverMemberDatabaseRecords, serverMemberMembershipRecords, serverSubstituteAssignments, serverSettlementTickets] = await Promise.all([
+    assertRoster814();
+    let roster814 = null;
+    if (fullAdminAccess) {
+      const read814 = (name) => client.rpc(name, rosterParameters,
+        { requireCurrentSession: true, requireFresh: true, retryAuth: false });
+      let result;
+      try {
+        result = await read814("tn_admin_operational_roster_core");
+      } catch (error) {
+        assertRoster814();
+        // A denied response must never be interpreted as a missing function by message text.
+        if (error?.payload?.code !== "PGRST202" || Number(error.status) !== 404 ||
+            (error.code && error.code !== "PGRST202")) throw error;
+        result = await read814("tn_admin_operational_roster");
+      }
+      assertRoster814();
+      roster814 = Array.isArray(result) && result.length === 1 ? result[0] : result;
+      const required = ["users", "tickets", "ticketParticipants", "lessonParticipants", "enrollments",
+        "changeRequests", "makeupEntitlements", "lessonRecords", "groupAccounts", "groupMembers",
+        "groupTicketLinks", "substituteAssignments", "operationalPayments"];
+      if (Array.isArray(roster814) || !required.every(key => Array.isArray(roster814?.[key]))) {
+        throw new Error("명단 응답을 확인해 주세요.");
+      }
+    }
+    const rosterRows = async (key, fallback) => {
+      assertRoster814();
+      if (!fullAdminAccess) return fallback();
+      if (Array.isArray(roster814[key])) return roster814[key];
+      // Core intentionally omits member detail. Never refill it from an unverified cache.
+      if (key === "memberDatabaseRecords" || key === "memberMembershipRecords") return [];
+      // Only the embedded projection has a separate, branch-scoped RPC.
+      if (key === "memberPaymentProjections") return fallback();
+      throw new Error("명단 항목을 확인해 주세요.");
+    };
+    rosterAccepted814 = true;
+    const adminSettingsPromise = loadAdminStartupSettingsFromServer().catch(() => false);
+    const [serverBranches, serverUsers, serverCoachRoles, serverCoachAvailability, serverAuthLinks, serverAuthSwitches, serverSettlementTerms, serverProducts, serverTickets, ticketParticipants, lessonParticipants, serverLessons, serverRegularScheduleRules, serverOneDayBookings, serverEnrollments, serverChangeRequests, serverMakeupEntitlements, serverLessonRecords, serverCurriculumRefs, serverJournalEntries, serverMediaFiles, serverGroupAccounts, serverGroupMembers, serverGroupTicketLinks, serverMemberDatabaseRecords, serverMemberMembershipRecords, serverSubstituteAssignments, serverSettlementTickets] = await Promise.all([
       client.selectRows("tn_branches", { select: "id,name,status,open_start,open_end", order: "created_at.asc", limit: 100 }).catch(() => []),
       rosterRows("users", () => (client.selectAllRows || client.selectRows)("tn_user_directory_safe", { select: "id,name,nickname,phone,birth_year,neighborhood,gender,profile_photo_url,dominant_hand,backhand_style,tennis_started_on,self_ntrp,coach_ntrp,tennis_goal,play_style_memo,role,member_kind,status,auth_user_id,merged_into_user_id,merged_at,permanently_deleted_at", order: "created_at.asc", limit: 500, pageSize: 500, maxRows: 10000 })),
       client.selectRows("tn_coach_roles", { select: "id,user_id,branch_id,display_name,bio,color,status,job_title,employment_status,employment_started_on,employment_ended_on,archived_at,deleted_at,settlement_type,settlement_rate,hourly_rate,settlement_basis,settlement_calculation_mode,settlement_effective_from,availability_revision,schedule_lane_order", limit: 100 })
@@ -1055,13 +1127,6 @@ async function performAdminLiveDataSync(options = {}) {
       Promise.resolve(adminLiveDataState.curriculumRefs || []),
       Promise.resolve(adminLiveDataState.journalEntries || []),
       Promise.resolve(adminLiveDataState.mediaFiles || []),
-      fullAdminAccess ? rosterRows("operationalPayments", () => client.selectRows("tn_payments", { select: "id,user_id,branch_id,provider,provider_payment_id,product_id,ticket_id,one_day_booking_id,amount,original_amount,settlement_base_amount,discount_amount,final_amount,method,status,created_at,paid_at,verified_at,bank_account_snapshot,depositor_name_snapshot,deposit_due_at,refunded_amount,refund_status,refund_reason,refund_breakdown,refunded_at", order: "created_at.desc", limit: 500 }).catch(() => { operationalPaymentsFailed = true; return []; })) : Promise.resolve([]),
-      fullAdminAccess ? rosterRows("memberPaymentProjections", () => client.rpc("tn_admin_member_payment_projections", {
-        target_branch_id: activeOperationBranchId() || null,
-      }).then((response) => Array.isArray(response) ? response : []).catch((error) => {
-        console.warn("[Tennis Note] member payment projections unavailable", error?.message || "projection_error");
-        return [];
-      })) : Promise.resolve([]),
       rosterRows("groupAccounts", () => client.selectRows("tn_group_accounts", { select: "id,branch_id,coach_role_id,display_name,status,payment_mode,next_payer_user_id,schedule_sync_required", limit: 200 }).catch(() => [])),
       rosterRows("groupMembers", () => client.selectRows("tn_group_account_members", { select: "group_account_id,user_id,display_name,participant_order,app_status,can_manage_schedule,can_pay", limit: 500 }).catch(() => [])),
       rosterRows("groupTicketLinks", () => (client.selectAllRows || client.selectRows).call(client, "tn_group_ticket_links", { select: "group_account_id,user_id,ticket_id,status", pageSize: 500 }).catch(() => [])),
@@ -1072,7 +1137,9 @@ async function performAdminLiveDataSync(options = {}) {
       Promise.resolve([]),
     ]);
 
+    assertRoster814();
     const scheduleV2ApprovalRead = await loadAdminScheduleV2ApprovalRequests();
+    assertRoster814();
 
     if (options.abortIfDirty && adminHasUnsavedChanges()) {
       Object.assign(state, {
@@ -1080,6 +1147,31 @@ async function performAdminLiveDataSync(options = {}) {
         liveScheduleMessage: "작성 중인 변경사항을 보호하기 위해 서버 새로고침을 미뤘습니다.",
       });
       return false;
+    }
+
+    // No financial lookup can prevent a valid roster from booting. A replaced actor cannot receive it.
+    if (paymentLoadAtBoot === paymentLoad807 && !serverPaymentSyncState.loading) {
+      serverPaymentSyncState.readState807 = "loading";
+      revokePaymentLease807();
+    }
+    const startupSettings = await adminSettingsPromise;
+    assertRoster814();
+    const bootPayment = paymentActor
+      ? await readStartupPayments807(client, paymentActor, serverBranches, startupSettings) : null;
+    assertRoster814();
+    if (paymentActor && !paymentActor.same()) {
+      if (paymentActor.epoch === paymentEpoch807 && paymentLoadAtBoot === paymentLoad807) forgetPaymentRead807();
+      state.liveScheduleLoading = false;
+      return false;
+    }
+    const commitBootPayment = paymentLoadAtBoot === paymentLoad807 && !serverPaymentSyncState.loading;
+    const paymentCurrent = Boolean(commitBootPayment && bootPayment && paymentActor.valid(serverBranches));
+    const serverPayments = paymentCurrent ? bootPayment.rows : [];
+    const serverMemberPaymentProjections = paymentCurrent ? bootPayment.projections : [];
+    if (commitBootPayment && !paymentCurrent) forgetPaymentRead807();
+    if (commitBootPayment && paymentCurrent && !serverPayments.length) {
+      adminMemberRefundRequests = [];
+      adminRefundListOwner = null;
     }
 
     const previousSingleSheetReadSnapshot = adminSingleSheetReadSnapshot;
@@ -1148,7 +1240,7 @@ async function performAdminLiveDataSync(options = {}) {
         ? [ticket.user_id].filter(Boolean)
         : rawParticipantUserIds;
       const memberNames = participantUserIds.map((id) => usersById.get(id)?.name).filter(Boolean);
-      return {
+      return Object.defineProperty({
         id: ticket.id,
         serverTicketId: ticket.id,
         serverUserId: ticket.user_id,
@@ -1187,7 +1279,9 @@ async function performAdminLiveDataSync(options = {}) {
         status: ticket.status,
         serverUpdatedAt: ticket.updated_at || "",
         memberRecord,
-      };
+      }, "explicitSourceNull811", {
+        value: Object.hasOwn(ticket, "source_payment_id") && ticket.source_payment_id === null,
+      });
     });
 
     const activeTickets = mappedTickets.filter((ticket) => isOperationalMemberTicket(ticket));
@@ -1613,8 +1707,10 @@ async function performAdminLiveDataSync(options = {}) {
       ...payment,
       member: usersById.get(payment.user_id)?.name || "회원 확인 필요",
     }));
-    replaceArray(billings, mappedPayments);
-    replaceArray(billingLogs, [`서버 결제 ${mappedPayments.length}건 동기화`]);
+    if (commitBootPayment && paymentCurrent) {
+      replaceArray(billings, mappedPayments);
+      replaceArray(billingLogs, mappedPayments.length ? ["지점 결제 내역 동기화"] : []);
+    }
     const groupMembersByAccount = new Map();
     (serverGroupMembers || []).forEach((member) => {
       const list = groupMembersByAccount.get(member.group_account_id) || [];
@@ -1652,15 +1748,17 @@ async function performAdminLiveDataSync(options = {}) {
         })),
       };
     }));
-    Object.assign(serverPaymentSyncState, {
-      loaded: true,
-      directLoaded: false,
-      summaryVerified: fullAdminAccess && !operationalPaymentsFailed && Array.isArray(serverPayments) && serverPayments.length < 500,
-      loading: false,
-      lastLoadedAt: Date.now(),
-      message: `서버 결제 ${mappedPayments.length}건 확인`,
-      tone: "good",
-    });
+    if (commitBootPayment && paymentCurrent) {
+      paymentOwner807 = paymentActor;
+      if (serverPayments.length) bindPaymentProjection807(paymentActor,serverMemberPaymentProjections,serverPayments);
+      Object.assign(serverPaymentSyncState, {
+        loaded:true, directLoaded:false, loading:false, lastLoadedAt:Date.now(),
+        summaryVerified:serverPayments.length > 0 && serverPayments.length < 500,
+        readState807:serverPayments.length ? "rows" : "empty",
+        tone:serverPayments.length ? "good" : "neutral",
+        message:serverPayments.length ? "지점 결제 내역 동기화" : paymentUnknown807,
+      });
+    }
 
     const keepLoadedSchedule = shouldProtectLoadedSchedule(serverLessons, mappedLessons);
     if (keepLoadedSchedule) {
@@ -1687,8 +1785,10 @@ async function performAdminLiveDataSync(options = {}) {
       curriculumRefs: serverCurriculumRefs || [],
       journalEntries: serverJournalEntries || [],
       mediaFiles: serverMediaFiles || [],
-      payments: serverPayments || [],
-      memberPaymentProjections: serverMemberPaymentProjections || [],
+      ...(commitBootPayment ? {
+        payments: serverPayments,
+        memberPaymentProjections: serverPayments.length ? serverMemberPaymentProjections : [],
+      } : {}),
       groupAccounts: serverGroupAccounts || [],
       groupMembers: serverGroupMembers || [],
       groupTicketLinks: serverGroupTicketLinks || [],
@@ -1715,11 +1815,11 @@ async function performAdminLiveDataSync(options = {}) {
         ? `시간표 보호 모드: 기존 ${mappedLessons.length}건 유지`
         : `실서버 시간표 ${mappedLessons.length}건 동기화`,
     });
-    await adminSettingsPromise;
     adminLazyDataState.delete("records-support");
     adminLazyDataState.delete("settlement-support");
     if (state.view === "notes") {
       await loadAdminDataOnce("records-support", loadAdminRecordsSupportData);
+      assertRoster814();
     }
     if (state.view === "billing") {
       void loadAdminDataOnce("settlement-support", loadAdminSettlementSupportData).then((changed) => {
@@ -1731,9 +1831,11 @@ async function performAdminLiveDataSync(options = {}) {
       state.selectedMemberId = null;
     }
     renderAll();
+    assertRoster814();
     window.dispatchEvent(new CustomEvent("tennisnote:admin-live-data", {
       detail: { source: "server-sync", branchId: activeOperationBranchId() },
     }));
+    assertRoster814();
     if (state.view === "members" && fullAdminAccess) {
       void loadAdminMemberDirectoryPage({ force: true, preserveList: true });
     }
@@ -1741,6 +1843,9 @@ async function performAdminLiveDataSync(options = {}) {
     adminLiveScheduleLastRefreshAt = Date.now();
     return true;
   } catch (error) {
+    if (!rosterAccepted814 || !current814() || error?.payload?.code === "42501" ||
+        error?.code === "42501" || [401, 403].includes(Number(error?.status))) return dropRoster814();
+    if (paymentLoadAtBoot === paymentLoad807 && !serverPaymentSyncState.loading) forgetPaymentRead807();
     Object.assign(state, {
       liveScheduleLoaded: wasLoaded,
       liveScheduleLoading: false,
@@ -1875,66 +1980,28 @@ async function holdAdminPendingUser(userId) {
   }
 }
 
-function exportRowsByDataset(includePrivate = false) {
-  return {
-    members: {
-      label: "회원",
-      rows: [
-        ["회원명", "상태", "담당코치", "정규시간", "회원권", "잔여횟수", ...(includePrivate ? ["연락처"] : [])],
-        ...members.map((member) => [
-          member.name,
-          member.statusLabel,
-          member.coach,
-          member.regularTime,
-          member.lessonType,
-          member.remaining,
-          ...(includePrivate ? [member.phone || ""] : []),
-        ]),
-      ],
-    },
-    tickets: {
-      label: "회원권",
-      rows: [
-        ["회원명", "상품", "총횟수", "사용횟수", "잔여횟수", "만료일", "수업구분"],
-        ...tickets.map((ticket) => [ticket.member, ticket.product, ticket.total, ticket.used, ticket.remaining, ticket.expires, ticket.lessonKind || "개인"]),
-      ],
-    },
-    lessons: {
-      label: "레슨시간표",
-      rows: [
-        ["요일", "시간", "회원명", "담당코치", "수업분", "상태", "보강여부"],
-        ...lessons.map((lesson) => [lesson.day, lesson.time, lesson.member, getCoachName(lesson.coachId), lesson.durationMinutes, getLessonStatusLabel(lesson), lesson.makeup ? "보강" : "정규"]),
-      ],
-    },
-    weeklySchedule: {
-      label: "현재 주간 레슨표",
-      rows: adminWeeklyScheduleExportRows(),
-    },
-    payments: {
-      label: "결제정산",
-      rows: [
-        ["회원명", "항목", "금액", "수단", "상태"],
-        ...billings.map((billing) => [billing.member, billing.item, billing.amount, paymentMethodLabel(billing.method), billing.statusLabel]),
-      ],
-    },
-    products: {
-      label: "상품가격",
-      rows: [
-        ["상품명", "구분", "수업형식", "횟수", "현금가격", "카드가격", "사용기간", "유예기간", "할인가능"],
-        ...membershipProductDrafts.map((product) => [product.title, product.group, product.format, product.tickets, product.cashAmount, product.cardAmount, product.validityDays, product.graceDays, product.discountEnabled ? "가능" : "불가"]),
-      ],
-    },
-    coaches: {
-      label: "코치근무",
-      rows: [
-        ["코치명", "상태", "권한", "근무시간", "정산방식"],
-        ...coaches.filter((coach) => coach.id !== "coach-machine").map((coach) => {
-          const rule = settlementRuleFor(coach.name);
-          return [coach.name, coach.status, coachModeLabel(coach), getCoachAvailabilitySummary(coach.id), rule.method === "hourly" ? `시급 ${rule.hourly}` : `비율 ${Math.round(rule.ratio * 100)}%`];
-        }),
-      ],
-    },
+function exportRowsByDataset(keys,source,staff,products) {
+  if (!Array.isArray(keys) || !source) return {};
+  const result = {};
+  const add = (key,label,header,items,project) => {
+    if (keys.includes(key)) result[key] = { label, rows:[header,...items.map(project)] };
   };
+  add("members","회원",["회원명","상태","담당코치","정규시간","회원권","잔여횟수"],source.members,
+    m => [m.name,m.statusLabel,m.coach,m.regularTime,m.lessonType,m.remaining]);
+  add("tickets","회원권",["회원명","상품","총횟수","사용횟수","잔여횟수","만료일","수업구분"],source.tickets,
+    t => [t.member,t.product,t.total,t.used,t.remaining,t.expires,t.lessonKind || "개인"]);
+  add("lessons","레슨시간표",["요일","시간","회원명","담당코치","수업분","상태","보강여부"],source.lessons,
+    l => [l.day,l.time,l.member,getCoachName(l.coachId,staff),l.durationMinutes,getLessonStatusLabel(l),l.makeup ? "보강" : "정규"]);
+  if (keys.includes("weeklySchedule"))
+    result.weeklySchedule = {label:"현재 주간 레슨표",rows:adminWeeklyScheduleExportRows(source.lessons,staff)};
+  if (keys.includes("payments"))
+    result.payments = {label:"결제정산",rows:deskReceiptExportRows(source.payments)};
+  add("products","상품가격",["상품명","구분","수업형식","횟수","현금가격","카드가격","사용기간","유예기간","할인가능"],products,
+    p => [p.title,p.group,p.format,p.tickets,p.cashAmount,p.cardAmount,p.validityDays,p.graceDays,p.discountEnabled ? "가능" : "불가"]);
+  // The legacy name-only lookup falls back to another coach's rate.
+  add("coaches","코치근무",["코치명","상태","권한","근무시간"],staff,
+    c => [c.name,c.status,coachModeLabel(c),getCoachAvailabilitySummary(c.id)]);
+  return result;
 }
 
 function noticeStoragePublicUrl(objectPath = "") {

@@ -929,6 +929,15 @@ function recordsBranch() {
   return branch && selected && branch !== selected ? "" : branch || selected;
 }
 
+// Display only. Never treat a cached snapshot or another role's read as current.
+function recordsReadNoticeM03() {
+  const read = recordsTicketRead;
+  if (!read?.notice || read.result !== state.ticketSyncStatus || read.tickets !== state.liveTickets
+      || read.member !== state.member || read.role !== state.member?.role || read.branch !== state.member?.branchId
+      || state.member?.status !== "active" || read.scope !== recordsBranch() || !memberOwnsSessionProfile(read.owner)) return null;
+  return read.notice;
+}
+
 function recordsPreviousCount() {
   const saved = recordsTicketSummary;
   if (!saved || saved.member !== state.member || saved.branch !== recordsBranch()
@@ -1094,6 +1103,10 @@ async function syncMemberTicketsFromServer(profile = null) {
       state.remaining = 0;
       state.profile.ticket = "현재 이용권 없음";
       state.ticketSyncStatus = { tone: "wait", text: "현재 이용 가능한 회원권 없음", attempt };
+      if (!nextTickets.length && ["coach", "admin"].includes(role)) {
+        Object.assign(request, { owner:readOwner, result:state.ticketSyncStatus, tickets:nextTickets,
+          notice:{ title:"현재 이용 가능한 회원권 없음", reason:"회원권 화면에서 이용 내역을 확인할 수 있습니다.", check:true } });
+      }
       return true;
     }
 
@@ -1115,6 +1128,11 @@ async function syncMemberTicketsFromServer(profile = null) {
         ? `회원권 ${aggregate.count}개 적용 · 총 ${aggregate.total} / 소진 ${aggregate.used} / 잔여 ${aggregate.remaining}`
         : `${derivedStatusLabel} · 총 ${ticket.total || 0} / 소진 ${ticket.used || 0} / 잔여 ${ticket.remaining || 0}`,
     };
+    if (ticket.tone === "alert" && ticket.statusLabel === "주당 횟수 확인 필요") {
+      Object.assign(request, { owner:readOwner, result:state.ticketSyncStatus, tickets:nextTickets,
+        notice:{ title:ticket.statusLabel, reason:(recordsTicketSummary ? `잔여 ${aggregate.remaining}회 · ` : "") + "주당 수업 횟수는 지점에 문의해 주세요.",
+          check:true, policyReview:true } });
+    }
     const syncKey = currentTickets.length > 1
       ? currentTickets.map((item) => `${item.id}:${item.status}:${item.remaining}:${item.total}`).join("|")
       : `${ticket.id}:${ticket.status}:${ticket.remaining}:${ticket.total}`;
@@ -1222,41 +1240,64 @@ async function selectAllMemberTicketRows(client, table, options) {
   throw new Error("member_ticket_pagination_limit_exceeded");
 }
 
+let recordsActivityMember = null;
+// Runtime identity only. A restored loading flag must not suppress a fresh read.
+let memberActivityRead = null;
+
+function clearMemberPaymentActivity() {
+  memberActivityRead = null;
+  recordsActivityMember = null;
+  state.paymentActivity = null;
+  state.paymentActivityOwner = "";
+  state.paymentActivityLoading = "";
+  renderMemberPaymentAlerts();
+}
+
 async function syncMemberPaymentActivity(force = false) {
-  const owner = String(state.member?.profileId || "");
-  const feature = window.TennisNotePaymentActivity;
-  const client = window.TennisNoteDataClient;
   const member = state.member;
+  const owner = String(member?.profileId || "");
+  const role = member?.role;
+  const client = window.TennisNoteDataClient;
+  const feature = window.TennisNotePaymentActivity;
   const identity = phoneVerificationOwner();
-  const current = () => state.member === member && memberOwnsSessionProfile(identity) && recordsActivityAllowed();
-  if (!owner || !feature || !client?.getSession?.()?.access_token || !current()) {
-    state.paymentActivity = null;
-    state.paymentActivityOwner = "";
+  const owns = () => state.member === member && member?.role === role &&
+    memberOwnsSessionProfile(identity) && recordsActivityAllowed();
+  if (!owner || !feature?.read || !owns()) {
+    clearMemberPaymentActivity();
     return false;
   }
-  if (state.paymentActivityLoading === owner) return false;
-  if (recordsActivityMember !== member) {
-    state.paymentActivity = null;
-    state.paymentActivityOwner = "";
-    force = true;
-  }
+  const same = memberActivityRead?.owns() && recordsActivityMember === member;
+  if (same && !force && memberActivityRead.pending) return false;
+
+  const request = { owns, pending: true };
+  memberActivityRead = request;
+  recordsActivityMember = member;
+  state.paymentActivity = null;
+  state.paymentActivityOwner = "";
   state.paymentActivityLoading = owner;
+  renderMemberPaymentAlerts();
+  const current = () => memberActivityRead === request && recordsActivityMember === member && owns();
   try {
-    const payload = await feature.read(client, { role: "member", actorKey: owner, ownerKey: owner, branchId: null, force, isCurrent: current });
-    if (!payload || !current()) return false;
-    recordsActivityMember = member;
+    const payload = await feature.read(client, {
+      role: "member", actorKey: owner, ownerKey: owner, branchId: null,
+      force: force || !same, isCurrent: current,
+    });
+    if (!current() || !payload || payload.unavailable) return false;
     state.paymentActivity = payload;
     state.paymentActivityOwner = owner;
+    request.pending = false;
+    state.paymentActivityLoading = "";
     renderMemberPaymentAlerts();
     return true;
   } catch {
-    if (current()) {
-      state.paymentActivity = null;
-      state.paymentActivityOwner = "";
-      renderMemberPaymentAlerts();
-    }
     return false;
+  } finally {
+    if (memberActivityRead === request && request.pending) clearMemberPaymentActivity();
   }
-  finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
 }
-let recordsActivityMember = null;
+
+for (const event of ["pagehide", "tennisnote:access-invalidated"]) {
+  window.addEventListener(event, () => {
+    if (memberActivityRead) clearMemberPaymentActivity();
+  });
+}

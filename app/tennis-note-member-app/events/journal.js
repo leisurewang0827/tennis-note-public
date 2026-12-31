@@ -9,6 +9,43 @@ function bindJournalEvents() {
     if (trigger) void openRecordsNextLesson(trigger);
   });
   const composer = $("#journalComposerSheet");
+  // The sheet already tracks visualViewport.height. Subtracting keyboard
+  // space twice moves the close button on blur, between press and release.
+  composer?.style.setProperty("--tn-sheet-keyboard-offset", "0px");
+  // The shared draft prompt is a body child. Keep it inside the same
+  // visual viewport until the keyboard finishes dismissing.
+  if (composer && !composer.querySelector("style[data-journal-prompt]")) {
+    const style = document.createElement("style");
+    style.dataset.journalPrompt = "";
+    style.textContent = `
+      body:has(#journalComposerSheet:not([hidden])) > .tn-unsaved-prompt {
+        top: var(--tn-visual-viewport-offset-top, 0px);
+        bottom: auto;
+        height: var(--tn-visual-viewport-height, 100dvh);
+        box-sizing: border-box;
+        grid-template-rows: minmax(0, 1fr);
+      }
+      body:has(#journalComposerSheet:not([hidden])) > .tn-unsaved-prompt article {
+        max-height: 100%;
+        box-sizing: border-box;
+        overflow-y: auto;
+      }
+      @media (orientation: landscape) and (max-height: 500px) {
+        body:has(#journalComposerSheet:not([hidden])) > .tn-unsaved-prompt article {
+          padding: 8px;
+          gap: 4px;
+        }
+      }`;
+    composer.append(style);
+  }
+  composer?.querySelector("[data-close-journal-composer]:not([data-tn-sheet-backdrop])")
+    ?.addEventListener("mousedown", event => {
+      // Keep focus through mouseup. The existing click guard owns draft confirmation.
+      const field = document.activeElement;
+      if (event.button === 0 && composer.contains(field) && field.matches("input,textarea,select")) {
+        event.preventDefault();
+      }
+    });
   const revealField = () => {
     const field = document.activeElement;
     if (!composer || composer.hidden || !composer.contains(field) || !field.matches("input,textarea,select")) return;

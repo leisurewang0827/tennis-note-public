@@ -23,7 +23,12 @@ function renderCoachCurriculumSuggestions(input) {
 }
 
 function renderCurriculumDetailPanel() {
-  const step = selectedCurriculum(state.viewingCurriculumId);
+  const id = canonicalCurriculumId(state.viewingCurriculumId);
+  const step = Array.isArray(curriculumSteps) && curriculumSteps.find(item => item?.id === id && item.title);
+  if (!step) return `<section class="schedule-edit-panel curriculum-detail-panel">
+    <p role="status">교재를 확인할 수 없습니다. 목록에서 다시 선택해 주세요.</p>
+    <button class="small-button" type="button" data-cancel-schedule-edit>닫기</button>
+  </section>`;
   return `
     <section class="schedule-edit-panel curriculum-detail-panel">
       <div class="wide">

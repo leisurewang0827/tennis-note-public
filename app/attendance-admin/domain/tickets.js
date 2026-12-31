@@ -1129,6 +1129,19 @@ function mapAdminSettlementTicketRows(rows = [], context = {}) {
 
 function memberTicketPaymentGrid(member, ticket) {
   const projection = ticket ? memberTicketPaymentProjection(member, ticket) : null;
+  // An unavailable projection says nothing about the balance or whether payment is pending.
+  if (projection?.unconfirmed807 === true) {
+    return {
+      state: "unconfirmed",
+      date: "—",
+      method: "—",
+      amount: "—",
+      label: "결제 확인 필요",
+      detail: "결제 내역을 확인한 뒤 금액을 표시합니다.",
+      tone: "warning",
+      needsReview: true,
+    };
+  }
   const stateValue = memberPaymentRecordState(projection);
   if (!projection || stateValue === "unentered") {
     return {

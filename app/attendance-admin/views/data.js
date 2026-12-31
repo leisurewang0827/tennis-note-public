@@ -112,9 +112,10 @@ function renderDataTools() {
   }
 
   const exportPreview = $("#dataExportPreview");
-  if (exportPreview) {
+  if (adminFiles812.controls() && exportPreview) {
     const dataset = $("#dataExportDataset")?.value || "all";
     const sheets = selectedExportSheets();
+    if (!sheets.length) return;
     const totalRows = sheets.reduce((sum, sheet) => sum + Math.max(0, sheet.rows.length - 1), 0);
     exportPreview.innerHTML = `
       <div class="data-status-card good">

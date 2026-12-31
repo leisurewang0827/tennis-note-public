@@ -16,7 +16,7 @@ async function loadAdminMemberDetail(member, { force = false, renderResult = tru
     target_user_id: userId,
   }).then((response) => {
     const latest = adminMemberDetailCache.get(userId);
-    if (latest?.requestId !== requestId) return false;
+    if (latest !== entry || latest.requestId !== requestId) return false;
     const payload = Array.isArray(response) ? response[0] : response;
     applyAdminMemberDetail(member, payload);
     Object.assign(latest, { status: "loaded", error: "", data: payload, promise: null });
@@ -26,7 +26,7 @@ async function loadAdminMemberDetail(member, { force = false, renderResult = tru
     return true;
   }).catch((error) => {
     const latest = adminMemberDetailCache.get(userId);
-    if (latest?.requestId !== requestId) return false;
+    if (latest !== entry || latest.requestId !== requestId) return false;
     Object.assign(latest, {
       status: "failed",
       error: String(error?.message || error || "member_detail_failed"),
@@ -58,6 +58,14 @@ async function searchOnsiteRegistrationMembers(branchId, query) {
   if (!Array.isArray(payload?.rows)) throw new Error("member_lookup_invalid_page");
   if (Number(payload.total) > payload.rows.length || (payload.rows.length >= 20 && payload.total == null))
     throw new Error("member_lookup_narrow_search");
+  const total = payload.total;
+  if (total != null && (!/^\d+$/.test(String(total)) || Number(total) !== payload.rows.length))
+    throw new Error("member_lookup_invalid_page");
+  const ids = new Set();
+  for (const row of payload.rows) {
+    if (!row?.user_id || ids.has(row.user_id)) throw new Error("member_lookup_invalid_page");
+    ids.add(row.user_id);
+  }
   return payload.rows.filter((row) =>
     row?.user_id && (!row.branch_id || row.branch_id === branchId) && row.user_status === "active" && row.user_role === "member"
   );

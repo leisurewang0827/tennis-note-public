@@ -463,14 +463,34 @@ async function syncLegacyCoachSchedulePreview() {
   return true;
 }
 
+// Guard reads by the requesting session's subject and current role, including a
+// return to the same branch with a newly activated actor. Never store a token.
+function coachPrivateReadGuard(client) {
+  const actor = state.coach;
+  const profile = state.liveProfileId;
+  const role = actor?.coachRoleId;
+  const branch = actor?.branchId;
+  const subject = actor?.authUserId;
+  return () => Boolean(profile && role && branch && actor === state.coach &&
+    state.liveProfileId === profile && actor.coachRoleId === role && actor.branchId === branch &&
+    client === window.TennisNoteDataClient && client?.getSession?.()?.access_token &&
+    subject && actor.authUserId === subject && client.sessionSubject?.() === subject &&
+    actor.coachRoleUserId === profile);
+}
+
 async function syncCoachLessonsFromServer() {
   const client = window.TennisNoteDataClient;
   if (!client?.rpc) return false;
+  const current = coachPrivateReadGuard(client);
   const activeSession = client.ensureSession
     ? await client.ensureSession().catch(() => client.getSession?.())
     : client.getSession?.();
-  if (!activeSession?.access_token || !state.coach?.branchId) return false;
-  if (await syncCoachScheduleV2({ force: true })) return true;
+  if (!activeSession?.access_token || !current()) return false;
+  const request = syncCoachScheduleV2({ force: true });
+  const sequence = coachScheduleV2RequestSequence;
+  const synced = await request;
+  if (!current() || sequence !== coachScheduleV2RequestSequence) return false;
+  if (synced) return true;
   // Keep the last confirmed schedule and member cache during a transient read
   // failure. The visible error and retry action explain that it may be stale.
   state.liveLessonsLoaded = true;
@@ -924,9 +944,14 @@ async function syncLegacyCoachLessonsFromServer() {
   }
 }
 
+let coachJournalReadSequence = 0;
 async function syncCoachJournalEntriesFromServer() {
   const client = window.TennisNoteDataClient;
   if (!client?.selectRows || !client.getSession?.()?.access_token) return false;
+  const owns = coachPrivateReadGuard(client);
+  if (!owns()) return false;
+  const sequence = ++coachJournalReadSequence;
+  const current = () => owns() && sequence === coachJournalReadSequence;
   try {
     const [journalRows, recordRows, userRows, mediaRows] = await Promise.all([
       client.selectRows("tn_journal_entries", {
@@ -946,6 +971,7 @@ async function syncCoachJournalEntriesFromServer() {
         limit: 300,
       }).catch(() => []),
     ]);
+    if (!current()) return false;
     const recordsByLesson = new Map((recordRows || []).map((record) => [record.lesson_id, record]));
     const namesByUser = new Map((userRows || []).map((user) => [user.id, user.name]));
     for (const row of (journalRows || []).sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))) {
@@ -958,6 +984,7 @@ async function syncCoachJournalEntriesFromServer() {
       const mediaItems = (await Promise.all(mediaForJournal.map((media, index) => (
         downloadCoachJournalMedia(client, media, payload.mediaNames?.[index] || `첨부 ${index + 1}`).catch(() => null)
       )))).filter(Boolean);
+      if (!current()) return false;
       const serverLog = {
         id: payload.clientLogId || `server-journal-${row.id}`,
         serverJournalId: row.id,
@@ -980,6 +1007,8 @@ async function syncCoachJournalEntriesFromServer() {
         completedAt: record?.completed_at || "",
       };
       const existingIndex = state.lessonLogs.findIndex((log) => log.serverJournalId === row.id || log.id === serverLog.id || (row.lesson_id && log.serverLessonId === row.lesson_id));
+      // The journal read may finish after the editor has created a local draft.
+      if (existingIndex >= 0 && coachLessonLogHasUnsyncedDraft(state.lessonLogs[existingIndex])) continue;
       if (existingIndex >= 0) state.lessonLogs[existingIndex] = { ...state.lessonLogs[existingIndex], ...serverLog };
       else state.lessonLogs.unshift(serverLog);
     }
@@ -1051,19 +1080,23 @@ async function syncCoachSettlementFromServer() {
 async function syncCoachMemberChart(userId = "", memberName = "", force = false) {
   const normalizedId = String(userId || "");
   if (!normalizedId) return false;
-  const cached = coachMemberChartCache.get(normalizedId);
-  if (!force && cached?.status === "ready" && Date.now() - Number(cached.loadedAt || 0) < 60_000) return true;
   const client = window.TennisNoteDataClient;
-  if (!client?.rpc || !client.getSession?.()?.access_token) return false;
-  coachMemberChartCache.set(normalizedId, { ...(cached || {}), status: "loading", error: "" });
+  const owns = coachPrivateReadGuard(client);
+  if (!client?.rpc || !owns()) return false;
+  const cached = currentCoachMemberChart(normalizedId);
+  if (!force && cached?.status === "ready" && Date.now() - Number(cached.loadedAt || 0) < 60_000) return true;
+  const pending = { owns, status: "loading" };
+  const current = () => owns() && coachMemberChartCache.get(normalizedId) === pending;
+  coachMemberChartCache.set(normalizedId, pending);
   refreshCoachMemberChartBodies(normalizedId);
   try {
     const response = await client.rpc("tn_member_lesson_chart", {
       target_user_id: normalizedId,
       target_limit: 30,
     });
+    if (!current()) return false;
     coachMemberChartCache.set(normalizedId, {
-      status: "ready",
+      owns, status: "ready",
       items: Array.isArray(response) ? response : [],
       loadedAt: Date.now(),
       memberName,
@@ -1071,8 +1104,9 @@ async function syncCoachMemberChart(userId = "", memberName = "", force = false)
     refreshCoachMemberChartBodies(normalizedId);
     return true;
   } catch (error) {
+    if (!current()) return false;
     coachMemberChartCache.set(normalizedId, {
-      ...(cached || {}),
+      owns,
       status: "error",
       error: String(error?.payload?.message || error?.message || "member_chart_failed"),
       memberName,
@@ -1434,32 +1468,66 @@ async function submitCoachSettlementReconciliation() {
   }
 }
 
+// The list and a payment-specific push both write to the same visible panel.
+let coachActivityRead = null;
+
+function clearCoachPaymentActivity() {
+  coachActivityRead = null;
+  state.paymentActivity = null;
+  state.paymentActivityOwner = "";
+  state.paymentActivityLoading = "";
+  const host = $("#coachPaymentActivity");
+  if (host) host.textContent = "담당 회원 결제 정보를 확인하지 못했습니다.";
+}
+
 async function syncCoachPaymentActivity(paymentId = "", force = false) {
   const actor = String(state.liveProfileId || "");
   const owner = String(state.coach?.coachRoleId || "");
   const branch = String(state.coach?.branchId || "");
-  if (!owner || state.paymentActivityOwner !== owner || state.paymentActivity?.branchId !== branch) {
-    state.paymentActivity = null;
-    if ($("#coachPaymentActivity")) $("#coachPaymentActivity").textContent = "담당 회원 결제 정보를 확인하고 있습니다.";
-  }
+  const role = state.coach?.role;
   const feature = window.TennisNotePaymentActivity;
   const client = window.TennisNoteDataClient;
-  if (!actor || !owner || !branch || !feature || !client?.getSession?.()?.access_token || state.paymentActivityLoading === owner) return false;
-  const current = () => String(state.liveProfileId || "") === actor && String(state.coach?.coachRoleId || "") === owner && String(state.coach?.branchId || "") === branch && Boolean(client.getSession?.()?.access_token);
+  const sameActor = coachPrivateReadGuard(client);
+  const owns = () => sameActor() && state.coach.role === role;
+  if (!actor || !owner || !branch || !feature?.read || !owns()) {
+    clearCoachPaymentActivity();
+    return false;
+  }
+  const same = coachActivityRead?.owns();
+  if (same && coachActivityRead.pending && !paymentId && !force) return false;
+
+  const request = { owns, pending: true };
+  coachActivityRead = request;
+  const current = () => coachActivityRead === request && owns();
+  state.paymentActivity = null;
+  state.paymentActivityOwner = "";
   state.paymentActivityLoading = owner;
+  const host = $("#coachPaymentActivity");
+  if (host) host.textContent = "담당 회원 결제 정보를 확인하고 있습니다.";
   try {
-    const payload = await feature.read(client, { role: "coach", actorKey: actor, ownerKey: owner, branchId: branch, paymentId, force: force || Boolean(paymentId), isCurrent: current });
-    if (!payload || !current()) return false;
+    const payload = await feature.read(client, {
+      role: "coach", actorKey: actor, ownerKey: owner, branchId: branch, paymentId,
+      force: force || Boolean(paymentId) || !same, isCurrent: current,
+    });
+    if (!current() || !payload || payload.unavailable) return false;
     if (paymentId && (payload.rows.length !== 1 || String(payload.rows[0]?.id || "") !== paymentId)) return false;
+    if (host) host.innerHTML = feature.markup(payload, "coach");
     state.paymentActivity = payload;
     state.paymentActivityOwner = owner;
-    const host = $("#coachPaymentActivity");
-    if (host) host.innerHTML = feature.markup(payload, "coach");
+    request.pending = false;
+    state.paymentActivityLoading = "";
     return true;
   } catch {
-    if (current() && $("#coachPaymentActivity")) $("#coachPaymentActivity").textContent = "담당 회원 결제 정보를 확인하지 못했습니다.";
     return false;
-  } finally { if (state.paymentActivityLoading === owner) state.paymentActivityLoading = ""; }
+  } finally {
+    if (coachActivityRead === request && request.pending) clearCoachPaymentActivity();
+  }
+}
+
+for (const event of ["pagehide", "tennisnote:access-invalidated"]) {
+  window.addEventListener(event, () => {
+    if (coachActivityRead) clearCoachPaymentActivity();
+  });
 }
 
 let coachSettlementPolicyWatcher = null;

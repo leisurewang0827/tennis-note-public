@@ -112,11 +112,12 @@ function renderMemberHomeOverview() {
   const ticketAction = $("#homeTicketAction");
   ticketAction.dataset.renewalTicketId = "";
   ticketAction.dataset.summaryAction = "shop";
-  ticketAction.dataset.recordsRetry = ticketSyncFailed ? "true" : "";
+  const retryTicketRead = ticketSyncFailed && !recordNotice?.policyReview;
+  ticketAction.dataset.recordsRetry = retryTicketRead ? "true" : "";
   if (ticketReadBlocked || (!ticket && recordNotice)) {
     $("#remainingCount").textContent = recordNotice?.title || "확인 필요";
     $("#ticketStatus").textContent = recordNotice?.reason || "회원권 정보를 다시 확인해 주세요.";
-    ticketAction.textContent = ticketSyncFailed ? "다시 확인" : "회원권 확인";
+    ticketAction.textContent = retryTicketRead ? "다시 확인" : "회원권 확인";
     ticketCard.classList.toggle("alert", Boolean(ticketSyncFailed));
   } else if (ticket) {
     const showTicketCount = currentTickets.length > 1 && !lowTickets.length;

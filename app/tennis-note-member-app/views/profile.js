@@ -230,7 +230,8 @@ function renderProfile() {
   const diagnostics = $(".profile-app-diagnostics summary");
   if (diagnostics) diagnostics.textContent = "앱 안내 · 버전 확인";
   window.TennisNoteAdminAttendancePortal?.refresh(() => ({ profileId: state.member?.profileId || "", branchId: state.member?.branchId || "" }));
-  syncNtrpResultFromCoach();
+  // Only the demo uses local reviews matched by name. Live levels come from the member profile.
+  if (state.dataMode !== "live") syncNtrpResultFromCoach();
   if (!state.profile) {
     state.profile = {
       name: state.member?.name || "김서준 회원",
@@ -321,6 +322,8 @@ function renderProfile() {
     }
   }
   setProfileFieldValue("#profileSelfNtrp", level);
+  // Read-only coach assessments must never be restored from an editable draft.
+  $("#profileCoachNtrp")?.setAttribute("data-tn-draft-ignore", "");
   setProfileFieldValue("#profileCoachNtrp", recordsLevel(state.profile.coachNtrp) || "측정 전");
   if ($("#ntrpPanel")) {
     $("#ntrpPanel").innerHTML = `
