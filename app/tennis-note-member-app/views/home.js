@@ -364,6 +364,7 @@ function renderAll() {
 }
 
 function renderActiveMemberView(viewId = activeMemberViewId()) {
+  if (typeof syncExisting66 === "function") syncExisting66();
   renderProfile();
   renderPendingApprovalGate();
 

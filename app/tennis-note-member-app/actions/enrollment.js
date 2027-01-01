@@ -166,6 +166,7 @@ function clearBranchLinkRecords() {
 }
 
 function branchLinkContext() {
+  if (!branchDirectory797?.current()) return {owner:{},branchId:"",revision:-1};
   return {
     owner: phoneVerificationOwner(),
     revision: branchLinkSelectionRevision,
@@ -197,8 +198,15 @@ function branchViewer797(owner, member) {
 function branchReturn797(owner, current) {
   const root = $("#joinOffer769"), hint = branchHint797();
   if (!hint || !current() || !branchViewer797(owner,state.member)) return;
+  const bound67 = branchSession66(state.member);
+  if (!bound67) return;
   const button = joinButton769("가입 링크의 지점 확인","small-button",() => {
-    if (button.isConnected && hint === branchHint797() && current()) void openBranchLinkModal();
+    if (!button.isConnected) return;
+    if (branchSession66(state.member) !== bound67 || hint !== branchHint797() || !current()) {
+      button.remove();
+      return;
+    }
+    void openBranchLinkModal();
   });
   button.style.minHeight = "44px";
   button.dataset.branchReturn797 = "true";
@@ -260,8 +268,8 @@ function renderBranchDirectory797(directory,hint) {
     for (const [id,name] of names) if (normalize(name).includes(query)) selection.add(new Option(name,id));
     selection.disabled = selection.options.length === 1;
     selectBranchForMemberLink();
-    if (selection.disabled) $("#branchLinkStatus").textContent = names.size
-      ? "일치하는 지점이 없습니다." : "현재 연결을 신청할 수 있는 지점이 없습니다.";
+    $("#branchLinkStatus").textContent = !selection.disabled ? "" : names.size
+      ? "일치하는 지점이 없습니다. 이름을 다시 입력해 주세요." : "현재 연결을 신청할 수 있는 지점이 없습니다.";
   };
   fill();
   // URL hints can only render a choice. An explicit click is required before any detail request.
@@ -314,8 +322,13 @@ function explainBranchAccess819(owner,member) {
 }
 
 async function openBranchLinkModal({ automatic = false } = {}) {
+  const bound66 = branchSession66(state.member);
+  if (state.member?.role === "member" && state.member?.status === "active" && !bound66) {
+    if (!automatic) showToast("앱을 다시 열고, 문제가 계속되면 다시 로그인해 주세요.");
+    return;
+  }
   const owner = phoneVerificationOwner(), member = state.member;
-  if (!branchViewer797(owner,member)) {
+  if (!bound66 || !branchViewer797(owner,member)) {
     if (!automatic) explainBranchAccess819(owner,member);
     return;
   }
@@ -332,7 +345,7 @@ async function openBranchLinkModal({ automatic = false } = {}) {
   $("#branchLinkAction").disabled = true;
   $("#branchLinkStatus").textContent = "이용할 지점을 불러오고 있습니다.";
   const hint = branchHint797();
-  const directory = {owner,names:new Map(),listeners:new AbortController(),current:() => branchDirectory797 === directory &&
+  const directory = {owner,names:new Map(),listeners:new AbortController(),current:() => branchDirectory797 === directory && branchSession66(member) === bound66 &&
     !$("#branchLinkModal").hidden && member.branchId === origin
     && memberViewEpoch819() === view && branchViewer797(owner,member)};
   branchDirectory797 = directory;
@@ -538,7 +551,160 @@ async function requestBranchLinkReview() {
   }
 }
 
+// Scope just this member directory. No storage fallback, auth writes or persisted sessions.
+const branchSessions66 = new WeakMap();
+function branchSession66(member) {
+  if (!member || member !== state.member || member.role !== "member" ||
+      member.status !== "active" || !member.authUserId || !member.profileId ||
+      typeof branchLogoutPending66 === "undefined" || branchLogoutPending66) return null;
+  try {
+    const client = window.TennisNoteDataClient;
+    const source = client.sessionPersistence() === "session" ? sessionStorage : localStorage;
+    const raw = JSON.parse(source.getItem(client.authStorageKey));
+    if (!raw?.access_token || !client.coachInboxCurrent42(raw, member.authUserId)) return null;
+    const part = raw.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sid = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4)*4,"="))).session_id;
+    if (typeof sid !== "string" || !sid.trim()) return null;
+    if (!branchSessions66.has(member)) branchSessions66.set(member, {sid, client, source});
+    const bound = branchSessions66.get(member);
+    return bound && bound.sid === sid && bound.client === client && bound.source === source ? bound : null;
+  } catch { return null; }
+}
+function clearReturn67() {
+  $("#joinOffer769")?.querySelectorAll("[data-branch-return797]").forEach(button => button.remove());
+}
+function retireBranch66(member) {
+  clearReturn67();
+  if (member && branchSessions66.has(member)) branchSessions66.set(member, null);
+  forgetExisting66();
+  document.querySelectorAll("[data-existing66]").forEach(button => {button.hidden=true;});
+  const modal = $("#branchLinkModal");
+  if (modal && !modal.hidden) closeAppModal("branchLinkModal");
+  ++branchLinkSelectionRevision;
+  ++branchReviewReadSequence;
+  clearBranchDirectory797();
+  clearBranchLinkRecords();
+  clearBranchLinkVerification();
+  showBranchReviewState("none");
+  eraseCheck08($("#joinDecision769"));
+  $("#branchLinkStatus").textContent = "";
+  $("#branchLinkAction").disabled = true;
+}
+function verifyBranch66(event) {
+  const member = state.member;
+  const bound = member && branchSessions66.get(member);
+  if (!bound) return;
+  if (event.type === "storage" && (event.storageArea !== bound.source ||
+      (event.key !== null && event.key !== bound.client.authStorageKey))) return;
+  if ((event.type === "storage" && event.newValue === null) || branchSession66(member) !== bound)
+    retireBranch66(member);
+}
+
+let existingFocus66 = null;
+
+function forgetExisting66() {
+  existingFocus66?.events.abort();
+  existingFocus66 = null;
+}
+
+function trackExisting66(button) {
+  forgetExisting66();
+  const modal = $("#branchLinkModal");
+  // The local guard owns return focus for this invocation only.
+  appModalReturnFocus = null;
+  const owner = phoneVerificationOwner();
+  const member = state.member;
+  const origin = member.branchId;
+  const view = memberViewEpoch819();
+  const events = new AbortController();
+  const options = { signal: events.signal, capture: true };
+  const pending = { events, explicit: false, back: false };
+  existingFocus66 = pending;
+
+  function restore() {
+    if (existingFocus66 !== pending) return;
+    forgetExisting66();
+    if (activeAppModalId || !modal.hidden || document.hidden ||
+        Array.from(document.querySelectorAll('[role="dialog"],.app-bottom-sheet')).some(el => el.getClientRects().length) ||
+        memberViewEpoch819() !== view || member !== state.member || member.branchId !== origin ||
+        !branchSession66(member) || !branchViewer797(owner, member) || !button.isConnected || button.disabled || button.hidden ||
+        button.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        ![document.body, document.documentElement, button].includes(document.activeElement)) return;
+    const rect = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    if (style.visibility !== "visible" || Number(style.opacity) === 0 ||
+        !rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight ||
+        rect.right <= 0 || rect.left >= innerWidth) return;
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (hit && button.contains(hit)) button.focus({ preventScroll: true });
+  }
+
+  const schedule = () => {
+    // Allow the shared delayed initial focus and the history transition to finish.
+    window.setTimeout(restore, 60);
+  };
+  $("#closeBranchLinkButton").addEventListener("click", () => {
+    if (activeAppModalId !== modal.id || modal.hidden) return;
+    pending.explicit = true;
+    if (history.state?.tennisNoteModal !== modal.id) schedule();
+  }, options);
+  window.addEventListener("popstate", () => {
+    if ((!modal.hidden && activeAppModalId === modal.id) ||
+        (pending.justClosed && modal.hidden && !activeAppModalId && !history.state?.tennisNoteModal)) pending.back = true;
+    if ((pending.explicit && modal.hidden) || pending.back) schedule();
+    else forgetExisting66();
+  }, options);
+  const observer = new MutationObserver(changes => {
+    if (existingFocus66 !== pending) return;
+    const another = changes.some(({target}) => target !== modal && !target.hidden &&
+      target.matches('[role="dialog"],.change-request-modal,.modal,.app-bottom-sheet'));
+    if (another) return forgetExisting66();
+    if (modal.hidden && !pending.explicit && !pending.back) {
+      // Earlier window listeners can close the modal before this popstate listener runs.
+      pending.justClosed = changes.some(change => change.target === modal && change.oldValue === null);
+      window.setTimeout(() => {
+        if (existingFocus66 === pending && !pending.back && !pending.explicit) forgetExisting66();
+      }, 0);
+    }
+  });
+  observer.observe(document.body, {subtree:true, attributes:true, attributeFilter:["hidden"], attributeOldValue:true});
+  events.signal.addEventListener("abort", () => observer.disconnect(), {once:true});
+  window.addEventListener("tennisnote:access-invalidated", forgetExisting66, options);
+  window.addEventListener("pagehide", forgetExisting66, options);
+  window.addEventListener("offline", forgetExisting66, options);
+  document.addEventListener("visibilitychange", forgetExisting66, options);
+}
+
+function syncExisting66() {
+  const visible = !!branchSession66(state.member)
+    && branchViewer797(phoneVerificationOwner(), state.member);
+  if (!visible) clearReturn67();
+  if (branchDirectory797 && !branchDirectory797.current()) {
+    forgetExisting66();
+    clearBranchDirectory797();
+    if (!$("#branchLinkModal").hidden) closeAppModal("branchLinkModal");
+  }
+  document.querySelectorAll("[data-existing66]").forEach(button => {
+    button.hidden = !visible;
+  });
+}
+
+function openExisting66(event) {
+  const button = event.currentTarget;
+  if (!button.isConnected || button.hidden || !$("#branchLinkModal").hidden) return;
+  syncExisting66();
+  if (button.hidden) return;
+  void openBranchLinkModal();
+  if (activeAppModalId === "branchLinkModal" && branchDirectory797?.current()) trackExisting66(button);
+}
+
 function bindBranchLinkEvents() {
+  window.addEventListener("storage", verifyBranch66, true);
+  window.addEventListener("tennisnote:inbox09-invalid", verifyBranch66);
+  window.addEventListener("tennisnote:branch-logout66", () => retireBranch66(state.member));
+  document.querySelectorAll("[data-existing66]").forEach(button => {
+    button.addEventListener("click", openExisting66);
+  });
   attachJoin769();
   $("#openBranchLinkButton")?.addEventListener("click", openBranchLinkModal);
   $("#branchLinkSelection")?.addEventListener("change", selectBranchForMemberLink);
@@ -758,6 +924,7 @@ function clearJoinPanels769() {
 }
 
 function resetJoin769() {
+  forgetExisting66();
   clearBranchDirectory797();
   recordsTicketSummary = null;
   discardMemberPayments819();
@@ -1186,6 +1353,8 @@ function attachJoin769() {
   const update=()=>{if (state.profile?.profileCompletedAt && hasLiveMemberSession()) void refreshJoin769();};
   const modal=$("#branchLinkModal");
   const clear08=()=>{
+    forgetExisting66();
+    document.querySelectorAll("[data-existing66]").forEach(button => { button.hidden = true; });
     ++branchLinkSelectionRevision;
     ++branchReviewReadSequence;
     clearBranchDirectory797();
@@ -1206,6 +1375,7 @@ function attachJoin769() {
   };
   const resume08=()=>{
     if (document.hidden || navigator.onLine===false) return;
+    syncExisting66();
     update();
     if (modal && !modal.hidden && !branchDirectory797) void openBranchLinkModal({automatic:true});
   };

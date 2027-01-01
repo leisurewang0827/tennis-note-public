@@ -984,6 +984,8 @@
         }
         recordAuthContinuityDiagnostic("REFRESH_REJECTED");
         removeStoredSession();
+        // Same-document removals do not trigger a storage event.
+        retireCoach42(coachLast42);
         return null;
       }
       if (response.status === 429 || response.status === 503) {

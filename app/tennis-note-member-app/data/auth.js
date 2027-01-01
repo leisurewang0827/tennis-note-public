@@ -412,7 +412,10 @@ async function loginWithEmail(event) {
   }
 }
 
+let branchLogoutPending66 = false;
 async function logout() {
+  branchLogoutPending66 = true;
+  window.dispatchEvent(new Event("tennisnote:branch-logout66"));
   resetJoin769();
   window.TennisNoteR4CoachEntry?.reset();
   window.TennisNoteR4CoachEntry?.remember(false);
@@ -423,6 +426,7 @@ async function logout() {
     state.ticketHistory.unshift({ text: "외부 로그인 해제 확인 필요 · 앱에서는 로그아웃 처리", tone: "wait" });
   }
   state.member = null;
+  branchLogoutPending66 = false;
   invalidateMemberHomeSchedule();
   state.memberEnrollment = null;
   state.pendingPurchaseProductId = "";

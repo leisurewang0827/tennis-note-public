@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-member-pwa-v827-feedback-ux-1";
+const CACHE_NAME = "tennis-note-member-pwa-v837-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
   "../shared/tennisnote-admin-attendance-portal.js?v=cb9272e19408a644",
@@ -30,7 +30,7 @@ const APP_SHELL = [
   "./domain/notices.js?v=notifications-e69080eba94c69b7",
   "./domain/values.js?v=1.0.634",
   "./domain/onboarding.js?v=b67eee85dccce68b",
-  "./views/home.js?v=b6303f24e9e3fb8f",
+  "./views/home.js?v=e6d8e3ab1a582218",
   "./views/schedule.js?v=20e40b37684f4786",
   "./views/profile.js?v=2df5e29041d438e6",
   "./views/tickets.js?v=818e6143e83caee2",
@@ -47,7 +47,7 @@ const APP_SHELL = [
   "./events/profile.js?v=530caee23e145243",
   "./events/schedule.js?v=1.0.634",
   "./events/home.js?v=d38fcf694ed74e55",
-  "./data/auth.js?v=e901bb72da77f4d3",
+  "./data/auth.js?v=9c6a6de9ec75a640",
   "./data/sync.js?v=b9e614cf9548b4eb",
   "./data/push.js?v=2154ca5fcf7c7143",
   "./data/payment.js?v=983146cbae387852",
@@ -59,7 +59,7 @@ const APP_SHELL = [
   "./ui/login-entry.js?v=1.0.634",
   "./storage.js?v=7a3f457ad11c9e89",
   "./actions/requests.js?v=1cb317456daa1cb4",
-  "./actions/enrollment.js?v=293af55d3d8cf409",
+  "./actions/enrollment.js?v=f8594a6abb40c035",
   "./actions/profile.js?v=d6e1900660099dbe",
   "./actions/journal.js?v=36e1853947a6cdb2",
   "./actions/payment.js?v=5329da2e3abde077",
@@ -85,7 +85,7 @@ const APP_SHELL = [
   "../release.json",
   "../shared/tennisnote-runtime-environment.js?v=1.0.634",
   "../shared/tennisnote-escape-html.js?v=1.0.634",
-  "../shared/tennisnote-data-client.js?v=7d1d3ccafdc196e0",
+  "../shared/tennisnote-data-client.js?v=d6b4f64bc810337b",
   "../shared/tennisnote-mp4-faststart.js?v=1.0.634",
   "../shared/tennisnote-personal-journal.js?v=1.0.634",
   "../shared/tennisnote-schedule-revision.js?v=1.0.634",
@@ -93,7 +93,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.827&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.837&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",
