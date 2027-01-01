@@ -50,7 +50,7 @@ function renderMemberHomeOverview() {
   const ticketReadBlocked = state.dataMode === "live" && (ticketRefreshing || ticketSyncFailed);
   const empty = !recordNotice && !refreshing && !syncFailed && !paymentPending && !ticket && !upcoming.length && !latestFeedback && !pendingFeedback;
 
-  const canLink = state.dataMode === "live" && state.member?.role === "member"
+  const canLink = state.dataMode === "live" && ["member","coach","admin"].includes(state.member?.role)
     && state.member.status === "active" && !ticket && !paymentPending && !ticketRefreshing && !ticketSyncFailed
     && !["loading", "linked", "pending"].includes(memberLinkedRecordStateM03());
   const parent = empty ? onboarding.querySelector(".home-onboarding-actions") : $("#homeTicketCard");
@@ -58,7 +58,8 @@ function renderMemberHomeOverview() {
   link.id = "recordsConnect";
   link.type = "button";
   link.className = "small-button";
-  link.textContent = "기존 회원권 연결";
+  link.textContent = recordsConnectLabel819();
+  link.style.minHeight = "44px";
   link.hidden = !canLink;
   if (parent && link.parentNode !== parent) parent.append(link);
   grid.hidden = empty;

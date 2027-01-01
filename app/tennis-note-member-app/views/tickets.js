@@ -1,4 +1,12 @@
 // A linked archive and a ticket that can book at this branch are different.
+function recordsConnectLabel819() {
+  return state.member?.role === "member" ? "기존 회원권 연결" : "기존 회원권 연결 안내";
+}
+
+function recordsConnectAction819(notice) {
+  return notice?.connect ? `<button type="button" class="small-button" style="min-height:44px" data-records-connect>${recordsConnectLabel819()}</button>` : "";
+}
+
 function branchTicketEmpty769() {
   if (state.dataMode==="live") {
     const sync=state.ticketSyncStatus;
@@ -18,9 +26,9 @@ function branchTicketEmpty769() {
           ? "회원권 연결 실패" : "기존 기록 조회 실패","기존 회원권을 다시 확인해 주세요."],
         pending:["회원권 연결 승인 대기 중","지점에서 승인하면 수업 기록을 확인할 수 있습니다."],
         linked:["기존 회원권 연결됨","연결된 기록에서 수업과 잔여 횟수를 확인해 주세요."],
-        unconfirmed:["회원권 연결 확인 필요","내 정보에서 이용 지점과 회원권 연결을 확인해 주세요."]
+        unconfirmed:["회원권 연결 확인 필요","기존 회원이라면 재구매 전에 회원권 연결을 확인해 주세요."]
       })[linked];
-      return {title,reason,check:true};
+      return {title,reason,check:true,connect:linked==="unconfirmed"};
     }
   }
   const history=historicalLiveTickets();
@@ -81,6 +89,7 @@ function renderMemberTicketOverview(policy = loadAdminSchedulePolicy()) {
         <section class="member-ticket-summary" aria-label="회원권 상태">
           <div class="member-ticket-summary-copy">
             <strong>${escapeHtml(branchTicketEmpty769().title)}</strong>
+            ${recordsConnectAction819(branchTicketEmpty769())}
           </div>
         </section>`;
     }
@@ -342,7 +351,7 @@ function renderCurrentTicketPanel() {
           <small>마지막 이용 ${escapeHtml(previousTicket.expiresOn || "기간 확인")}</small>
           <p>다시 시작하시겠어요? 이전 수업 조건을 불러왔습니다.</p>
         </article>`
-      : `<article class="membership-empty-ticket"><strong>${escapeHtml(emptyState.title)}</strong><span>${escapeHtml(emptyState.reason)}</span></article>`;
+      : `<article class="membership-empty-ticket"><strong>${escapeHtml(emptyState.title)}</strong><span>${escapeHtml(emptyState.reason)}</span>${recordsConnectAction819(emptyState)}</article>`;
   const otherTicketList = otherTickets.length
     ? `<details class="membership-other-tickets" ${currentTickets.length > 1 ? "open" : ""}>
         <summary>${currentTickets.length > 1 ? "함께 사용 중인" : "다른"} 회원권 ${otherTickets.length}개</summary>

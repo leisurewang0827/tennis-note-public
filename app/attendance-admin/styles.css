@@ -17432,3 +17432,96 @@ html[data-theme="dark"] #settingsView .coach-settings-panel .coach-list-filters 
   color: var(--ink);
 }
 
+
+/* Size the controls to the settings card, including the narrow desktop rail. */
+.schedule-settings-panel[data-settings-panel="operation"] {
+  grid-template-columns: minmax(0,1fr);
+  container: operation-hours / inline-size;
+  align-content: start;
+}
+.schedule-settings-panel > * { min-width: 0; }
+.schedule-settings-panel :is(.panel-heading,.break-favorite-heading,.data-action-row) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.schedule-settings-panel :is(.panel-heading,.operation-profile-actions) button {
+  min-height: 44px;
+  white-space: normal;
+  word-break: keep-all;
+}
+.schedule-settings-panel .operation-profile-toolbar {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,205px),1fr));
+}
+.schedule-settings-panel .operation-profile-actions { grid-column: 1 / -1; }
+.schedule-settings-panel .operation-profile-select select { min-height: 44px; }
+.schedule-settings-panel :is(.operation-profile-select,.time-setting-grid label) > span { white-space:nowrap; }
+@container operation-hours (max-width: 332px) {
+  .schedule-settings-panel .break-day-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .schedule-settings-panel .break-day-grid label { min-height:44px; }
+}
+@container operation-hours (max-width: 490px) {
+  .schedule-settings-panel .panel-heading { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+  .schedule-settings-panel :is(.data-action-row,.time-setting-grid) {
+    display:grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .schedule-settings-panel .panel-heading .data-action-row {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.24fr);
+  }
+  .schedule-settings-panel .data-action-row button { min-width:0; padding-inline:6px; }
+  .schedule-settings-panel .time-setting-grid :is(label,input) { min-width:0; }
+}
+
+/* Keep the holder and the existing action rail paired while panning. */
+#membersView #memberDirectoryTable.member-directory-table[data-roster] :is(.member-select-column,.member-name-column,.member-actions-column) {
+  position:sticky;
+  background-color:var(--paper);
+}
+#membersView #memberDirectoryTable[data-roster] .member-name-column {
+  left:var(--member-select-width);
+  z-index:4;
+}
+#membersView #memberDirectoryTable[data-roster] .member-actions-column { right:0; max-width:118px; }
+#membersView #memberDirectoryTable[data-roster] tr.is-selected :is(.member-name-column,.member-actions-column,.member-select-column) {
+  background-color:var(--soft-blue);
+}
+#membersView #memberDirectoryTable[data-roster] [data-roster-balance]::after {
+  content:attr(data-roster-balance);
+  display:block;
+  font-weight:800;
+  color:var(--green);
+  font-size:13px;
+  white-space:normal;
+}
+#membersView #memberDirectoryTable[data-roster] [data-roster-target]::before {
+  content:attr(data-roster-target);
+  display:block;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.35;
+  margin-bottom:4px;
+}
+#memberRows .roster-empty { white-space:normal; text-align:left; }
+#memberRows .roster-empty button { margin:4px 8px; min-height:44px; }
+@media (max-width:720px) {
+  #membersView #memberDirectoryTable[data-roster] :is(.member-name-column,.member-actions-column) {
+    min-width:94px; width:94px; max-width:94px; padding-inline:5px;
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  #membersView #memberDirectoryTable[data-roster] .member-name-column .member-link-button {
+    padding:0; width:100%; justify-content:flex-start;
+  }
+  #membersView #memberDirectoryTable[data-roster] .member-link-button > :not(:last-child) { display:none; }
+  #membersView #memberDirectoryTable[data-roster] .member-link-button > span:last-child {
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  #membersView #memberDirectoryTable[data-roster] .member-actions-column button { padding-inline:4px; white-space:normal; }
+  #membersView #memberDirectoryTable[data-roster] .member-ticket-column { min-width:154px; max-width:168px; }
+  #membersView #memberDirectoryTable[data-roster] .member-usage-column { min-width:106px; max-width:106px; white-space:normal; word-break:keep-all; }
+  #membersView #memberDirectoryTable[data-roster] .member-ticket-row-summary :is(strong,span,small) {
+    white-space:normal; overflow-wrap:anywhere;
+  }
+}

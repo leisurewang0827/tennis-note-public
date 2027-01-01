@@ -5,11 +5,11 @@
 
 function bindHomeEvents() {
   document.addEventListener("click", async event => {
-    const button = event.target.closest('[data-records-retry="true"], #recordsConnect, [data-records-inquiry]');
+    const button = event.target.closest('[data-records-retry="true"], #recordsConnect, [data-records-connect], [data-records-inquiry]');
     if (!button) return;
     event.stopImmediatePropagation();
-    if (button.id === "recordsConnect") {
-      if (!button.hidden && state.member?.role === "member" && state.member.status === "active") await openBranchLinkModal();
+    if (button.id === "recordsConnect" || button.hasAttribute("data-records-connect")) {
+      if (!button.hidden && !button.disabled) await openBranchLinkModal();
       return;
     }
     if (button.dataset.recordsInquiry) {

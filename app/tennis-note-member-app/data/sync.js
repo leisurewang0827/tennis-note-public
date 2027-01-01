@@ -1244,6 +1244,28 @@ let recordsActivityMember = null;
 // Runtime identity only. A restored loading flag must not suppress a fresh read.
 let memberActivityRead = null;
 
+// Detect navigation away and back, including changes in one task.
+const memberViewEpoch819 = (() => {
+  let epoch = 0, observer;
+  const changed = (changes) => {
+    if (changes.some(entry => entry.oldValue !== document.body.dataset.activeMemberView)) ++epoch;
+  };
+  return () => {
+    if (!observer) {
+      observer = new MutationObserver(changed);
+      observer.observe(document.body,{attributes:true,attributeOldValue:true,attributeFilter:["data-active-member-view"]});
+    }
+    changed(observer.takeRecords());
+    return epoch;
+  };
+})();
+
+function discardMemberPayments819() {
+  clearMemberPaymentActivity();
+  clearOrderHistory819();
+  $("#memberPaymentAlerts")?.replaceChildren();
+}
+
 function clearMemberPaymentActivity() {
   memberActivityRead = null;
   recordsActivityMember = null;
@@ -1260,29 +1282,37 @@ async function syncMemberPaymentActivity(force = false) {
   const client = window.TennisNoteDataClient;
   const feature = window.TennisNotePaymentActivity;
   const identity = phoneVerificationOwner();
-  const owns = () => state.member === member && member?.role === role &&
+  const branch = member?.branchId, scope = recordsBranch();
+  const view = memberViewEpoch819();
+  const owns = () => state.dataMode === "live" && state.member === member && member?.role === role &&
+    branch === member?.branchId && scope === recordsBranch() &&
     memberOwnsSessionProfile(identity) && recordsActivityAllowed();
   if (!owner || !feature?.read || !owns()) {
     clearMemberPaymentActivity();
     return false;
   }
   const same = memberActivityRead?.owns() && recordsActivityMember === member;
-  if (same && !force && memberActivityRead.pending) return false;
+  if (same && !force && memberActivityRead.pending && memberActivityRead.view === view) return false;
 
-  const request = { owns, pending: true };
+  const previous = same ? memberActivityRead : null;
+  const request = { owns, pending: true, view, checkedAt: previous?.checkedAt };
   memberActivityRead = request;
   recordsActivityMember = member;
   state.paymentActivity = null;
   state.paymentActivityOwner = "";
   state.paymentActivityLoading = owner;
   renderMemberPaymentAlerts();
-  const current = () => memberActivityRead === request && recordsActivityMember === member && owns();
+  const current = () => memberActivityRead === request && recordsActivityMember === member && owns()
+    && !document.hidden && view === memberViewEpoch819();
   try {
     const payload = await feature.read(client, {
       role: "member", actorKey: owner, ownerKey: owner, branchId: null,
       force: force || !same, isCurrent: current,
     });
     if (!current() || !payload || payload.unavailable) return false;
+    // A shared 60-second cache hit must not advance the last check.
+    if (previous?.payload !== payload) request.checkedAt = Date.now();
+    request.payload = payload;
     state.paymentActivity = payload;
     state.paymentActivityOwner = owner;
     request.pending = false;
@@ -1292,12 +1322,21 @@ async function syncMemberPaymentActivity(force = false) {
   } catch {
     return false;
   } finally {
-    if (memberActivityRead === request && request.pending) clearMemberPaymentActivity();
+    if (memberActivityRead === request && request.pending) {
+      if (!owns() || recordsActivityMember !== member) discardMemberPayments819();
+      else if (!current()) clearMemberPaymentActivity();
+      else {
+        request.pending = false;
+        request.failed = true;
+        state.paymentActivityLoading = "";
+        renderMemberPaymentAlerts();
+      }
+    }
   }
 }
 
 for (const event of ["pagehide", "tennisnote:access-invalidated"]) {
   window.addEventListener(event, () => {
-    if (memberActivityRead) clearMemberPaymentActivity();
+    discardMemberPayments819();
   });
 }

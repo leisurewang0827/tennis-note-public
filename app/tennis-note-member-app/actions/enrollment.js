@@ -293,9 +293,33 @@ function renderBranchDirectory797(directory,hint) {
     suggestion?.remove();
   },{once:true,signal});
 }
-async function openBranchLinkModal() {
+function explainBranchAccess819(owner,member) {
+  if (document.hidden || $("#appScreen")?.hidden) return;
+  const online = navigator.onLine !== false;
+  const identified = state.dataMode === "live" && memberOwnsSessionProfile(owner);
+  if (online && identified && member?.role === "member" && member.status === "active"
+      && !identityProfileComplete()) {
+    syncIdentitySetupModal();
+    return;
+  }
+  const reason = !online ? "인터넷에 연결한 뒤 다시 시도해 주세요."
+    : !identified ? "로그인 정보를 확인할 수 없습니다. 로그인 상태를 확인한 뒤 다시 시도해 주세요."
+    : member.status !== "active" ? "계정이 활성 상태가 아닙니다. 지점에 이용 상태를 문의해 주세요."
+    : member.role === "coach" || member.role === "admin"
+      ? "코치·관리자 계정은 회원 모드에서도 직접 연결할 수 없습니다. 재구매하지 말고 이용 지점에 기존 기록 연결을 문의해 주세요."
+    : "지금은 직접 연결할 수 없습니다. 이용 지점에 기존 기록 연결을 문의해 주세요.";
+  openKakaoInquiryModal();
+  $("#kakaoInquiryTitle").textContent = "기존 회원권 연결 안내";
+  $("#kakaoInquiryModal .support-modal-card > p:not(.eyebrow)").textContent = reason;
+}
+
+async function openBranchLinkModal({ automatic = false } = {}) {
   const owner = phoneVerificationOwner(), member = state.member;
-  if (!branchViewer797(owner,member)) return;
+  if (!branchViewer797(owner,member)) {
+    if (!automatic) explainBranchAccess819(owner,member);
+    return;
+  }
+  const origin = member.branchId, view = memberViewEpoch819();
   ++branchLinkSelectionRevision;
   ++branchReviewReadSequence;
   clearBranchDirectory797();
@@ -309,7 +333,8 @@ async function openBranchLinkModal() {
   $("#branchLinkStatus").textContent = "이용할 지점을 불러오고 있습니다.";
   const hint = branchHint797();
   const directory = {owner,names:new Map(),listeners:new AbortController(),current:() => branchDirectory797 === directory &&
-    !$("#branchLinkModal").hidden && branchViewer797(owner,member)};
+    !$("#branchLinkModal").hidden && member.branchId === origin
+    && memberViewEpoch819() === view && branchViewer797(owner,member)};
   branchDirectory797 = directory;
   openAppModal("branchLinkModal","#closeBranchLinkButton");
   try {
@@ -321,6 +346,11 @@ async function openBranchLinkModal() {
     if (directory.current()) {
       clearBranchDirectory797();
       $("#branchLinkStatus").textContent = "지점을 불러오지 못했습니다. 닫은 뒤 다시 시도해 주세요.";
+    }
+  } finally {
+    if (directory === branchDirectory797 && !directory.current()) {
+      clearBranchDirectory797();
+      if (!$("#branchLinkModal").hidden) closeAppModal("branchLinkModal");
     }
   }
 }
@@ -730,7 +760,7 @@ function clearJoinPanels769() {
 function resetJoin769() {
   clearBranchDirectory797();
   recordsTicketSummary = null;
-  recordsActivityMember = null;
+  discardMemberPayments819();
   recordsTicketRead = null;
   recordsPendingLink = "";
   selectedBranch06 = null;
@@ -1177,7 +1207,7 @@ function attachJoin769() {
   const resume08=()=>{
     if (document.hidden || navigator.onLine===false) return;
     update();
-    if (modal && !modal.hidden && !branchDirectory797) void openBranchLinkModal();
+    if (modal && !modal.hidden && !branchDirectory797) void openBranchLinkModal({automatic:true});
   };
   if (modal) new MutationObserver(()=>{
     if (modal.hidden) {
@@ -1187,6 +1217,10 @@ function attachJoin769() {
       eraseCheck08($("#joinDecision769"));
     }
   }).observe(modal,{attributes:true,attributeFilter:["hidden"]});
+  window.addEventListener("tennisnote:access-invalidated",()=>{
+    clear08();
+    if (modal && !modal.hidden) closeAppModal("branchLinkModal");
+  });
   window.addEventListener("pagehide",clear08);
   window.addEventListener("pageshow",event=>{if(event.persisted)resume08();});
   document.addEventListener("visibilitychange",()=>{

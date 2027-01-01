@@ -75,15 +75,56 @@ function renderMemberPaymentAlerts() {
   if (!target) return;
   target.hidden = Boolean(purchaseFlowState().open);
   if (state.dataMode === "live" || state.liveProfileId) {
-    // A notification is not a substitute for a failed payment history read.
-    const current = memberActivityRead?.owns() && recordsActivityMember === state.member;
-    if (current && memberActivityRead.pending) {
-      target.textContent = "결제 내역을 확인하고 있습니다.";
-    } else if (current && state.paymentActivityOwner === String(state.member.profileId) && state.paymentActivity) {
-      target.innerHTML = window.TennisNotePaymentActivity.markup(state.paymentActivity, "member");
-    } else {
-      target.textContent = state.member ? "결제 내역 미확인 · 잠시 후 다시 확인해 주세요." : "";
+    // This feed is independent of the order and pass cards below.
+    const read = memberActivityRead;
+    const current = read?.owns() && recordsActivityMember === state.member;
+    target.replaceChildren();
+    if (read && !current) clearOrderHistory819();
+    if (!recordsActivityAllowed() || !memberOwnsSessionProfile(phoneVerificationOwner())
+        || state.dataMode !== "live" || !window.TennisNotePaymentActivity?.read) return;
+    const section = document.createElement("section");
+    section.className = "tn-payment-activity";
+    const title = document.createElement("h3");
+    title.textContent = "최근 결제 요약";
+    const message = document.createElement("p");
+    message.setAttribute("role","status");
+    section.append(title, message);
+    if (current && read.pending) {
+      message.textContent = "최근 결제 요약을 확인하고 있습니다.";
+      target.append(section);
+      return;
     }
+    const ok = current && read.payload && read.payload === state.paymentActivity
+      && state.paymentActivityOwner === String(state.member.profileId);
+    if (ok) {
+      target.innerHTML = window.TennisNotePaymentActivity.markup(read.payload,"member");
+      const panel = target.querySelector(".tn-payment-activity");
+      panel.querySelector("h3").textContent = title.textContent;
+      panel.setAttribute("aria-label",title.textContent);
+      panel.append(message);
+    } else {
+      target.append(section);
+      if (current && read.failed) message.textContent = "최근 결제 요약을 불러오지 못했습니다.";
+    }
+    if (current && read.checkedAt) {
+      const stamp = new Date(read.checkedAt).toLocaleString("ko-KR",{
+        month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"
+      });
+      message.append(document.createTextNode(` 마지막 확인 ${stamp}`));
+    }
+    if (!message.textContent) message.hidden = true;
+    const retry = document.createElement("button");
+    retry.className = "small-button";
+    retry.type = "button";
+    retry.style.minHeight = "44px";
+    retry.textContent = current ? "요약 다시 조회" : "요약 조회";
+    retry.addEventListener("click", () => {
+      if (retry.isConnected && !retry.disabled) {
+        retry.disabled = true;
+        void syncMemberPaymentActivity(true);
+      }
+    });
+    target.firstElementChild.append(retry);
     return;
   }
   const alerts = (state.liveNotifications || [])
@@ -217,6 +258,27 @@ function renderMembershipPurchaseFlow() {
 }
 
 const renderedMemberPaymentHistory = new WeakMap();
+const orderSourceOwners819 = new WeakMap();
+
+function clearOrderHistory819() {
+  const list = $("#paymentRequests");
+  if (list) {
+    renderedMemberPaymentHistory.delete(list);
+    list.replaceChildren();
+  }
+  $("#paymentRequestsPager")?.replaceChildren();
+}
+
+function orderHistoryCurrent819() {
+  if (state.dataMode !== "live" && !state.liveProfileId) return true;
+  const owner = phoneVerificationOwner();
+  if (!memberOwnsSessionProfile(owner) || state.member?.status !== "active") return false;
+  const tag = JSON.stringify([owner.authId,owner.profileId,state.member.role,state.member.branchId,recordsBranch()]);
+  const rows = [...(state.liveTickets || []), ...(state.paymentRequests || [])];
+  if (rows.some(row => orderSourceOwners819.has(row) && orderSourceOwners819.get(row) !== tag)) return false;
+  for (const row of rows) if (row && typeof row === "object") orderSourceOwners819.set(row,tag);
+  return true;
+}
 
 function renderProducts() {
   renderPaymentGatewayStatus();
@@ -225,10 +287,14 @@ function renderProducts() {
   renderMemberPaymentAlerts();
   renderRegistrationFlow();
 
-  const passItems = membershipPassRecords();
+  const canShowHistory = orderHistoryCurrent819();
+  if (!canShowHistory) clearOrderHistory819();
+  const passItems = canShowHistory ? membershipPassRecords() : [];
   const passPage = normalizePage("expired", passItems.length);
   const visiblePassItems = paginateItems(passItems, passPage);
   const paymentRequests = $("#paymentRequests");
+  const heading = paymentRequests.closest(".membership-pending-records")?.querySelector("h3");
+  if (heading) heading.textContent = canShowHistory ? "주문별 결제 및 이용권 상태" : "로그인 정보와 이용 지점을 다시 확인해 주세요.";
   const paymentHistoryMarkup =
     visiblePassItems
       .map(

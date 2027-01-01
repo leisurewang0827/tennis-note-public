@@ -125,6 +125,29 @@ function bindDelegatedEvents() {
   });
 
   document.addEventListener("click", (event) => {
+    const emptyTodayButton = event.target.closest('.tn-empty-state button[data-view="todayView"]');
+    if (emptyTodayButton && !emptyTodayButton.disabled) {
+      const actor = state.coach;
+      const showLessons = () => {
+        if (state.coach !== actor || $("#coachAppScreen").hidden || activeCoachModalId) return;
+        if (document.body.dataset.activeView !== "todayView") navigateCoachView("todayView");
+        openTodayTaskTab("lessons", false);
+        // The task bar is rebuilt by renderAll. Focus the newly selected tab.
+        $('#todayLessons [data-today-task-tab="lessons"][aria-selected="true"]')?.focus();
+      };
+      if (emptyTodayButton.closest("#lessonEditModal")) {
+        if (activeCoachModalId !== "lessonEditModal" || !state.writingLessonId) return;
+        // This shortcut replaces the writer's normal return to its opener.
+        coachModalReturnContext = null;
+        closeLessonEditor();
+        if (pendingCoachModalHistoryCloseId === "lessonEditModal") {
+          window.addEventListener("popstate", showLessons, { once: true });
+          return;
+        }
+      }
+      showLessons();
+      return;
+    }
     const emptyScheduleButton = event.target.closest('.tn-empty-state button[data-view="fullScheduleView"]');
     if (emptyScheduleButton && !emptyScheduleButton.disabled && !emptyScheduleButton.classList.contains("tab")) {
       navigateCoachView("fullScheduleView");

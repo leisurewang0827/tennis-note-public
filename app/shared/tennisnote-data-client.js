@@ -344,11 +344,59 @@
     return { path: objectPath, resumable: true };
   }
 
+  // In-memory 09 vetoes only. Never clear, replace or refresh a login here.
+  const coachRetired42 = new Set();
+  let coachLast42 = null;
+  function coachClaims42(session) {
+    try {
+      const part = session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const value = JSON.parse(window.atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
+      return typeof value.session_id === "string" && value.session_id.trim() ? value : null;
+    } catch { return null; }
+  }
+  function retireCoach42(id) {
+    if (!id || coachRetired42.has(id)) return;
+    coachRetired42.add(id);
+    // Deferring notification keeps the existing storage operation non-reentrant.
+    Promise.resolve().then(() => window.dispatchEvent(new Event("tennisnote:inbox09-invalid"))).catch(() => {});
+  }
+  function coachInboxCurrent42(session, actor) {
+    try {
+      const source = sessionPersistence() === "session" ? window.sessionStorage : window.localStorage;
+      if (JSON.parse(source.getItem(authStorageKey))?.access_token !== session?.access_token) return false;
+      const p = coachClaims42(session);
+      if (!p || !actor || p.sub !== actor || sessionSubject(session) !== actor ||
+          p.role !== "authenticated" || p.aud !== "authenticated" ||
+          p.iss !== loadConfig().supabaseUrl.replace(/\/$/, "") + "/auth/v1" ||
+          !Number.isSafeInteger(p.exp) || p.exp * 1000 <= Date.now() ||
+          coachRetired42.has(p.session_id)) return false;
+      if (coachLast42 && coachLast42 !== p.session_id) retireCoach42(coachLast42);
+      coachLast42 = p.session_id;
+      return true;
+    } catch { return false; }
+  }
+  window.document?.addEventListener?.("click", event => {
+    if (event.target?.closest?.("#coachLogoutButton")) retireCoach42(coachLast42);
+  }, true);
+  window.addEventListener("storage", event => {
+    if (!coachLast42 || (event.key !== null && event.key !== authStorageKey)) return;
+    try {
+      const source = sessionPersistence() === "session" ? window.sessionStorage : window.localStorage;
+      if (event.storageArea && event.storageArea !== source) return;
+      const before = coachClaims42(JSON.parse(event.oldValue || "null"))?.session_id;
+      const after = coachClaims42(JSON.parse(event.newValue || "null"))?.session_id;
+      if (before && before !== after) retireCoach42(before);
+      if (!before && !after) retireCoach42(coachLast42);
+    } catch { retireCoach42(coachLast42); }
+  }, true);
+
+
   function getSession() {
-    for (const storage of authSessionStores()) {
+    for (const [index, storage] of authSessionStores().entries()) {
       try {
         const session = JSON.parse(storage.getItem(authStorageKey) || "null");
         if (!session?.access_token) continue;
+        if (index > 0) retireCoach42(coachClaims42(session)?.session_id || coachLast42);
         writeStoredSession(session);
         return session;
       } catch (error) {
@@ -359,6 +407,7 @@
         }
       }
     }
+    retireCoach42(coachLast42);
     return null;
   }
 
@@ -1527,6 +1576,10 @@
     const timeoutId = window.setTimeout(() => controller.abort("request_timeout"), timeoutMs);
     try {
       checkRequestOwner(owner);
+      if (path === "rpc/tn_receive09" &&
+          (!coachInboxCurrent42(session, owner.subject) || options.inboxCurrent42?.() !== true)) {
+        throw expiredRequestSessionError();
+      }
       response = await fetch(apiUrl(path), {
         method,
         ...(options.requireFresh === true ? { cache: "no-store" } : {}),
@@ -2029,6 +2082,7 @@
 
   function rpc(functionName, parameters = {}, options = {}) {
     return request(`rpc/${functionName}`, {
+      ...(functionName === "tn_receive09" ? { inboxCurrent42: options.inboxCurrent42 } : {}),
       method: "POST",
       body: parameters,
       prefer: "return=representation",
@@ -2245,6 +2299,7 @@
   }
 
   async function signOut() {
+    retireCoach42(coachLast42);
     if (isNativeApp()) {
       clearNativeOAuthCancelTimer();
       clearNativeOAuthLoadTimer();
@@ -2279,6 +2334,7 @@
   window.TennisNoteDataClient = {
     storageKey,
     authStorageKey,
+    coachInboxCurrent42,
     authPersistenceKey,
     loadConfig,
     readiness,

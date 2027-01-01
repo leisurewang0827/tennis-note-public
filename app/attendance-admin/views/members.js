@@ -1494,6 +1494,20 @@ function rosterDirectory(body, records, pending, pageNote) {
       for (const row of [table.tHead.rows[0], ...body.rows]) {
         if (row.cells.length !== ids.length) continue;
         Array.from(row.cells).forEach((cell, i) => cell.toggleAttribute("data-roster-off", !selected.includes(ids[i])));
+        if (row.parentNode !== body) continue;
+        // Derive labels only from the current visible projection, never from another ticket or a hidden column.
+        const cells = row.cells;
+        const name = cells[2].querySelector(".member-link-button > span:last-child")?.textContent.trim();
+        const product = cells[4].querySelector("strong,summary")?.textContent.trim();
+        const target = [name, product].filter(Boolean).join(" · ");
+        if (target) cells[15].dataset.rosterTarget = target;
+        const usage = selected.includes("usage") ? cells[10].textContent.trim() : "";
+        const balance = byMember ? usage.split(" · ")[0] : usage.match(/잔여 [^/]+$/)?.[0];
+        if (balance && balance !== "-") cells[2].dataset.rosterBalance = balance;
+        else delete cells[2].dataset.rosterBalance;
+        for (const button of cells[15].querySelectorAll("button")) {
+          if (target && !button.hasAttribute("aria-label")) button.setAttribute("aria-label", button.textContent.trim() + " · " + target);
+        }
       }
     },
   });
@@ -1700,6 +1714,35 @@ function renderMembers(options = {}) {
       }).join("");
       })
       .join("") : `<tr><td colspan="16" class="empty-text">${filterCopy.empty}</td></tr>`;
+    if (!serverDirectoryPending && !visibleMembers.length) {
+      // Empty states are at the start of the table, even after panning to the last column.
+      const scroller = memberRows.closest(".member-table-scroll");
+      if (scroller) scroller.scrollLeft = 0;
+      const cell = memberRows.querySelector("td.empty-text");
+      const term = String(state.memberSearch || "").trim();
+      if (cell && serverDirectoryExpected && !serverDirectoryReady && adminMemberDirectoryState.error) {
+        cell.textContent = "서버 회원 목록을 확인할 수 없습니다. 잠시 후 다시 조회하세요.";
+      } else if (cell && filteredTotal > 0) {
+        cell.textContent = "이 페이지의 회원 정보를 확인하지 못했습니다. 다시 조회하세요.";
+      } else if (cell && hasMemberListFilter) {
+        cell.classList.add("roster-empty");
+        cell.textContent = term ? "검색 결과가 없습니다." : "선택한 조건에 맞는 회원이 없습니다.";
+        if (term) {
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.className = "ghost-button";
+          clear.textContent = "검색어 지우기";
+          clear.addEventListener("click", () => {
+            const input = $("#memberListSearch");
+            if (!clear.isConnected || !input || input.value.trim() !== term) return;
+            input.value = "";
+            input.dispatchEvent(new Event("input", { bubbles:true }));
+            input.focus();
+          });
+          cell.append(clear);
+        }
+      }
+    }
     const expectedMembers = Math.max(0, Math.min(memberListPageSize, filteredTotal - state.memberListPage * memberListPageSize));
     const resolved = new Set(visibleMembers.map(rosterIdentity)).size;
     const pageNote = serverDirectoryReady && resolved !== expectedMembers
