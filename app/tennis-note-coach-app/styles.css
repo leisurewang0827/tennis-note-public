@@ -7043,3 +7043,457 @@ html:not([data-theme="light"]) #coachSettlementModal .coach-settlement-status[da
   #fullScheduleBoard .schedule-period-summary [data-coach-schedule-today] { padding-inline:12px; }
   #fullScheduleBoard .schedule-filter-row { justify-content:center; }
 }
+
+/* Coach Today — keep the tab track independent of the panel content. */
+#todayLessons {
+  grid-template-columns: minmax(0, 1fr);
+}
+#todayLessons .today-task-tabs {
+  gap: 0;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--soft-green);
+}
+#todayLessons .today-task-tab {
+  min-height: 44px;
+  padding: 3px 1px;
+  border: 0;
+  border-radius: 10px;
+  gap: 0 4px;
+  align-content: center;
+}
+#todayLessons .today-task-tab:not(.is-active) {
+  color: var(--ink);
+  background: transparent;
+}
+#todayLessons .today-task-tab b {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+#todayRecordPanel #recordRequiredNote {
+  margin: 0;
+}
+#todayLessons .today-changes {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+#todayLessons .today-changes .makeup-alert-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+#todayLessons .today-changes-empty {
+  margin: 0;
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: max(15px, .9375rem);
+}
+#todayLessons .today-changes .makeup-alert-card {
+  min-height: 44px;
+  padding: 12px 14px;
+  border-color: var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#todayLessons .today-changes button.makeup-alert-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+}
+#todayLessons .today-changes button.makeup-alert-card::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: solid var(--muted);
+  border-width: 2px 2px 0 0;
+}
+#todayLessons .today-changes .makeup-alert-card span {
+  font-size: max(14px, .875rem);
+  font-weight: 500;
+}
+#todayLessons .today-change-history summary {
+  min-height: 44px;
+  padding: 11px 0;
+  line-height: 22px;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+#todayLessons .today-change-history p {
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+
+/* Coach day timetable. Keep each ten-minute booking target at least 44px tall. */
+#fullScheduleBoard .ct-axis {
+  --ct-rail: #edf5f0;
+  --ct-time: #386255;
+  --ct-mine: #d5f2e5;
+  --ct-ink: #075741;
+  --ct-other: #e8effc;
+  --ct-other-ink: #335581;
+  --ct-border: #d7e6de;
+  display:grid;
+  grid-template-columns:clamp(52px,16vw,62px) repeat(2,minmax(0,1fr));
+  grid-auto-rows:minmax(44px,auto);
+  isolation:isolate;
+  border:1px solid var(--ct-border);
+  background:var(--paper);
+  border-radius:14px;
+  overflow:clip;
+  min-width:0;
+  width:100%;
+  gap:0;
+}
+#fullScheduleBoard .ct-axis :is(.ct-time,.ct-base,.ct-lock,.ct-item,.ct-many) {
+  min-width:0;
+  min-height:0;
+  margin:0;
+}
+#fullScheduleBoard .ct-axis .ct-time {
+  grid-column:1;
+  display:grid;
+  place-items:center;
+  background:var(--ct-rail);
+  color:var(--ct-time);
+  font:bold 14px/1.2 Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 1px var(--ct-border);
+}
+#fullScheduleBoard .ct-axis :is(.ct-base,.ct-lock,.ct-many) { grid-column:2/4; }
+#fullScheduleBoard .ct-axis .ct-base { display:grid; }
+#fullScheduleBoard .ct-axis .ct-major { box-shadow:inset 0 1px var(--ct-border); }
+#fullScheduleBoard .ct-axis .ct-slot {
+  display:grid;
+  place-content:center;
+  min-height:44px;
+  padding:0;
+  width:100%;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  color:var(--ink);
+  font-size:13px;
+}
+#fullScheduleBoard .ct-axis .ct-base:not(.ct-side) .ct-slot span[aria-hidden] { opacity:0; }
+#fullScheduleBoard .ct-axis .ct-base.ct-side .ct-slot {
+  justify-self:end; width:44px; z-index:3;
+  color:var(--ct-time); background:var(--ct-rail);
+  box-shadow:inset 0 1px var(--ct-border);
+  font-size:18px;
+}
+#fullScheduleBoard .ct-axis .ct-lock { display:grid; place-items:center; background:var(--ct-rail); color:var(--ct-time); font-size:13px; }
+#fullScheduleBoard .ct-axis .ct-item { display:grid; grid-template-columns:minmax(0,1fr); z-index:1; }
+#fullScheduleBoard .ct-axis .ct-inset { margin-inline-end:44px; }
+#fullScheduleBoard .ct-axis .ct-card {
+  position:relative;
+  z-index:auto;
+  border:0;
+  border-radius:0;
+  margin:0;
+  padding:0 4px;
+  min-width:0;
+  min-height:44px;
+  width:100%;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto;
+  place-content:center;
+  place-items:center;
+  gap:2px;
+  text-align:center;
+  opacity:1;
+  color:var(--ct-ink);
+  background:var(--ct-mine);
+  box-shadow:inset 0 1px var(--paper),inset 1px 0 var(--paper);
+  overflow:hidden;
+}
+#fullScheduleBoard .ct-axis .ct-other { color:var(--ct-other-ink); background:var(--ct-other); }
+#fullScheduleBoard .ct-axis .ct-card:is(.lesson-kind-makeup,.lesson-kind-coupon,.lesson-kind-noShow,.record-problem,.record-approval) {
+  box-shadow:inset 3px 0 var(--lesson-color,var(--ct-ink)), inset 0 1px var(--paper);
+}
+#fullScheduleBoard .ct-axis .ct-card :is(strong,b,span,small) {
+  display:inline;
+  color:inherit;
+  text-align:center;
+  padding:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.22;
+  font-size:inherit;
+  font-weight:inherit;
+  min-width:0;
+  letter-spacing:normal;
+}
+#fullScheduleBoard .ct-axis .ct-card strong {
+  display:block;
+  font-size:16px;
+  font-weight:700;
+  width:100%;
+}
+#fullScheduleBoard .ct-axis .ct-card :is(.ct-coach,.ct-note) { font-size:12px; font-weight:500; }
+#fullScheduleBoard .ct-axis :is(.coach-slot-participant,.schedule-member-lines > span) + :is(.coach-slot-participant,.schedule-member-lines > span)::before { content:" · "; }
+#fullScheduleBoard .ct-axis .ct-card :is(.ct-sr,.coach-slot-participant em) {
+  position:absolute;
+  white-space:nowrap;
+  width:1px;
+  height:1px;
+  clip-path:inset(50%);
+  overflow:hidden;
+}
+#fullScheduleBoard .ct-axis .ct-card .ct-note {
+  display:block;
+  max-width:100%;
+  line-height:1.2;
+  overflow:auto;
+}
+#fullScheduleBoard .ct-axis .ct-short .ct-note { font-size:11px; }
+#fullScheduleBoard .ct-axis .ct-many { text-align:center; color:var(--ct-ink); background:var(--ct-mine); z-index:2; }
+#fullScheduleBoard .ct-axis .ct-many summary { min-height:44px; padding:11px 2px; cursor:pointer; font-weight:700; }
+#fullScheduleBoard .ct-axis .ct-detail { display:grid; grid-template-columns:48px minmax(0,1fr); min-height:84px; }
+#fullScheduleBoard .ct-axis .ct-detail time { align-self:center; font-size:12px; }
+#fullScheduleBoard .ct-axis :is(button,summary):focus-visible { outline:3px solid var(--ct-time); outline-offset:-3px; }
+#fullScheduleBoard .ct-axis .ct-slot:is(:hover,:focus-visible,:active) { background:var(--ct-rail); }
+#fullScheduleBoard .slots-coach-scope { display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:13px; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #fullScheduleBoard .ct-axis {
+    --ct-rail:#193734; --ct-time:#baebdc; --ct-mine:#20443f; --ct-ink:#edfdf7;
+    --ct-other:#223856; --ct-other-ink:#dceaff; --ct-border:#44625a;
+  }
+}
+html[data-theme="dark"] #fullScheduleBoard .ct-axis {
+  --ct-rail:#193734; --ct-time:#baebdc; --ct-mine:#20443f; --ct-ink:#edfdf7;
+  --ct-other:#223856; --ct-other-ink:#dceaff; --ct-border:#44625a;
+}
+
+
+/* Keep the title, close target and kind selector independent of the ticket list. */
+#lessonEditModal:has([data-coach-quick-add-form]) {
+  top: var(--quick-top, 0px);
+  bottom: auto;
+  height: 100vh;
+  height: var(--quick-height, 100dvh);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+#lessonEditModal .lesson-editor-modal-card:has([data-coach-quick-add-form]) {
+  height: min(100%, 620px);
+  max-height: none;
+  width: min(100%, 620px);
+  padding: 0;
+  overflow: hidden;
+}
+#lessonEditModalContent:has(> [data-coach-quick-add-form]) {
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  container: quick-sheet / size;
+}
+#lessonEditModal .coach-quick-add-panel {
+  height: 100%;
+  min-height: 0;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  align-items: stretch;
+  padding: 12px;
+  gap: 8px;
+}
+#lessonEditModal .coach-quick-add-panel .lesson-modal-head {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+#lessonEditModal .coach-quick-add-panel .lesson-modal-head > div { min-width: 0; }
+#lessonEditModal .coach-quick-add-panel .lesson-modal-head span {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+#lessonEditModal .coach-quick-add-panel :is(button, input) {
+  min-height: 44px;
+  min-width: 44px;
+}
+#lessonEditModal .coach-quick-add-panel input {
+  font-size: 16px;
+  width: 100%;
+}
+#lessonEditModal .coach-quick-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-height: 0;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+  padding: 3px;
+  overflow-wrap: anywhere;
+}
+#lessonEditModal .coach-quick-add-panel .actions { margin: 0; }
+#lessonEditModal .coach-quick-add-panel .approve-button { width: 100%; }
+#lessonEditModal .coach-quick-duration button { padding-inline: 2px; }
+@container quick-sheet (height < 360px) {
+  #lessonEditModal .coach-quick-add-panel { padding: 4px 8px; gap: 4px; }
+  #lessonEditModal .coach-quick-body { gap: 6px; }
+  #lessonEditModal .coach-quick-add-panel .lesson-modal-head strong { font-size: 16px; }
+}
+@container quick-sheet (height < 300px) and (width >= 500px) {
+  #lessonEditModal .coach-quick-add-panel {
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(132px, 30%);
+  }
+  #lessonEditModal .coach-quick-add-panel .lesson-modal-head { grid-column: 1; }
+  #lessonEditModal .coach-quick-add-panel .coach-quick-kind { grid-column: 2; }
+}
+/* Keep the input viewport usable above a landscape keyboard. */
+@container quick-sheet (height < 210px) and (width >= 500px) {
+  #lessonEditModal .coach-quick-add-panel {
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-block: 0;
+  }
+  #lessonEditModal .coach-quick-body { grid-column: 1; }
+  #lessonEditModal .coach-quick-add-panel .actions { grid-column: 2; align-self: end; }
+  #lessonEditModal .coach-quick-add-panel .lesson-modal-head span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+@container quick-sheet (height < 210px) and (width < 500px) {
+  #lessonEditModal .coach-quick-add-panel {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 0;
+    scroll-padding-block: 92px 4px;
+  }
+  #lessonEditModal .coach-quick-add-panel .lesson-modal-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 48px;
+    background: var(--paper);
+  }
+  #lessonEditModal .coach-quick-add-panel .lesson-modal-head span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #lessonEditModal .coach-quick-add-panel .coach-quick-kind {
+    position: sticky;
+    top: 48px;
+    z-index: 1;
+    background: var(--paper);
+  }
+  #lessonEditModal .coach-quick-body { overflow: visible; }
+}
+
+/* Prevent the fourth timetable filter wrapping onto its own row. */
+#fullScheduleBoard .coach-week-calendar .schedule-filter-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.16fr);
+  gap: 3px;
+}
+#fullScheduleBoard .coach-week-calendar .schedule-filter {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 1px;
+  font-size: .875rem;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+@media (max-width: 720px) {
+  #fullScheduleBoard .coach-week-controls .schedule-period-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+    align-items: center;
+    justify-items: center;
+  }
+  #fullScheduleBoard .coach-week-controls .schedule-period-summary strong {
+    font-size: .9375rem;
+    white-space: normal;
+  }
+  #fullScheduleBoard .coach-week-controls .schedule-period-summary span {
+    grid-column: 1;
+    max-width: 100%;
+  }
+  #fullScheduleBoard .schedule-period-summary [data-coach-schedule-today] {
+    grid-area: 1 / 2 / 3 / 3;
+    min-width: 44px;
+    padding-inline: 4px;
+    font-size: .875rem;
+  }
+}
+#fullScheduleBoard .ct-base:not(.ct-side) button[data-coach-add-lesson]:is(:focus-visible,:active)::after {
+  content:attr(data-time) " · 수업 추가";
+  align-self:center;
+  font-size:14px;
+  color:var(--ct-time);
+}
+#fullScheduleBoard .ct-base:not(.ct-side) button[data-coach-add-lesson] span[aria-hidden] {
+  position:absolute;
+}
+@media (prefers-color-scheme: dark) {
+  #fullScheduleBoard .ct-axis {
+    --paper: #1c3030;
+    background-color: var(--paper);
+  }
+  #fullScheduleBoard .ct-axis .ct-base { background-color: var(--paper); }
+  #fullScheduleBoard .ct-axis .ct-slot { color: #e3f4ef; }
+  #fullScheduleBoard .slots-coach-scope { color: #deeee9; }
+}
+/* Old lane cards select grid column 1, reserved here for the start time. */
+#fullScheduleBoard .ct-axis .ct-detail > time { grid-area:1 / 1; }
+#fullScheduleBoard .ct-axis .ct-detail > :not(time) {
+  grid-area: 1 / 2;
+  min-width: 0;
+  width: 100%;
+}
+
+#todayLessons .today-changes button.makeup-alert-card span > time { display: inline-block; max-width: 100%; vertical-align: top; overflow-wrap: anywhere; }
+
+/* The existing participant helper owns the balance text and its visibility. */
+#fullScheduleBoard .ct-axis .ct-card strong .coach-slot-participant {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:baseline;
+  gap:0 4px;
+  overflow:visible;
+}
+#fullScheduleBoard .ct-axis .ct-card strong .coach-slot-participant + .coach-slot-participant::before {
+  content:none;
+}
+#fullScheduleBoard .ct-axis .ct-card strong .coach-slot-participant em {
+  position:static;
+  display:inline;
+  width:auto;
+  height:auto;
+  clip-path:none;
+  overflow:visible;
+  max-width:100%;
+  white-space:normal;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+  font-weight:500;
+}
+#fullScheduleBoard .ct-axis .ct-card > span.ct-round {
+  display:block;
+  font-size:12px;
+  line-height:1.25;
+  font-weight:500;
+  white-space:normal;
+  overflow:visible;
+}

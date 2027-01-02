@@ -45,7 +45,7 @@ function renderTodayTaskTabs({ lessonCount, changeCount, recordCount }) {
   const tabs = [
     { id: "lessons", label: "오늘 수업", count: lessonCount },
     { id: "changes", label: "수업 변경", count: changeCount },
-    { id: "records", label: "기록할 수업", count: recordCount },
+    { id: "records", label: "수업 종료", count: recordCount },
   ];
   return `
     <div class="today-task-tabs" role="tablist" aria-label="오늘 처리 일정 구분">
@@ -61,14 +61,23 @@ function renderTodayTaskTabs({ lessonCount, changeCount, recordCount }) {
     </div>`;
 }
 
+function todayChangeTimes(request) {
+  const from = String(request.original || "기존 수업");
+  const to = String(request.requested || "시간 확인 필요");
+  const date = /^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}$/.exec(from)?.[1];
+  const sameDay = date && to.startsWith(date + " ") && /^\d{2}:\d{2}$/.test(to.slice(11));
+  const label = escapeHtml(from + " → " + (sameDay ? to.slice(11) : to));
+  return label.replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/g, '<time datetime="$1T$2">$1 $2</time>');
+}
+
 function renderTodayLessons() {
   const schedulePolicy = loadCoachSchedulePolicy();
   const ownLessons = coachDisplayLessons([...ownTodayLessons()]).sort(compareTodayLessonsByNearest);
   const transferredLessons = transferredTodayLessons();
   const scope = activeScheduleWeek();
   const waiting = ownPendingMakeupRequests().map(r =>
-    `<button class="makeup-alert-card" type="button" data-open-makeup-detail="${escapeHtml(r.id)}"><strong>승인 대기 · ${escapeHtml(r.member || "회원")}</strong><span>${escapeHtml(r.original || "기존 수업")} → ${escapeHtml(r.requested || "시간 확인 필요")}</span></button>`);
-  const changes759 = [...waiting, ...renderCoachChanges759()];
+    `<button class="makeup-alert-card" type="button" data-open-makeup-detail="${escapeHtml(r.id)}"><strong>${escapeHtml(r.member || "회원")}</strong><span>${todayChangeTimes(r)}</span></button>`);
+  const changeHistory = renderCoachChanges759();
   const live = state.dataMode === "live" || state.liveProfileId;
   const unavailable = live && (!state.liveLessonsLoaded || state.scheduleV2SyncError);
   const workspace = coachScheduleV2WorkspaceCache?.workspace;
@@ -82,9 +91,9 @@ function renderTodayLessons() {
   const activeTab = todayTaskTab();
   const visibleLessons = todayTaskVisibleItems(ownLessons, "lessons");
   const visibleLessonTimes = lessonTimes.filter(time => visibleLessons.some(item => item.time === time));
-  const visibleChanges = todayTaskVisibleItems(changes759, "changes");
+  const visibleChanges = todayTaskVisibleItems(waiting, "changes");
   $("#todayLessons").innerHTML = `
-    ${renderTodayTaskTabs({ lessonCount: unavailable || outsideToday ? "—" : ownLessons.length, changeCount: changesUnknown ? "—" : changes759.length, recordCount: pendingRecordCount })}
+    ${renderTodayTaskTabs({ lessonCount: unavailable || outsideToday ? "—" : ownLessons.length, changeCount: changesUnknown ? "—" : waiting.length, recordCount: pendingRecordCount })}
     ${outsideToday && activeTab === "lessons" ? '<p role="status">현재 조회 범위에 오늘이 없습니다. 레슨표에서 오늘을 선택해 주세요.</p>' : ""}
     ${unavailable ? `<p role="status">${state.scheduleV2SyncError ? "최신 수업을 확인하지 못했습니다. 레슨표를 새로고침하세요." : "수업을 불러오는 중입니다."}</p>` : ""}
     ${
@@ -135,17 +144,18 @@ function renderTodayLessons() {
     }
     ${
       activeTab === "changes"
-        ? `<section class="today-task-section" aria-label="수업 변경 내역">
-            <div class="today-task-title"><strong>승인 대기 ${unavailable || workspace?.pendingChangeIncomplete ? "확인 필요" : `${waiting.length}건`} · 변경 이력 ${scope.startDate} ~ ${scope.endDate}</strong></div>
-            <div class="makeup-alert-list" aria-live="polite">
-              ${visibleChanges.join("") || (changesUnknown ? "" : coachEmptyState({
-                title: "변경 요청과 이력이 없습니다", reason: "",
-                action: {label:"전체 레슨표 보기",view:"fullScheduleView",primary:false}, compact:true,
-              }))}
+        ? `<section class="today-task-section today-changes" aria-label="수업 변경 내역">
+            <div class="makeup-alert-list" aria-label="승인 대기" aria-live="polite">
+              ${visibleChanges.join("") || (changesUnknown ? "" : '<p class="today-changes-empty">변경 요청이 없습니다.</p>')}
               ${partialChanges ? '<p role="status">변경 요청 전체를 확인하지 못했습니다. 레슨표를 새로고침하세요.</p>' : ""}
               ${state.carryReadError ? '<p role="status">이월 내역을 불러오지 못했습니다. 시간표를 새로고침하세요.</p>' : ""}
             </div>
-            ${todayTaskToggleButton(changes759, "changes")}
+            ${todayTaskToggleButton(waiting, "changes")}
+            ${changeHistory.length ? `<details class="today-change-history">
+              <summary>변경 이력 ${changeHistory.length}건</summary>
+              <p>${escapeHtml(scope.startDate)} ~ ${escapeHtml(scope.endDate)}</p>
+              <div class="makeup-alert-list">${changeHistory.join("")}</div>
+            </details>` : ""}
           </section>`
         : ""
     }`;

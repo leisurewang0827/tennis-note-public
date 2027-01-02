@@ -181,7 +181,11 @@ function renderLogs() {
   if ($("#lessonLogs")) $("#lessonLogs").innerHTML = markup;
   if ($("#todayRecordPanel")) {
     $("#todayRecordPanel").hidden = todayTaskTab() !== "records";
-    $("#todayRecordPanel").innerHTML = markup;
+    // Keep both sets of tabs above the optional period on every redraw.
+    const period = $("#recordRequiredNote");
+    const panel = $("#todayRecordPanel");
+    panel.innerHTML = markup;
+    if (period) (panel.querySelector(".record-status-tabs") || panel).after(period);
   }
   renderMemberRecordPanel();
 }
