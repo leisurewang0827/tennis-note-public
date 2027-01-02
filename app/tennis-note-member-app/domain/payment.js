@@ -293,12 +293,13 @@ function selectPaymentMethod(methodId) {
     || !confirmedGatewayMethod(methodId)
     || !isPaymentGatewayReady(methodId)) return;
   const flow = purchaseFlowState();
-  if (state.selectedPaymentMethod !== methodId) {
+  const product = purchaseFlowProduct();
+  if (state.selectedPaymentMethod !== methodId
+      && !(typeof purchaseCouponDeclined === "function" && purchaseCouponDeclined(flow, product))) {
     flow.discountIssueId = "";
     flow.discountSelectionMode = "auto";
   }
   state.selectedPaymentMethod = methodId;
-  const product = purchaseFlowProduct();
   if (product) ensureBestPurchaseDiscountCoupon(product, methodId);
   clearPurchasePaymentError();
   saveSnapshot();

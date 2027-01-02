@@ -65,10 +65,108 @@ function membershipProductWithOperationalLimits(product = {}) {
   };
 }
 
+// Card prices are stored as amounts. The server has no separate card mode flag.
+function membershipPriceWon(value) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (!/^[0-9]+$/.test(String(value))) return null;
+  const won = Number(value);
+  return Number.isSafeInteger(won) && won > 0 && won <= 2147483647 ? won : null;
+}
+
+function automaticMembershipCardPrice(cashAmount) {
+  const cash = membershipPriceWon(cashAmount);
+  return cash === null ? null : membershipPriceWon(Math.round(cash * 1.1));
+}
+
+function membershipCardPriceForEdit(product, cashAmount, server = product ? serverMembershipProductForDraft(product) : null) {
+  if (server?.id && product?.serverProductId === server.id &&
+      product.branchId && server.branch_id === product.branchId &&
+      membershipPriceWon(server.cash_price) !== null && Number(cashAmount) === Number(server.cash_price) &&
+      membershipPriceWon(server.card_price) !== null) return Number(server.card_price);
+  return automaticMembershipCardPrice(cashAmount) ?? 0;
+}
+
+function membershipCardPriceFromInputs(card) {
+  const input = key => card?.querySelector('[data-product-field="' + key + '"]');
+  const mode = input("cardPriceMode")?.value;
+  const cash = membershipPriceWon(input("cashAmount")?.value);
+  if (cash === null || !input("cardAmount")) return null;
+  if (mode === "automatic") return automaticMembershipCardPrice(cash);
+  return mode === "manual" ? membershipPriceWon(input("cardAmount").value) : null;
+}
+
+function membershipThreeMonthRate(input) {
+  const raw = String(input?.value ?? "").trim();
+  const value = Number(raw);
+  return raw && Number.isFinite(value) && value >= 0 && value <= 90 ? value : null;
+}
+
+function membershipThreeMonthPolicyIssue(card, product, bulk = false) {
+  const input = key => card?.querySelector('[data-product-field="' + key + '"]');
+  const policy = input("threeMonthPriceMode");
+  const isThreeMonth = Number(product.termWeeks) >= 12 || Number(product.validityDays) >= 84 || /3개월|12주/.test(product.title || "")
+    || Number(input("validityDays")?.value) >= 84 || /3개월|12주/.test(input("title")?.value || "");
+  if (!policy) return isThreeMonth && input("cardPriceMode")?.value === "manual"
+    ? "3개월 가격 방식을 확인할 수 없습니다. 기간을 먼저 저장하고 상품을 다시 열어 주세요." : "";
+  if (!["manual", "automatic"].includes(policy.value)
+      || (input("cardPriceMode")?.value === "manual" && policy.value !== "manual")) {
+    return "직접 입력한 카드가를 유지하려면 3개월 가격 방식도 직접입력으로 바꾼 뒤 상품의 저장 버튼을 눌러 주세요.";
+  }
+  const rate = membershipThreeMonthRate(input("threeMonthDiscountRate"));
+  if (rate === null) return "3개월 할인율을 0~90% 사이로 입력해 주세요.";
+  if (bulk) {
+    const stored = serverMembershipProductForDraft(product)?.policy_settings;
+    if (policy.value !== (stored?.threeMonthPriceMode || "automatic")
+        || (policy.value === "manual" && stored?.threeMonthPriceMode !== "manual")
+        || rate !== Number(stored?.threeMonthDiscountRate ?? 10)) {
+      return "3개월 가격 방식과 할인율은 선택 저장할 수 없습니다. 해당 상품의 저장 버튼을 눌러 주세요.";
+    }
+  }
+  return "";
+}
+
+function syncMembershipCardPrice(card) {
+  const input = key => card?.querySelector('[data-product-field="' + key + '"]');
+  const target = input("cardAmount");
+  const mode = input("cardPriceMode")?.value;
+  if (!target || !["automatic", "manual"].includes(mode)) return;
+  const threeMonth = input("threeMonthPriceMode");
+  if (threeMonth && mode === "manual") {
+    if (threeMonth.value === "automatic") threeMonth.dataset.cardOverride = "true";
+    threeMonth.value = "manual";
+  } else if (threeMonth?.dataset.cardOverride === "true") {
+    threeMonth.value = "automatic";
+    delete threeMonth.dataset.cardOverride;
+  }
+  if (mode === "automatic") {
+    if (!target.readOnly) target.dataset.manualPrice = target.value;
+    target.readOnly = true;
+    target.value = String(automaticMembershipCardPrice(input("cashAmount")?.value) ?? "");
+  } else {
+    if (target.readOnly && target.dataset.manualPrice !== undefined) target.value = target.dataset.manualPrice;
+    target.readOnly = false;
+  }
+  const cardAmount = membershipCardPriceFromInputs(card);
+  const cashAmount = membershipPriceWon(input("cashAmount")?.value);
+  const priceLabel = won => won === null ? "입력 필요" : money.format(won) + "원";
+  const summary = card.querySelector(".product-setting-summary-meta b");
+  const preview = card.querySelector(".product-member-preview-prices");
+  if (summary) summary.textContent = "기준가 " + priceLabel(cashAmount) + " · 카드 " + priceLabel(cardAmount);
+  if (preview?.children.length === 2) {
+    preview.children[0].textContent = "기준가 " + priceLabel(cashAmount);
+    preview.children[1].textContent = "결제 방법 선택 시 토스페이 " + priceLabel(cardAmount);
+  }
+  const valid = cardAmount !== null;
+  target.setAttribute("aria-invalid", String(!valid));
+  const text = card.querySelector("[data-card-price-hint]");
+  if (text) text.textContent = valid ? "저장한 카드가가 자동 계산 금액과 같으면 다시 열 때 자동으로 표시합니다." : "현금가와 카드가를 1원 이상의 정수로 입력해 주세요.";
+}
+
 function membershipProductServerSavePayload(nextProduct, serverProduct) {
   const serverKind = nextProduct.productKind === "coupon" ? "coupon" : "regular";
   const cashPrice = Math.max(0, Number(nextProduct.cashAmount) || 0);
-  const cardPrice = Math.round(cashPrice * 1.1);
+  const cardPrice = membershipPriceWon(nextProduct.cardAmount);
+  if (!membershipPriceWon(cashPrice) || !cardPrice) throw new Error("membership_product_invalid:price");
   return {
     id: serverProduct.id,
     name: nextProduct.title,

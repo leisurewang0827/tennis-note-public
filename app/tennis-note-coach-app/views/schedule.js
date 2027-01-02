@@ -345,6 +345,33 @@ function coachTimelineGroups(entries) {
   return groups;
 }
 
+function coachColumnSchedule84(segment, times, coaches, own, entries, blanks, markers, starts) {
+  const cells = ['<div class="ct-head ct-corner" style="grid-row:1;grid-column:1">시간</div>'];
+  let column = 2;
+  for (const coach of coaches) {
+    const list = entries.filter(item => item.coach === coach.id);
+    const groups = coachTimelineGroups(list);
+    const count = Math.max(1, ...groups.map(group => group.until.length));
+    const isOwn = coach === own;
+    const col = column + " / span " + count;
+    cells.push(`<div class="ct-head${isOwn ? " ct-own" : ""}" style="grid-row:1;grid-column:${col}">${escapeHtml(shortCoachName(coach.name))}</div>`);
+    cells.push(`<div class="ct-back${isOwn ? " ct-own" : ""}" style="grid-row:2/span ${times.length};grid-column:${col}"></div>`);
+    for (const item of list) {
+      cells.push(`<div class="ct-item" style="grid-row:${item.start+2}/${item.end+2};grid-column:${column+item.lane}">${item.html}</div>`);
+    }
+    if (isOwn) {
+      blanks.forEach((html, i) => cells.push(`<div class="ct-base" style="grid-row:${i+2};grid-column:${col}">${html}</div>`));
+      for (const block of markers) cells.push(`<div class="ct-lock" style="grid-row:${block.start+2}/${block.end+2};grid-column:${col}">${escapeHtml(block.label)}</div>`);
+    }
+    column += count;
+  }
+  times.forEach((time,i) => {
+    const major = !i || minutesFromTime(time) % 20 === 0 || starts.has(i);
+    cells.push(`<div class="ct-line" style="grid-row:${i+2};grid-column:2/-1"></div><time class="ct-time${major ? "" : " ct-minor"}" style="grid-row:${i+2}">${time}</time>`);
+  });
+  return `<section class="ct-axis ct-columns" aria-label="${segment.start}부터 ${segment.end}까지 코치별 시간표" style="--ct-count:${column-2}">${cells.join("")}</section>`;
+}
+
 function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   const times = makeCoachStartTimes(segment.start, segment.end);
   if (!times.length) return "";
@@ -363,7 +390,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
     if (start < 0) continue;
     const span = Math.max(1, Math.ceil(lessonDuration(lesson) / scheduleBlockMinutes));
     starts.add(start);
-    entries.push({start, end:start + span, html:coachTimelineCard(lesson, coach, policy, date, lanes, span === 1)});
+    entries.push({coach:coach.id, start, end:start + span, html:coachTimelineCard(lesson, coach, policy, date, lanes, span === 1)});
   }
 
   // Only the existing own-role slot helper can create a booking action.
@@ -386,7 +413,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
       className:`ct-slot ${lock ? "blocked" : working ? "available" : "off"}`
     });
     if (history) {
-      entries.push({start:i, end:i + 1, html:cell});
+      entries.push({coach:own.id, start:i, end:i + 1, html:cell});
       starts.add(i);
     } else if (cell.includes("data-coach-add-lesson")) {
       blanks[i] = cell;
@@ -395,6 +422,10 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
       if (last && last.end === i && last.label === label) last.end++;
       else markers.push({start:i, end:i+1, label});
     }
+  }
+  if (state.scheduleFilter === "all" && coaches.length > 1 &&
+      entries.every(item => coaches.some(c => c.id === item.coach))) {
+    return coachColumnSchedule84(segment, times, coaches, own, entries, blanks, markers, starts);
   }
   const occupied = new Set();
   const cards = coachTimelineGroups(entries).map(group => {

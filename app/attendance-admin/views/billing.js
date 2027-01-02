@@ -418,7 +418,49 @@ function clearDeskPaymentDialogs807() {
   }
 }
 
+// Local only. Search inside the authorised visible status, before paging.
+const deskNameFilter84 = (() => {
+  let scope = "", filter = "", month = "";
+  function reset() {
+    const input = $("#deskNameInput84");
+    if (input) input.value = "";
+    const label = $("#deskNameFilter84");
+    if (label) label.hidden = true;
+    const note = $("#deskNameCount84");
+    if (note) note.textContent = "";
+    scope = filter = month = "";
+  }
+  const key = text => String(text || "").normalize("NFC").replace(/\s+/g,"").toLowerCase();
+  function select(rows,ready) {
+    const input = $("#deskNameInput84");
+    const label = $("#deskNameFilter84");
+    const note = $("#deskNameCount84");
+    const current = state.view === "billing" && ready && !adminBillingRepairContext && !adminBankTransferOrder
+      && ["action","verifying","pending","deposit","done","refund","refundPending","sales"].includes(state.billingFilter)
+      && deskScope();
+    if (!input || !label || !note || !current) { reset(); return rows; }
+    if (current !== scope || state.billingFilter !== filter || state.billingMonth !== month) reset();
+    scope = current;
+    filter = state.billingFilter;
+    month = state.billingMonth;
+    label.hidden = false;
+    input.oninput = () => {
+      if (!scope || state.view !== "billing" || scope !== deskScope()) { reset(); return; }
+      if (input.disabled || document.querySelector("#billingRows [data-billing-inline-index]")) return;
+      state.billingPage = 0;
+      renderBilling();
+    };
+    const query = key(input.value);
+    const result = query ? rows.filter(entry => key(entry.primary.member || "회원").includes(query)) : rows;
+    note.textContent = query ? "이름 검색 " + result.length + "건 · 아래 합계는 검색 전 기준" : "";
+    return result;
+  }
+  window.addEventListener("pagehide", reset);
+  return {reset,select};
+})();
+
 function clearDeskPaymentSurfaces807(read) {
+  deskNameFilter84.reset();
   retireBillingColumns("billingRows");
   state.billingInlineIndex = null;
   const notice = deskPaymentNotice807(read);
@@ -553,14 +595,15 @@ function renderBilling() {
   }
 
   const repairPaymentKey = adminBillingRepairContext?.paymentKey || "";
-  const filteredBillings = repairPaymentKey
+  const scopedBillings = repairPaymentKey
     ? groupedBillingAttempts(branchBillings.filter((item) => billingRecordPaymentKey(item) === repairPaymentKey))
     : adminBillingRepairContext
       ? groupedBillingAttempts(branchBillings).filter((entry) => paymentRequiresTicketRepair(entry.primary))
       : adminBankTransferOrder
         ? groupedBillingAttempts(branchBillings.filter((item) => String(item.serverPaymentId || "") === adminBankTransferOrder))
         : (billingGroups[state.billingFilter] || []);
-  deskBillingSummary(filteredBillings,state.billingFilter,state.billingMonth,listReady,ledger);
+  deskBillingSummary(scopedBillings,state.billingFilter,state.billingMonth,listReady,ledger);
+  const filteredBillings = deskNameFilter84.select(scopedBillings,listReady);
   state.billingPage = normalizeDashboardPage(filteredBillings.length, state.billingPage, billingPageSize);
   const visibleBillings = filteredBillings.slice(
     state.billingPage * billingPageSize,
@@ -610,11 +653,14 @@ function renderBilling() {
     )
     .join("") : `<tr><td colspan="7" class="empty-text">${serverPaymentSyncState.loading
       ? "결제 내역을 불러오는 중입니다."
+      : filteredBillings.length < scopedBillings.length ? "선택한 월과 상태에서 일치하는 회원이 없습니다."
       : repairPaymentKey ? "이 결제를 현재 지점에서 찾지 못했습니다. 결제 목록을 새로고침한 뒤 다시 확인해 주세요."
       : adminBillingRepairContext ? "현재 지점에 확인할 연결 대상이 없습니다."
       : !adminBankTransferOrder && state.billingFilter === "sales" && salesReady && excluded
         ? "매출로 확인된 내역이 없습니다. 제외된 결제 내역을 새로고침해 주세요."
       : "선택한 달과 상태의 결제 내역이 없습니다."}</td></tr>`;
+  const deskNameInput = $("#deskNameInput84");
+  if (deskNameInput) deskNameInput.disabled = !!$("#billingRows [data-billing-inline-index]");
   renderDashboardPager("#billingPager", filteredBillings.length, state.billingPage, "billing", billingPageSize);
   if (listReady) mountBillingColumns("billingRows", visibleBillings);
 
@@ -1319,7 +1365,7 @@ function deskBillingSummary(items,filter,month,ready,branchLedger) {
   const ledger = branchLedger.filter(row => selected.has(deskLedgerKey(row.item)));
   const text = adminBillingRepairContext ? "회원권 연결 확인 · 전체 기간" : adminBankTransferOrder ? "알림에서 선택한 주문"
     : filter === "undated" ? "날짜 미확인 입금" : month + " · " + ({
-      pending:"결제 확인 전체", deposit:"입금 확인", action:"확인 필요", verifying:"결제 대기",
+      pending:"확인 필요·대기", deposit:"입금 확인", action:"확인 필요", verifying:"결제 대기",
       done:"완료", refund:"취소·환불", refundPending:"취소·환불 미처리", sales:"매출 귀속"
     }[filter] || "조회 목록");
   const origin = deskNav.at(-1);

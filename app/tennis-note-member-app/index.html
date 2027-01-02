@@ -511,6 +511,20 @@
           </div>
 
           <button class="small-button" type="button" data-existing66 hidden style="min-height:44px">기존 지점 찾기</button>
+          <details id="membershipSupportDetails" class="membership-details membership-help-disclosure" hidden>
+            <summary style="min-height:44px">결제·환불 내역</summary>
+            <div class="membership-details-body membership-help-body">
+              <section class="form-card membership-pending-records">
+                <h3>결제 및 이용권 상태</h3>
+                <div id="paymentRequests" class="history-list"></div>
+                <div id="paymentRequestsPager" class="list-pager"></div>
+              </section>
+              <div id="paymentGatewayStatus" class="payment-gateway-status"></div>
+              <div id="groupAccountPanel" class="group-account-panel"></div>
+              <div id="registrationFlow" class="flow-guide"></div>
+            </div>
+          </details>
+
           <section id="memberOneDayReservationPanel" class="membership-overview" aria-label="내 원데이 예약" hidden></section>
 
           <section id="membershipPurchaseFlow" class="membership-purchase-flow" aria-labelledby="membershipPurchaseFlowTitle" hidden>
@@ -555,19 +569,6 @@
 
           <div id="memberPaymentAlerts" hidden></div>
 
-          <details id="membershipSupportDetails" class="membership-details membership-help-disclosure" hidden>
-            <summary>결제·환불 내역</summary>
-            <div class="membership-details-body membership-help-body">
-              <div id="paymentGatewayStatus" class="payment-gateway-status"></div>
-              <div id="groupAccountPanel" class="group-account-panel"></div>
-              <div id="registrationFlow" class="flow-guide"></div>
-              <section class="form-card membership-pending-records">
-                <h3>결제 및 이용권 상태</h3>
-                <div id="paymentRequests" class="history-list"></div>
-                <div id="paymentRequestsPager" class="list-pager"></div>
-              </section>
-            </div>
-          </details>
         </section>
 
         <section id="profileView" class="view" aria-label="내 정보">
@@ -1442,7 +1443,7 @@
     <script defer src="../shared/tennisnote-native-push.js?v=account-deletion-1"></script>
     <script defer src="../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script defer src="../shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script defer src="../shared/tennisnote-release.js?v=1.0.841&fix=v17-a98d38e189eec511"></script>
+    <script defer src="../shared/tennisnote-release.js?v=1.0.853&fix=v17-a98d38e189eec511"></script>
     <script defer src="../shared/tennisnote-release-updater.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script defer src="../shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -1454,11 +1455,11 @@
     <script defer src="../shared/tennisnote-app-common.js?v=1.0.634"></script>
     <script defer src="./settings.js?v=1.0.634"></script>
     <script defer src="./catalog.js?v=1.0.634"></script>
-    <script defer src="./domain/products.js?v=3be4885ffb64c797"></script>
+    <script defer src="./domain/products.js?v=f4de697547408958"></script>
     <script defer src="./domain/identity.js?v=83bd182e98dacfae"></script>
     <script defer src="./domain/journal.js?v=a3b4d3a6ce81d7f0"></script>
     <script defer src="./domain/curriculum.js?v=1.0.634"></script>
-    <script defer src="./domain/payment.js?v=e420b729c366131a"></script>
+    <script defer src="./domain/payment.js?v=8c2332dcf56c212c"></script>
     <script defer src="./domain/purchase.js?v=5369b756d11c4df9"></script>
     <script defer src="./domain/tickets.js?v=aef7612ca7cb0c66"></script>
     <script defer src="./domain/policy.js?v=1.0.634"></script>
@@ -1479,7 +1480,7 @@
     <script defer src="./views/curriculum.js?v=f0b2c74bdacfa8bb"></script>
     <script defer src="./views/requests.js?v=1.0.634"></script>
     <script defer src="./views/onboarding.js?v=1.0.634"></script>
-    <script defer src="./events/delegated.js?v=98c82171a81993c2"></script>
+    <script defer src="./events/delegated.js?v=3ac1f582587ad7d7"></script>
     <script defer src="./domain/common.js?v=f3d8369e8821537b"></script>
     <script defer src="./domain/members.js?v=1.0.634"></script>
     <script defer src="./views/common.js?v=d7fa1a3f337fab4b"></script>

@@ -719,10 +719,8 @@ function bindDelegatedEvents() {
     }
   });
   document.addEventListener("input", (event) => {
-    if (event.target.matches('[data-product-field="cashAmount"]')) {
-      const productCard = event.target.closest("[data-product-card]");
-      const cardPriceInput = productCard?.querySelector('[data-product-field="cardAmount"]');
-      if (cardPriceInput) cardPriceInput.value = String(Math.round(Math.max(0, Number(event.target.value) || 0) * 1.1));
+    if (event.target.matches('[data-product-field="cashAmount"], [data-product-field="cardAmount"]')) {
+      syncMembershipCardPrice(event.target.closest("[data-product-card]"));
     }
     if (event.target.matches("#memberManagementForm input[name='extendedExpiresOn']")) {
       syncMemberTicketExtensionPreview(event.target.form);
@@ -809,6 +807,17 @@ function bindDelegatedEvents() {
     }
   });
   document.addEventListener("change", (event) => {
+    if (event.target.matches('[data-product-field="cardPriceMode"]')) {
+      syncMembershipCardPrice(event.target.closest("[data-product-card]"));
+    }
+    if (event.target.matches('[data-product-field="threeMonthPriceMode"]')) {
+      const card = event.target.closest("[data-product-card]");
+      delete event.target.dataset.cardOverride;
+      if (event.target.value === "automatic" && card?.querySelector('[data-product-field="cardPriceMode"]')?.value === "manual") {
+        event.target.value = "manual";
+        showToast("카드가를 먼저 자동으로 바꾸면 3개월 자동 할인을 선택할 수 있습니다.");
+      }
+    }
     if (event.target.matches("[data-select-product-row]")) return;
     if (event.target.matches("[data-product-inline-form] input, [data-product-inline-form] select")) {
       setProductInlineDirtyState(event.target.closest("[data-product-inline-form]"));

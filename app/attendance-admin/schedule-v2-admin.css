@@ -3176,3 +3176,21 @@ html[data-theme="dark"] .schedule-v2-workspace .tn-ar {
 .tn-a11 :is(input,select,button) { width:100%; box-sizing:border-box; min-width:0; min-height:44px; font-size:16px; }
 .tn-a11 ul { padding-inline-start:18px; max-height:34vh; overflow:auto; }
 .tn-a11 :is(p,li) { line-height:1.6; overflow-wrap:anywhere; }
+
+/* A11. Keep more lanes in view on the actual v2 timetable. */
+.schedule-v2-period-grid {
+  --day-col84: clamp(100px, calc((100% - 56px) / 3), 126px);
+  min-width:calc(56px + var(--v2-coach-count) * var(--day-col84));
+  grid-template-columns:56px repeat(var(--v2-coach-count), minmax(100px,1fr));
+}
+.schedule-v2-week-sheet { --v2-week-lane-width:clamp(100px,calc((100% - 56px) / 3),116px); }
+.schedule-v2-period-scroll { scroll-padding-top:44px; }
+.schedule-v2-week-scroll { scroll-padding-top:80px; }
+.schedule-v2-week-time, .schedule-v2-time {
+  font-variant-numeric:tabular-nums;
+  box-shadow: 1px 0 #b9cbc5;
+}
+@media(max-width:800px), (pointer:coarse) {
+  .schedule-v2-period-grid { --v2-row-height:44px; }
+  .schedule-v2-week-sheet { --v2-week-row-height:44px; }
+}

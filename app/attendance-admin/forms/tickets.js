@@ -6,33 +6,57 @@ function recalculateThreeMonthProductPrice(productId) {
   const card = document.querySelector(`[data-product-card="${CSS.escape(String(productId || ""))}"]`);
   const product = membershipProductDrafts.find((item) => String(item.id) === String(productId));
   if (!card || !product) return;
-  const baseProduct = membershipProductsForActiveOperationProfile().find((candidate) => (
-    String(candidate.id) !== String(product.id)
-    && candidate.productKind === "regular"
-    && String(candidate.scheduleScope) === String(product.scheduleScope)
-    && Number(candidate.groupSize) === Number(product.groupSize)
-    && Number(candidate.lessonMinutes) === Number(product.lessonMinutes)
-    && Number(candidate.frequencyPerWeek) === Number(product.frequencyPerWeek)
-    && Number(candidate.termWeeks || 0) < 12
-    && Number(candidate.validityDays || 0) < 84
-  ));
-  if (!baseProduct) {
-    showToast("같은 조건의 4주 상품을 찾지 못했습니다. 가격을 직접 입력해 주세요.");
+  // Use the exact linked four-week product, never the first short course in display order.
+  const branch = activeOperationBranchId();
+  const rows = adminLiveDataState.products;
+  const target = Array.isArray(rows) && rows.filter(row => row?.id === product.serverProductId);
+  const current = target?.length === 1 ? target[0] : null;
+  const basisId = current?.policy_settings?.sourceFourWeekProductId;
+  const field = name => card.querySelector('[data-product-field="' + name + '"]')?.value;
+  const regular = row => row?.branch_id === branch && row.product_kind === "regular"
+    && row.is_coupon === false && row.is_active === true
+    && (row.policy_settings?.adminSaleStatus ?? "sale") === "sale"
+    && !/^(admin-ticket-|deleted-product-history-)/.test(row.product_code || "");
+  const matchesForm = current && [
+    ["scheduleScope", "schedule_scope"], ["groupSize", "group_size"], ["lessonMinutes", "lesson_minutes"],
+    ["frequencyPerWeek", "frequency_per_week"], ["tickets", "total_sessions"], ["validityDays", "validity_days"],
+  ].every(([key, column]) => String(product[key]) === String(current[column])
+    && String(field(key) ?? product[key]) === String(current[column]));
+  const eligible = branch && product.branchId === branch && current?.id && regular(current)
+    && ["weekday", "weekend", "mixed"].includes(current.schedule_scope) && [1, 2].includes(current.group_size)
+    && Number.isInteger(current.lesson_minutes) && current.lesson_minutes > 0
+    && current.term_weeks === 12 && current.frequency_per_week > 0
+    && current.total_sessions === current.frequency_per_week * 12 && matchesForm
+    && (field("productKind") ?? product.productKind) === "regular" && basisId
+    && rows.filter(row => regular(row) && row.id && row.id !== current.id
+      && row.schedule_scope === current.schedule_scope && row.group_size === current.group_size
+      && row.lesson_minutes === current.lesson_minutes && row.frequency_per_week === current.frequency_per_week
+      && row.total_sessions === current.frequency_per_week * 4
+      && (row.term_weeks === 4 || (row.term_weeks === 0 && row.validity_days === 35))
+      && row.validity_days >= 28 && row.validity_days < 84);
+  if (eligible?.length !== 1 || eligible[0].id !== basisId || !membershipPriceWon(eligible[0].cash_price)) {
+    showToast("연결된 판매 중 4주권을 하나로 확인할 수 없습니다. 가격을 유지했습니다. 상품 연결과 수업 조건을 확인해 주세요.");
     return;
   }
+  const baseCash = membershipPriceWon(eligible[0].cash_price);
   const rateInput = card.querySelector('[data-product-field="threeMonthDiscountRate"]');
   const modeInput = card.querySelector('[data-product-field="threeMonthPriceMode"]');
-  const rate = Math.max(0, Math.min(90, Number(rateInput?.value) || 10));
+  const rate = membershipThreeMonthRate(rateInput);
+  if (rate === null) {
+    rateInput?.focus();
+    showToast("3개월 할인율을 0~90% 사이로 입력해 주세요.");
+    return;
+  }
   const multiplier = 1 - rate / 100;
   const cashInput = card.querySelector('[data-product-field="cashAmount"]');
   const cardInput = card.querySelector('[data-product-field="cardAmount"]');
-  const cashPrice = Math.round(Number(baseProduct.cashAmount || 0) * 3 * multiplier);
-  const cardPrice = Math.round(cashPrice * 1.1);
+  const cashPrice = Math.round(baseCash * 3 * multiplier);
+  const manualCard = card.querySelector('[data-product-field="cardPriceMode"]')?.value === "manual";
   if (cashInput) cashInput.value = String(cashPrice);
-  if (cardInput) cardInput.value = String(cardPrice);
-  if (modeInput) modeInput.value = "automatic";
+  if (cardInput) syncMembershipCardPrice(card);
+  if (modeInput) modeInput.value = manualCard ? "manual" : "automatic";
   card.dataset.dirty = "true";
-  showToast(`4주 현금가에 ${rate}% 할인을 적용하고 카드가는 10%를 더해 계산했습니다.`);
+  showToast(manualCard ? `3개월 현금가에 ${rate}% 할인을 적용했습니다. 직접 입력한 카드가는 유지합니다.` : `4주 현금가에 ${rate}% 할인을 적용하고 카드가는 10%를 더해 계산했습니다.`);
 }
 
 function membershipProductBulkSavePayload(product) {
@@ -44,14 +68,18 @@ function membershipProductBulkSavePayload(product) {
   const titleValue = readField("title");
   if (!titleValue) throw new Error("membership_product_name_required");
   const ticketValue = numericValue(readField("tickets"), product.tickets);
-  const cashAmount = numericValue(readField("cashAmount"), product.cashAmount);
+  const cashAmount = membershipPriceWon(readField("cashAmount"));
+  const cardAmount = membershipCardPriceFromInputs(card);
+  if (!cashAmount || !cardAmount) throw new Error("membership_product_invalid:price");
+  const policyIssue = membershipThreeMonthPolicyIssue(card, product, true);
+  if (policyIssue) throw new Error(policyIssue);
   const nextProduct = membershipProductWithOperationalLimits(normalizeMembershipProduct({
     ...product,
     title: titleValue,
     name: titleValue,
     sessions: readField("sessions") || `${ticketValue}회`,
     tickets: ticketValue,
-    cardAmount: Math.round(cashAmount * 1.1),
+    cardAmount,
     cashAmount,
     validityDays: numericValue(readField("validityDays"), product.validityDays),
     graceDays: numericValue(readField("graceDays"), product.graceDays),
@@ -88,6 +116,8 @@ function membershipProductBulkSavePayload(product) {
   if (frequencyConsistencyIssue) {
     throw new Error(`membership_product_invalid:${nextProduct.title}:weekly_frequency_mismatch`);
   }
+  if (nextProduct.firstLessonOfferEnabled === true && (!membershipPriceWon(nextProduct.firstLessonOfferPrice) ||
+      Number(nextProduct.firstLessonOfferPrice) >= cardAmount)) throw new Error("membership_product_invalid:first_lesson_price");
   const saleIssue = couponProductSaleIssue(nextProduct);
   if (saleIssue && nextProduct.status === "sale") {
     throw new Error(`membership_product_invalid:${nextProduct.title}:${saleIssue}`);

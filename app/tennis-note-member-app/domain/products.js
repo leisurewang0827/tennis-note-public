@@ -325,8 +325,27 @@ function bestPurchaseDiscountCoupon(product = {}, methodId = state.selectedPayme
     })[0] || null;
 }
 
+// An empty manual selection can also be a rejected coupon. Keep only an explicit choice.
+const purchaseCouponOptOut = new WeakMap();
+
+function rememberPurchaseCouponChoice(flow) {
+  purchaseCouponOptOut.delete(flow);
+  if (flow.open && flow.productId && flow.discountSelectionMode === "manual" && !flow.discountIssueId) {
+    purchaseCouponOptOut.set(flow, { productId: flow.productId, member: state.member,
+      purpose: flow.purchasePurpose, renewal: flow.renewalTicketId });
+  }
+}
+
+function purchaseCouponDeclined(flow, product) {
+  const choice = purchaseCouponOptOut.get(flow);
+  return Boolean(choice && flow.open && flow.discountSelectionMode === "manual" && !flow.discountIssueId
+    && choice.productId === flow.productId && product?.id === flow.productId && choice.member === state.member
+    && choice.purpose === flow.purchasePurpose && choice.renewal === flow.renewalTicketId);
+}
+
 function ensureBestPurchaseDiscountCoupon(product = {}, methodId = state.selectedPaymentMethod) {
   const flow = purchaseFlowState();
+  if (!purchaseCouponDeclined(flow, product)) purchaseCouponOptOut.delete(flow);
   const coupons = purchaseDiscountCoupons(product, methodId);
   if (flow.discountIssueId && !coupons.some((coupon) => String(coupon.id) === String(flow.discountIssueId))) {
     flow.discountIssueId = "";
@@ -364,7 +383,7 @@ function purchasePricePreview(product, methodId) {
   const flow = purchaseFlowState();
   const selected = flow.productId === product.id && state.selectedPaymentMethod === methodId;
   const base = purchasePaymentBaseAmount(product, methodId);
-  const discount = selected && flow.discountSelectionMode === "manual"
+  const discount = purchaseCouponDeclined(flow, product) ? null : selected && flow.discountSelectionMode === "manual"
     ? purchaseDiscountQuote(product, methodId) : bestPurchaseDiscountCoupon(product, methodId);
   const count = groupPurchasePayerCount(product);
   const total = base * count - (discount?.discountAmount || 0);

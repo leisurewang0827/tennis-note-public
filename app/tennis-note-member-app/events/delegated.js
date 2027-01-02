@@ -96,6 +96,7 @@ function bindDelegatedEvents() {
       const flow = purchaseFlowState();
       flow.discountIssueId = discountCouponSelect.value || "";
       flow.discountSelectionMode = "manual";
+      if (typeof rememberPurchaseCouponChoice === "function") rememberPurchaseCouponChoice(flow);
       saveSnapshot();
       renderMembershipPurchaseFlow();
       return;

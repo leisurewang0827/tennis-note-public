@@ -99,8 +99,21 @@ async function updateMembershipProductSetting(productId, options = {}) {
     showToast("상품명을 입력해 주세요.");
     return;
   }
+  const policyIssue = membershipThreeMonthPolicyIssue(card, product);
+  if (policyIssue) {
+    const rateField = fieldElement("threeMonthDiscountRate");
+    (rateField && membershipThreeMonthRate(rateField) === null ? rateField : fieldElement("threeMonthPriceMode"))?.focus();
+    showToast(policyIssue);
+    return;
+  }
   const ticketValue = numericValue(readField("tickets"), product.tickets);
-  const cashAmount = numericValue(readField("cashAmount"), product.cashAmount);
+  const cashAmount = membershipPriceWon(readField("cashAmount"));
+  const cardAmount = membershipCardPriceFromInputs(card);
+  if (!cashAmount || !cardAmount) {
+    fieldElement(!cashAmount ? "cashAmount" : "cardAmount")?.focus();
+    showToast("현금가와 카드가를 1원 이상의 정수로 입력해 주세요.");
+    return;
+  }
   const nextProduct = membershipProductWithOperationalLimits(normalizeMembershipProduct({
     ...product,
     title: titleValue,
@@ -108,7 +121,7 @@ async function updateMembershipProductSetting(productId, options = {}) {
     sessions: readField("sessions") || (fieldElement("tickets") ? `${ticketValue}회` : product.sessions),
     settlementBase: undefined,
     tickets: ticketValue,
-    cardAmount: Math.round(cashAmount * 1.1),
+    cardAmount,
     cashAmount,
     validityDays: numericValue(readField("validityDays"), product.validityDays),
     graceDays: numericValue(readField("graceDays"), product.graceDays),
@@ -133,7 +146,7 @@ async function updateMembershipProductSetting(productId, options = {}) {
       ? numericValue(readField("firstLessonOfferPrice"), product.firstLessonOfferPrice)
       : product.firstLessonOfferPrice,
     threeMonthDiscountRate: fieldElement("threeMonthDiscountRate")
-      ? Math.max(0, Math.min(90, Number(readField("threeMonthDiscountRate")) || 0))
+      ? membershipThreeMonthRate(fieldElement("threeMonthDiscountRate"))
       : product.threeMonthDiscountRate,
     threeMonthPriceMode: fieldElement("threeMonthPriceMode")
       ? readField("threeMonthPriceMode")

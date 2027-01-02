@@ -267,6 +267,16 @@ async function runProductBulkAction(forcedAction = "") {
     consult: "상담",
   };
   const label = labels[action] || $("#productBulkAction")?.selectedOptions?.[0]?.textContent || "일괄 작업";
+  if (action === "save" && operationsRole() === "admin" && operationsAccessReady()) {
+    for (const product of selected) {
+      const card = document.querySelector(`[data-product-card="${CSS.escape(String(product.id))}"]`);
+      const issue = membershipThreeMonthPolicyIssue(card, product, true);
+      if (issue) {
+        showToast(issue);
+        return;
+      }
+    }
+  }
   if (!window.confirm(`${selected.length}개 상품을 '${label}' 처리할까요?`)) return;
   const button = action === "save"
     ? $("#saveSelectedProducts")
@@ -305,6 +315,8 @@ async function runProductBulkAction(forcedAction = "") {
         const saved = (adminLiveDataState.products || []).find((product) => String(product.id) === String(item.id));
         if (!saved
           || saved.name !== item.name
+          || Number(saved.cash_price) !== item.cashPrice
+          || Number(saved.card_price) !== item.cardPrice
           || Number(saved.total_sessions) !== item.totalSessions
           || Number(saved.lesson_minutes) !== item.lessonMinutes
           || Number(saved.group_size) !== item.groupSize

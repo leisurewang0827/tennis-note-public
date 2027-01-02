@@ -44,7 +44,7 @@
     <link rel="stylesheet" href="./styles.css?v=37ead6d21ec750d2" />
     <link rel="stylesheet" href="./coach-handover.css?v=0544c4a08cd4" />
     <link rel="stylesheet" href="./group-to-personal.css?v=2322fbb65c9febdc" />
-    <link rel="stylesheet" href="./schedule-v2-admin.css?v=efd44bca242b212f" />
+    <link rel="stylesheet" href="./schedule-v2-admin.css?v=977af1194740836f" />
     <link rel="stylesheet" href="./shared/tennisnote-ui-foundation.css?v=1.0.634" />
     <link rel="stylesheet" href="./shared/tennisnote-issue-reporter.css?v=issue-reporter-4" />
       <link rel="stylesheet" href="./shared/tennisnote-payment-activity.css?v=payment-policy-1" />
@@ -796,7 +796,7 @@
             <article>
               <span>확인대기</span>
               <strong id="scheduleMetricPending">0건</strong>
-              <small>코치 확인 필요</small>
+              <small>수업 변경 요청</small>
             </article>
             <article>
               <span>수업 단위</span>
@@ -954,14 +954,14 @@
             <div class="panel-heading">
               <h2>결제 처리 단계</h2>
               <div class="segmented-control billing-status-tabs" role="group" aria-label="결제 상태">
-                <button class="segment" type="button" data-billing-filter="pending">결제 확인 전체 <span data-billing-count="pending">0</span></button>
+                <button class="segment" type="button" data-billing-filter="done">결제 완료 내역 <span data-billing-count="done">0</span></button>
+                <button class="segment" type="button" data-billing-filter="pending">확인 필요·대기 <span data-billing-count="pending">0</span></button>
                 <button class="segment" type="button" data-billing-filter="refundPending" hidden>취소·환불 미처리 <span data-billing-count="refundPending">0</span></button>
                 <button class="segment" type="button" data-billing-filter="sales" hidden>매출 귀속 <span data-billing-count="sales">0</span></button>
                 <button class="segment" type="button" data-billing-filter="deposit">입금 확인 필요 <span data-billing-count="deposit">0</span></button>
                 <button class="segment" type="button" data-billing-filter="undated" hidden>입금 날짜 확인 필요 <span data-billing-count="undated">0</span></button>
                 <button class="segment is-active" type="button" data-billing-filter="action">확인 필요 <span data-billing-count="action">0</span></button>
                 <button class="segment" type="button" data-billing-filter="verifying">결제 대기 <span data-billing-count="verifying">0</span></button>
-                <button class="segment" type="button" data-billing-filter="done">완료 <span data-billing-count="done">0</span></button>
                 <button class="segment" type="button" data-billing-filter="refund">취소·환불 <span data-billing-count="refund">0</span></button>
               </div>
             </div>
@@ -973,6 +973,11 @@
                 <button class="ghost-button" type="button" id="syncServerPaymentsButton">결제 내역 새로고침</button>
               </div>
               <div id="serverPaymentSyncStatus" class="payment-sync-status"></div>
+              <label id="deskNameFilter84" hidden>선택한 월·상태에서 회원 찾기
+                <input id="deskNameInput84" type="search" maxlength="40" autocomplete="off" spellcheck="false"
+                  placeholder="회원 이름" aria-controls="billingRows" style="min-height:44px;font-size:16px;max-width:100%">
+              </label>
+              <small id="deskNameCount84" role="status"></small>
               <p id="deskBillingScope" role="status"></p>
               <details class="desk-help"><summary>수납·환불 집계 기준</summary>
                 선택한 목록 전체에서 주문별로 한 번만 계산합니다. 취소는 0원, 환불은 확인된 환불액만 뺍니다.
@@ -2344,7 +2349,7 @@
     <script src="./shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3"></script>
     <script src="./shared/tennisnote-curriculum-search.js?v=1.0.634"></script>
     <script src="./shared/tennisnote-product-catalog.js?v=policy-catalog-2"></script>
-    <script src="../shared/tennisnote-release.js?v=1.0.841"></script>
+    <script src="../shared/tennisnote-release.js?v=1.0.853"></script>
     
     <script src="./shared/tennisnote-ui-language.js?v=1.0.634"></script>
     <script src="./shared/tennisnote-ticket-state.js?v=c8595ea75198ca3f"></script>
@@ -2367,7 +2372,7 @@
     <script src="./domain/coaches.js?v=285c8ed3eb330fea"></script>
     <script src="./domain/schedule.js?v=c4ad1e63ae22809a&amp;admin=20261213-01"></script>
     <script src="./domain/payment.js?v=019905629572924b"></script>
-    <script src="./domain/policy.js?v=1.0.634"></script>
+    <script src="./domain/policy.js?v=e20edd519775127f"></script>
     <script src="./domain/record.js?v=1.0.634"></script>
     <script src="./domain/roster-table.js?v=fec4f905afab6eed"></script>
     <script src="./domain/members.js?v=6b4cc593b38b9f29"></script>
@@ -2375,13 +2380,13 @@
     <script src="./events/billing.js?v=6c3ea7c0e31d71b0"></script>
     <script src="./events/common.js?v=1.0.634"></script>
     <script src="./events/data.js?v=38a33de9abbd52b4"></script>
-    <script src="./events/delegated.js?v=9a3caefb238b5e09&amp;admin=20261213-01"></script>
+    <script src="./events/delegated.js?v=61e5db78b77c6a80&amp;admin=20261213-01"></script>
     <script src="./events/members.js?v=ee1d3139f73f4d08"></script>
     <script src="./events/notes.js?v=1.0.634"></script>
     <script src="./events/reports.js?v=1.0.634"></script>
     <script src="./events/schedule.js?v=1.0.634"></script>
     <script src="./events/settings.js?v=1.0.634"></script>
-    <script src="./views/billing.js?v=33200cf40d43bfba"></script>
+    <script src="./views/billing.js?v=6174400044cd4ee5"></script>
     <script src="./views/common.js?v=b189a1d142960f04"></script>
     <script src="./views/dashboard.js?v=48b1f4b9d0d30bd8"></script>
     <script src="./views/data.js?v=c1c7213918094c36"></script>
@@ -2390,7 +2395,7 @@
     <script src="./views/notes.js?v=1.0.634"></script>
     <script src="./views/reports.js?v=1.0.634"></script>
     <script src="./views/schedule.js?v=1.0.634&amp;admin=20261213-01"></script>
-    <script src="./views/settings.js?v=3d23c49eaad42c39&amp;handover=e9b3a7b865ad"></script>
+    <script src="./views/settings.js?v=88b6a421f8c8ad55&amp;handover=e9b3a7b865ad"></script>
     <script src="./data/billing.js?v=03a21ffc944d7e6a"></script>
     <script src="./data/common.js?v=118da827e5341f11"></script>
     <script src="./data/member.js?v=32aab6fde5a4cac7"></script>
@@ -2400,10 +2405,10 @@
     <script src="./forms/common.js?v=cde25365810119ec"></script>
     <script src="./forms/member.js?v=3657411f2428b565"></script>
     <script src="./forms/schedule.js?v=1.0.634"></script>
-    <script src="./actions/billing.js?v=1.0.634"></script>
+    <script src="./actions/billing.js?v=203a16b093d7249e"></script>
     <script src="./actions/coach.js?v=144211e67b15038a"></script>
     <script src="./actions/common.js?v=d5197942380d143a&amp;admin=20261213-01"></script>
-    <script src="./actions/member.js?v=ca7a41d2d993e08a"></script>
+    <script src="./actions/member.js?v=aa8a5a9eb3ddca1a"></script>
     <script src="./actions/notice.js?v=1.0.634"></script>
     <script src="./actions/report.js?v=1.0.634"></script>
     <script src="./actions/schedule.js?v=23345267ae0a73b6&amp;admin=20261213-01"></script>
@@ -2416,10 +2421,10 @@
     <script src="./storage.js?v=1.0.634"></script>
     <script src="./views/tickets.js?v=da012b2a23a82695"></script>
     <script src="./forms/policy.js?v=1.0.634"></script>
-    <script src="./forms/tickets.js?v=1.0.634"></script>
+    <script src="./forms/tickets.js?v=6626d6e0ff787c9b"></script>
     <script src="./shared/tennisnote-bank-inbox.js?v=325d72a381b5ef0c"></script>
     <script src="./app.js?v=4091e5ee553f9626"></script>
-    <script src="./schedule-v2-admin.js?v=d22ed2d8f645cbba"></script>
+    <script src="./schedule-v2-admin.js?v=38a64f283a232a9e"></script>
     
     
   </body>

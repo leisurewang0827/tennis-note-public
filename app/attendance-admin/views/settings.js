@@ -1331,6 +1331,8 @@ function renderServiceReadiness() {
         (product) => {
           const normalized = normalizeMembershipProduct(product, membershipProductDefaults.find((item) => item.id === product.id));
           const productId = String(normalized.id);
+          const editCardPrice = membershipCardPriceForEdit(normalized, normalized.cashAmount);
+          const manualCardPrice = editCardPrice > 0 && editCardPrice !== automaticMembershipCardPrice(normalized.cashAmount);
           const isEditing = String(state.activeMembershipProductId || "") === productId;
           const isThreeMonth = Number(normalized.termWeeks) >= 12 || Number(normalized.validityDays) >= 84 || /3개월|12주/.test(normalized.title || "");
           const saleCoaches = coaches.filter((coach) => coach.status === "active" && coach.serverRoleId);
@@ -1360,7 +1362,7 @@ function renderServiceReadiness() {
             </div>
             <div class="product-setting-summary-meta">
               <small>현금</small><b>${money.format(normalized.cashAmount)}원</b>
-              <small>카드</small><b>${money.format(Math.round(Number(normalized.cashAmount || 0) * 1.1))}원</b>
+              <small>카드</small><b>${money.format(editCardPrice)}원</b>
             </div>
             <div class="product-setting-compact-actions">
               <select class="product-setting-quick-status" data-quick-product-status="${normalized.id}" aria-label="${escapeHtml(normalized.title)} 판매 상태" ${operationsRole() !== "admin" ? "disabled" : ""}>
@@ -1384,7 +1386,7 @@ function renderServiceReadiness() {
               <small>${escapeHtml(normalized.group)} · ${normalized.tickets}회 · ${normalized.validityDays}일</small>
             </div>
             <div class="product-setting-summary-meta">
-              <b>기준가 ${money.format(normalized.cashAmount)}원 · 카드 ${money.format(Math.round(Number(normalized.cashAmount || 0) * 1.1))}원</b>
+              <b>기준가 ${money.format(normalized.cashAmount)}원 · 카드 ${money.format(editCardPrice)}원</b>
             </div>
             <select class="product-setting-quick-status" data-quick-product-status="${normalized.id}" aria-label="${escapeHtml(normalized.title)} 판매 상태" ${operationsRole() !== "admin" ? "disabled" : ""}>
               ${membershipProductStatusOptions.map((option) => `<option value="${option.id}" ${option.id === normalized.status ? "selected" : ""}>${option.label}</option>`).join("")}
@@ -1404,9 +1406,16 @@ function renderServiceReadiness() {
               <input type="number" min="0" step="1" data-product-field="cashAmount" value="${normalized.cashAmount}" />
             </label>
             <label>
-              <small>${productSettingFieldLabel("카드가격 (자동)", true)}</small>
-              <input type="number" min="0" step="1" data-product-field="cardAmount" value="${Math.round(Number(normalized.cashAmount || 0) * 1.1)}" readonly aria-describedby="productCardPriceRule-${normalized.id}" />
-              <span id="productCardPriceRule-${normalized.id}" class="field-help">현금 기준가격에 10%를 더해 자동 계산합니다.</span>
+              <small>카드가 계산 방식</small>
+              <select data-product-field="cardPriceMode">
+                <option value="automatic" ${manualCardPrice ? "" : "selected"}>자동 (현금가 +10%)</option>
+                <option value="manual" ${manualCardPrice ? "selected" : ""}>직접 입력</option>
+              </select>
+            </label>
+            <label>
+              <small>${productSettingFieldLabel("카드가격", true)}</small>
+              <input type="text" inputmode="numeric" pattern="[0-9]+" data-product-field="cardAmount" value="${editCardPrice || ""}" ${manualCardPrice ? "" : "readonly"} aria-describedby="productCardPriceRule-${normalized.id}" />
+              <span id="productCardPriceRule-${normalized.id}" data-card-price-hint class="field-help">저장한 카드가가 자동 계산 금액과 같으면 다시 열 때 자동으로 표시합니다.</span>
             </label>
             ${normalized.purchaseExperience === "one_day" ? `
             <label>
@@ -1432,6 +1441,7 @@ function renderServiceReadiness() {
                 <option value="automatic" ${normalized.threeMonthPriceMode === "automatic" ? "selected" : ""}>4주 현금가 × 3에서 할인</option>
                 <option value="manual" ${normalized.threeMonthPriceMode === "manual" ? "selected" : ""}>3개월 현금가 직접입력</option>
               </select>
+              <span class="field-help">카드가를 직접 입력하면 3개월 가격도 직접입력으로 바뀝니다. 이 상품의 저장 버튼을 누르면 4주권 가격이 바뀌어도 두 가격을 유지합니다.</span>
               <button class="small-button" type="button" data-recalculate-three-month="${normalized.id}">할인가 다시 계산</button>
             </label>` : ""}
             <label>
@@ -1528,7 +1538,7 @@ function renderServiceReadiness() {
           </div>
           <section class="product-member-preview" aria-label="회원 화면 미리보기">
             <div><small>회원 화면 미리보기</small><strong>${escapeHtml(memberFacingGroup)} · ${escapeHtml(normalized.title)}</strong></div>
-            <div class="product-member-preview-prices"><span>기준가 ${money.format(normalized.cashAmount)}원</span><span>결제 방법 선택 시 토스페이 ${money.format(Math.round(Number(normalized.cashAmount || 0) * 1.1))}원</span></div>
+            <div class="product-member-preview-prices"><span>기준가 ${money.format(normalized.cashAmount)}원</span><span>결제 방법 선택 시 토스페이 ${money.format(editCardPrice)}원</span></div>
             <small>${enabledSaleCoaches.length ? `선택 가능 코치 ${enabledSaleCoaches.map((coach) => coach.name).join(" · ")}` : "선택 가능한 코치 없음"}</small>
           </section>
           <div class="product-setting-actions">

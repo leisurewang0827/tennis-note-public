@@ -7497,3 +7497,40 @@ html[data-theme="dark"] #fullScheduleBoard .ct-axis {
   white-space:normal;
   overflow:visible;
 }
+
+/* Full schedule only. Keep the time rail over horizontally scrolled coach columns. */
+#fullScheduleBoard .ct-axis.ct-columns {
+  grid-template-columns: 50px repeat(var(--ct-count),minmax(94px,1fr));
+  grid-template-rows: minmax(38px,auto);
+  overflow:auto;
+  max-width:100%;
+  box-sizing:border-box;
+  overscroll-behavior-inline:contain;
+}
+#fullScheduleBoard .ct-columns :is(.ct-head,.ct-back) {
+  background:var(--ct-rail);
+  color:var(--ct-time);
+  box-shadow:inset 1px 0 var(--ct-border);
+}
+#fullScheduleBoard .ct-columns .ct-head {
+  display:grid;
+  place-items:center;
+  font-weight:700;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+#fullScheduleBoard .ct-columns .ct-head.ct-own {background:var(--ct-mine);color:var(--ct-ink)}
+#fullScheduleBoard .ct-columns .ct-back.ct-own {background:var(--paper)}
+#fullScheduleBoard .ct-columns .ct-line {
+  box-shadow:inset 0 1px var(--ct-border);
+  pointer-events:none;
+}
+#fullScheduleBoard .ct-columns :is(.ct-time,.ct-corner) {
+  position:sticky;
+  left:0;
+  z-index:5;
+  box-shadow:inset -1px 1px var(--ct-border);
+}
+#fullScheduleBoard .ct-columns .ct-time.ct-minor {font-size:12px;font-weight:400}
+#fullScheduleBoard .ct-columns .ct-slot {min-height:44px;height:100%}
+#fullScheduleBoard .ct-columns .ct-base .ct-slot span[aria-hidden] {opacity:1}
