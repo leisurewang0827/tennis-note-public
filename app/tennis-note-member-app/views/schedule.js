@@ -208,16 +208,18 @@ function renderMemberMobileSchedule(policy, baseLessons, scheduleLessons) {
 
 function renderMemberOwnSchedule() {
   const ownLessons = memberDisplayLessons(currentWeekMemberLessons());
+  const timeline = clubSchedule.timeline(activeMemberWeek(),ownLessons);
   const pendingSchedules = currentWeekPendingPurchaseSchedules();
   return `
     <section class="member-own-schedule" aria-label="이번 주 내 일정">
       <div class="member-own-schedule-head">
-        <strong>이번 주 내 수업</strong>
+        <strong>${timeline.length>ownLessons.length ? "레슨 · 클럽 모임" : "이번 주 내 수업"}</strong>
         ${ownLessons.length ? `<button class="small-button" type="button" data-open-member-change>시간 변경</button>` : ""}
       </div>
       <div class="member-own-lesson-list">
-        ${ownLessons.length
-          ? ownLessons.map((lesson) => {
+        ${timeline.length
+          ? timeline.map((lesson) => {
+              if (lesson.clubMarkup) return lesson.clubMarkup;
               const change = memberLessonChangeContext(lesson);
               const round = memberScheduleRoundLabel(lesson, true);
               return `
@@ -434,6 +436,7 @@ function renderMemberBookingShortcuts() {
 }
 
 function renderDynamicMemberSchedule() {
+  clubSchedule.refresh();
   const activeWeek = activeMemberWeek();
   const scheduleMode = state.memberScheduleMode || "mine";
   const quickWeeks = memberQuickWeekOptions();

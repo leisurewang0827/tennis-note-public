@@ -11356,3 +11356,43 @@ body.modal-open {
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
+
+/* Club controls share the member schedule and journal surfaces. */
+.tn-club {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-block: 8px;
+}
+#clubMenu, #clubManage > div, #clubManage p, #clubStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#clubMenu > button { flex: 1 1 auto; }
+#clubStatus:empty, #clubBody:empty { display: none; }
+#clubManage, #clubJournal:not([hidden]), #clubBody article {
+  padding: 14px;
+  border: 1px solid var(--line, #869b953f);
+  border-radius: 16px;
+}
+.tn-club details { margin-block: 10px; }
+.tn-club summary, .tn-club button, .tn-club input, .tn-club select, .tn-club-event button {
+  min-height: 44px;
+  max-width: 100%;
+}
+.tn-club summary { cursor: pointer; padding-block: 10px; font-weight: 700; }
+.tn-club form, .tn-club fieldset, .tn-club label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.tn-club fieldset { margin: 0; padding: 0; border: 0; }
+.tn-club input, .tn-club select {
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.tn-club-event { overflow-wrap: anywhere; }
+.tn-club [hidden] { display: none; }

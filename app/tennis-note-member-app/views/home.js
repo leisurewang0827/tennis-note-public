@@ -296,6 +296,9 @@ function renderAll() {
 }
 
 function renderActiveMemberView(viewId = activeMemberViewId()) {
+  if (viewId === "homeView" && clubSchedule.pending()) {
+    queueMicrotask(() => { if (activeMemberViewId() === "homeView" && clubSchedule.pending()) setView("scheduleView"); });
+  }
   renderProfile();
   renderPendingApprovalGate();
 
