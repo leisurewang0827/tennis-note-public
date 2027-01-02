@@ -90,10 +90,140 @@
       (e.type==='checkbox'||e.type==='radio'?e.checked!==e.defaultChecked:e.value!==e.defaultValue&&e.tagName!=='SELECT'));
   }
   function dismiss(){if(!scope)return;const keys=seen.get(scope.key)||new Set();if(queue[0])keys.add(reportKey(queue[0]));dismissUntil=Date.now()+60000;seen.set(scope.key,keys);queue=[];wipe();}
+  const inboxStyle='position:fixed;right:16px;bottom:20px;z-index:1100;width:min(340px,calc(100vw - 32px));box-sizing:border-box;padding:16px;border:1px solid var(--line,#ccd8d2);border-radius:12px;background:var(--paper,#fff);color:var(--ink,#17382d);box-shadow:0 8px 28px #0002'+';max-height:calc(100dvh - 40px);overflow:auto';
+  // Approval notices are read-only. Keep the bank queue, dismissal and actions independent.
+  const approvals94=(()=>{
+    let wake=0,lastAttempt=0,run=0, live=null, notice=null, expiry=0, deniedToken=null;
+    let dismissed=new Set(), lastScope='';
+    const methods=new Map([['card','카드'],['tosspay','토스페이'],['kakaopay','카카오페이']]);
+    const modes=new Map([['individual','개인'],['representative','그룹 대표 결제'],['separate','그룹 각자 결제'],['group','그룹']]);
+    function clear(){
+      ++run;live=null;clearTimeout(expiry);clearTimeout(wake);
+      notice?.replaceChildren();notice?.remove();notice=null;
+    }
+    function stored(c){
+      const area=c.sessionPersistence()==='session'?root.sessionStorage:root.localStorage;
+      const s=JSON.parse(area.getItem(c.authStorageKey)||'null');
+      const until=Number(s?.expires_at);
+      return s?.access_token && Number.isFinite(until) && (until<1e12?until*1000:until)>Date.now()
+        && s.access_token!==deniedToken ? s.access_token : null;
+    }
+    function capture(){
+      try{
+        const c=root.TennisNoteDataClient,token=stored(c);
+        if(!token||document.hidden||!navigator.onLine||blocked()||adminLocalPreviewMode||adminDemoMode||
+          adminSecuritySaveState.status==='saving'||!adminAuthLastVerifiedAt||state.liveScheduleLoading||
+          serverPaymentSyncState.loading||!deskReadable('billing')||!deskCan('payment.collect'))return null;
+        const key=deskScope(),a=actor(),owner=capturePaymentOwner807(c);
+        if(!key||!a||a.token!==token||!owner.valid(adminLiveDataState.branches)||a.branch!==owner.branch)return null;
+        const revision=JSON.stringify([key,a.key,owner.epoch,adminProfileReadSerial,adminAuthLastVerifiedAt,
+          adminSecuritySaveState.savedAt,adminLockSession.unlockedUntil,adminSecurityConfigPayload(),
+          adminLockSettings.pinConfigured,c.sessionPersistence(),activeOperationProfileId]);
+        return {a,c,token,revision,proof:adminImportAuthState.deskProof,branches:adminLiveDataState.branches};
+      }catch{return null;}
+    }
+    function owns(f){
+      if(live!==f)return false;
+      const now=capture();
+      return !!now&&now.a.profile===f.a.profile&&['c','token','revision','proof','branches'].every(k=>f[k]===now[k]);
+    }
+    function check(){
+      if(!live)return;
+      if(!owns(live)){clear();return;}
+      if(!notice)return;
+      const bank=panel&&!panel.hidden&&panel.isConnected?panel:null;
+      const host=bank||document.body;
+      if(notice.parentNode===host)return;
+      notice.style.cssText=bank?'border-top:1px solid var(--line);margin-top:10px;padding-top:10px':inboxStyle;
+      notice.style.overflowWrap='anywhere';
+      host.append(notice);
+    }
+    function render(f,rows){
+      const el=document.createElement('section');el.id='paymentApprovals94';
+      el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+      function add(parent,tag,text){
+        const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+      }
+      function receipt(parent,r){
+        const date=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',
+          hour:'2-digit',minute:'2-digit'}).format(new Date(r.paidAt));
+        add(parent,'div',r.payerName+' · '+r.productName).style.marginBlock='6px';
+        add(parent,'strong',r.amount.toLocaleString('ko-KR')+'원 · '+methods.get(r.method));
+        add(parent,'div',modes.get(r.mode)+' · '+date).style.marginBottom='10px';
+      }
+      add(el,'strong','결제 승인 · '+rows.length+'건');receipt(el,rows[0]);
+      if(rows.length>1){
+        const more=add(el,'details','');
+        add(more,'summary','나머지 '+(rows.length-1)+'건 보기').style.cssText='cursor:pointer;line-height:44px';
+        for(const r of rows.slice(1))receipt(more,r);
+      }
+      const button=add(el,'button','닫기');button.type='button';button.className='ghost-button';
+      button.style.minHeight='44px';
+      button.onclick=()=>{
+        if(live!==f)return;
+        if(owns(f))for(const r of rows)dismissed.add(r.alertId);
+        clear();
+      };
+      notice=el;check();
+    }
+    async function poll(){
+      clear();
+      const f=capture();
+      if(!f)return;
+      const n=run;live=f;lastAttempt=Date.now();
+      const {a,c}=f;
+      if(lastScope!==a.key){dismissed.clear();lastScope=a.key;}
+      try{
+        const reply=await c.rpc('tn_admin_payment_alerts94',{target_branch_id:a.branch,target_actor_id:a.profile.id},
+          {requireCurrentSession:true,retryAuth:false,timeoutMs:6000});
+        if(n!==run)return;
+        const rows=reply?.items;
+        if(reply?.ok!==true||reply.actorId!==a.profile.id||reply.branchId!==a.branch||
+          !Array.isArray(rows)||rows.length>30||!owns(f))return clear();
+        const ids=new Set(),now=Date.now();
+        for(const r of rows){
+          const at=Date.parse(r?.paidAt);
+          if(!r||typeof r.alertId!=='string'||!/^[a-f\d]{8}-[a-f\d]{4}-8[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(r.alertId)||ids.has(r.alertId)||typeof r.paidAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(r.paidAt)||!Number.isFinite(at)||
+            at>now+60000||now-at>7*86400000||!cleanName(r.payerName)||typeof r.productName!=='string'||
+            !r.productName.trim()||r.productName.length>200||/[\u0000-\u001f\u007f]/.test(r.productName)||
+            !Number.isSafeInteger(r.amount)||r.amount<=0||!methods.has(r.method)||!modes.has(r.mode))return clear();
+          ids.add(r.alertId);
+        }
+        dismissed=new Set([...dismissed].filter(id=>ids.has(id)));
+        const fresh=rows.filter(r=>!dismissed.has(r.alertId));
+        if(!fresh.length)return clear();
+        render(f,fresh);
+        if(live===f)expiry=setTimeout(clear,60000);
+      }catch{if(n===run)clear();}
+    }
+    function boot(){
+      for(const name of ['tennisnote:payment-read-invalidated','tennisnote:admin-live-data','pagehide','offline'])
+        root.addEventListener(name,clear);
+      root.addEventListener('tennisnote:admin-live-data',()=>{
+        clearTimeout(wake);
+        if(Date.now()-lastAttempt>60000)wake=setTimeout(()=>{if(!live)void poll();},1000);
+      });
+      root.addEventListener('storage',e=>{
+        const c=root.TennisNoteDataClient;
+        if(e.key!==null&&e.key!==c?.authStorageKey&&e.key!==c?.authPersistenceKey)return;
+        // A fallback store may still contain the revoked login.
+        if(!e.newValue){
+          try{deniedToken=live?.token||JSON.parse(e.oldValue||'null')?.access_token||stored(c);}catch{}
+        }
+        clear();
+      });
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else void poll();});
+      new MutationObserver(check).observe(document.body,{childList:true,attributes:true,subtree:true,attributeFilter:['hidden','class']});
+      // PIN expiry or a same-document session change may not mutate the DOM.
+      root.setInterval(()=>{if(live)check();},500);
+    }
+    return {poll,boot};
+  })();
+
   function make(){
     if(panel)return;
     panel=document.createElement('section');panel.id='bankPendingInbox';panel.hidden=true;panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');
-    panel.style.cssText='position:fixed;right:16px;bottom:20px;z-index:1100;width:min(340px,calc(100vw - 32px));box-sizing:border-box;padding:16px;border:1px solid var(--line,#ccd8d2);border-radius:12px;background:var(--paper,#fff);color:var(--ink,#17382d);box-shadow:0 8px 28px #0002';
+    panel.style.cssText=inboxStyle;
     const title=document.createElement('strong');title.textContent='입금 확인 대기 신청';
     const note=document.createElement('p');note.dataset.inboxSummary='';note.style.cssText='overflow-wrap:anywhere;margin:8px 0 12px';
     const open=document.createElement('button');open.type='button';open.className='small-button';open.textContent='입금 확인 대기 보기';open.style.minHeight='44px';
@@ -162,8 +292,8 @@
       if(current(a)&&version===serial)feed(rows,a);else if(current(a)&&!document.hidden){prependReports(a);show();}
     }catch{if(current(a)){queue=[];wipe();}}finally{busy=false;}
   }
-  function loop(){void tick();timer=root.setTimeout(loop,60000);}
-  function boot(){loop();document.addEventListener('visibilitychange',()=>{queue=[];serial++;wipe();reportRun++;reportCache=null;if(!document.hidden){lastRead=0;void tick();}});document.addEventListener('focusout',()=>root.setTimeout(show,0));new MutationObserver(()=>{const a=actor();if(scope&&!current(scope)){sync();}if(queue.length)show();}).observe(document.body,{attributes:true,subtree:true,attributeFilter:['hidden','class']});}
+  function loop(){void approvals94.poll();void tick();timer=root.setTimeout(loop,60000);}
+  function boot(){approvals94.boot();loop();document.addEventListener('visibilitychange',()=>{queue=[];serial++;wipe();reportRun++;reportCache=null;if(!document.hidden){lastRead=0;void tick();}});document.addEventListener('focusout',()=>root.setTimeout(show,0));new MutationObserver(()=>{const a=actor();if(scope&&!current(scope)){sync();}if(queue.length)show();}).observe(document.body,{attributes:true,subtree:true,attributeFilter:['hidden','class']});}
   root.TennisNoteBankInbox={capture:actor,feed,tick,current,reported};
   if(root.attendanceEntry?.deposit)return;
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else root.setTimeout(boot,0);

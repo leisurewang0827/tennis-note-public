@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-member-pwa-v859-feedback-ux-1";
+const CACHE_NAME = "tennis-note-member-pwa-v867-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-member-pwa-";
 const APP_SHELL = [
   "../shared/tennisnote-admin-attendance-portal.js?v=cb9272e19408a644",
@@ -18,9 +18,9 @@ const APP_SHELL = [
   "./domain/identity.js?v=83bd182e98dacfae",
   "./domain/journal.js?v=a3b4d3a6ce81d7f0",
   "./domain/curriculum.js?v=1.0.634",
-  "./domain/payment.js?v=8c2332dcf56c212c",
+  "./domain/payment.js?v=bc5d48aeb0c32bbf",
   "./domain/purchase.js?v=5369b756d11c4df9",
-  "./domain/tickets.js?v=aef7612ca7cb0c66",
+  "./domain/tickets.js?v=9b3117d01210b0c7",
   "./domain/policy.js?v=1.0.634",
   "./domain/lessons.js?v=1.0.634",
   "./domain/changes.js?v=1.0.634",
@@ -55,7 +55,7 @@ const APP_SHELL = [
   "./data/tickets.js?v=member-native-e1c0e31eff4e",
   "./data/onboarding.js?v=1.0.634",
   "./ui/sheet.js?v=1.0.634",
-  "./ui/screens.js?v=485ce60c913a21f7",
+  "./ui/screens.js?v=96424aeabf23659a",
   "./ui/login-entry.js?v=1.0.634",
   "./storage.js?v=7a3f457ad11c9e89",
   "./actions/requests.js?v=1cb317456daa1cb4",
@@ -71,7 +71,7 @@ const APP_SHELL = [
   "./forms/common.js?v=c917dea6f984f6da",
   "./forms/members.js?v=96fbfd01aa99aa42",
   "./forms/notices.js?v=1.0.634",
-  "./forms/payment.js?v=579781a24da491b8",
+  "./forms/payment.js?v=9fc5c8b4b42d1a36",
   "./forms/schedule.js?v=d7c1fec39b690e79",
   "./forms/tickets.js?v=0aeba22ad388f91b",
   "./ui/common.js?v=1.0.634",
@@ -93,7 +93,7 @@ const APP_SHELL = [
   "../shared/tennisnote-product-catalog.js?v=policy-catalog-2",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-native-push.js",
-  "../shared/tennisnote-release.js?v=1.0.859&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.867&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",

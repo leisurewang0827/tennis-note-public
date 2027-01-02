@@ -129,6 +129,15 @@ function createProviderPaymentId(productId = "") {
   return `tn_${timestamp}_${productToken}_${randomToken}`.slice(0, 50);
 }
 
+function additionalCoachPreparationNotice(error, product) {
+  if (error?.status !== 409 || error.code !== "add_coach_requires_different_coach"
+      || error.payload?.ok !== false || error.payload.code !== error.code
+      || state.dataMode !== "live" || Number(product?.groupSize) !== 1) return "";
+  const flow = purchaseFlowState();
+  if (flow.purchasePurpose !== "add_coach" || !product.id || flow.productId !== product.id || !flow.coachRoleId) return "";
+  return "이미 선택한 코치의 회원권이 있어 추가 구매가 중단됐습니다. 연장은 현재 회원권에서 확인해 주세요. 연장이 안 되면 관리자 확인 전에는 새로 구매하거나 다시 결제하지 마세요.";
+}
+
 function paymentServerErrorMessage(error) {
   const code = paymentServerErrorCode(error);
   const labels = {

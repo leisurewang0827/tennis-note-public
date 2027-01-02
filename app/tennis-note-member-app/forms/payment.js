@@ -408,6 +408,18 @@ async function completePurchaseConfirmationOnce(context) {
       try {
         preparedPayment = await prepareServerPayment(product, requestedPaymentId, methodId);
       } catch (error) {
+        if (!pairScope && !resume && !context.awaitingGateway && ownsScreen() && reviewCurrent()) {
+          const notice = additionalCoachPreparationNotice(error, product);
+          if (notice) {
+            closePaymentConfirmationModal();
+            const flow = purchaseFlowState();
+            flow.open = true;
+            flow.paymentErrorCode = error.code;
+            flow.paymentErrorMessage = notice;
+            renderMembershipPurchaseFlow();
+            return;
+          }
+        }
         if (pairScope && !resume && ownsScreen() && !context.awaitingGateway) {
           const code = String(error?.payload?.code || error?.code || error?.message || "");
           context.pairAttempt.lostBeforeSdk = ["group_prepare_unconfirmed", "server_connection_failed",

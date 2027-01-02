@@ -271,9 +271,15 @@ function openMembershipPurchaseFlow(renewalTicketId = "", productId = "", reques
         });
         return true;
       }
-      showToast(sourceTicket.weeklyFrequencyStatus === "snapshot_missing"
-        ? "기존 회원권에 주당 수업 횟수가 기록되지 않아 연장할 수 없습니다. 관리자에게 확인을 요청해 주세요."
-        : "기존 회원권의 주당 횟수 기록이 일치하지 않아 연장할 수 없습니다. 관리자 확인 후 다시 시도해 주세요.");
+      const reason = sourceTicket.weeklyFrequencyStatus;
+      const notice = reason === "snapshot_missing"
+        ? "기존 회원권에 주당 수업 횟수가 기록되지 않았습니다."
+        : reason === "snapshot_conflict"
+          ? "기존 회원권에 서로 다른 주당 수업 횟수가 기록돼 있습니다."
+          : ["snapshot_invalid", "ticket_invalid"].includes(reason)
+            ? "기존 회원권에 기록된 주당 수업 횟수가 올바르지 않습니다."
+            : "기존 회원권의 주당 수업 횟수를 확인할 수 없습니다.";
+      showToast(notice + " 연장하려면 관리자에게 확인해 주세요. 확인 전에는 새로 구매하거나 다시 결제하지 마세요.");
       return false;
     }
     pairKeepScopes.delete(flow);

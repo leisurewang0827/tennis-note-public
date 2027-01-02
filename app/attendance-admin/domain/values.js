@@ -128,6 +128,7 @@ function paymentMethodLabel(method = "") {
   const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
   const labels = {
     card: "카드",
+    paymentmethodcard: "카드",
     tosspay: "토스페이",
     naverpay: "네이버페이",
     kakaopay: "카카오페이",

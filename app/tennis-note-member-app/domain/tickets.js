@@ -850,7 +850,19 @@ async function startProductPayment(productId, options = {}) {
     if (!currentReview()) return;
     clearPurchasePaymentError();
     try {
-      const prepared = await prepareServerPayment(product, paymentId, methodId);
+      let prepared;
+      try {
+        prepared = await prepareServerPayment(product, paymentId, methodId);
+      } catch (error) {
+        if (!currentReview()) return;
+        const notice = additionalCoachPreparationNotice(error, product);
+        if (!notice) throw error;
+        const flow = purchaseFlowState();
+        flow.paymentErrorCode = error.code;
+        flow.paymentErrorMessage = notice;
+        renderMembershipPurchaseFlow();
+        return;
+      }
       if (!currentReview()) return;
       if (prepared?.method && prepared.method !== methodId && !["verified","already_verified"].includes(prepared.status))
         throw new Error("payment_channel_not_ready");

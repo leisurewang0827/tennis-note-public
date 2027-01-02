@@ -373,7 +373,10 @@ async function syncCoachScheduleV2(options = {}) {
           target_branch_id: branchId, target_from: date, target_to: date,
         }),
       });
-      if (requestId !== coachScheduleV2RequestSequence || state.coach !== moveActor || state.liveProfileId !== moveProfile) return false;
+      // Optional day reads can absorb request_context_changed. Check the active login
+      // again before publishing the earlier workspace, including its member roster.
+      if (requestId !== coachScheduleV2RequestSequence || state.coach !== moveActor ||
+          client !== window.TennisNoteDataClient || !sameOriginActor()) return false;
     }
     if (state.coach !== moveActor || state.liveProfileId !== moveProfile) return false;
     const safeOrigins = workspace.branchId === branchId && workspace.actor?.userId === moveProfile && coachRoleId === moveRole
