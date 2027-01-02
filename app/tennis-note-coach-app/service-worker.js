@@ -1,4 +1,4 @@
-const CACHE_NAME = "tennis-note-coach-mode-v867-feedback-ux-1";
+const CACHE_NAME = "tennis-note-coach-mode-v873-feedback-ux-1";
 const CACHE_PREFIX = "tennis-note-coach-mode-";
 const APP_SHELL = [
   "../shared/tennisnote-admin-attendance-portal.js?v=cb9272e19408a644",
@@ -19,7 +19,7 @@ const APP_SHELL = [
   "./domain/values.js?v=7a53ea87fbca593e",
   "./domain/schedule.js?v=655c92db82a25302",
   "./domain/policy.js?v=7c2cb2f6be0aea8b",
-  "./domain/coaches.js?v=1.0.634",
+  "./domain/coaches.js?v=b42f2111970af2b3",
   "./domain/lessons.js?v=fbfcafe15a383c0b",
   "./domain/records.js?v=0dd8b34261a0af32",
   "./domain/members.js?v=8462360313af05da",
@@ -44,7 +44,7 @@ const APP_SHELL = [
   "./data/push.js?v=1.0.634",
   "./data/records.js?v=a739e3cda570fc27",
   "./ui/sheet.js?v=readability-c425feb279ab78f4",
-  "./ui/screens.js?v=8a0d808245b10ecc",
+  "./ui/screens.js?v=61535340754940cb",
   "./actions/records.js?v=baf1095763fff4e4",
   "./actions/schedule.js?v=3d73d76d4fdc74e9",
   "./actions/profile.js?v=5a6c48c1ba5add49",
@@ -66,7 +66,7 @@ const APP_SHELL = [
   "../shared/tennisnote-schedule-lanes.js?v=8bb7c7380a7b73fa",
   "../shared/tennisnote-curriculum-catalog.js?v=notion-catalog-3",
   "../shared/tennisnote-curriculum-search.js?v=1.0.634",
-  "../shared/tennisnote-release.js?v=1.0.867&fix=v17-a98d38e189eec511",
+  "../shared/tennisnote-release.js?v=1.0.873&fix=v17-a98d38e189eec511",
   "../shared/tennisnote-release-updater.js?v=1.0.634",
   "../shared/tennisnote-issue-reporter.js?v=ae93fa3c301d2c6f",
   "../shared/tennisnote-issue-reporter.css?v=issue-reporter-4",

@@ -62,7 +62,7 @@ function openUserMode(event) {
   sessionStorage.setItem("tennis-note-member-mode-transition", String(Date.now()));
   sessionStorage.removeItem("tennis-note-coach-mode-entry");
   saveSnapshot();
-  const url = new URL(memberModeUrl(true), window.location.href).href;
+  const url = new URL(memberModeUrl(true, true, event), window.location.href).href;
   if (!window.TennisNoteModeTransition?.navigate(url, {
     from: "coach",
     to: "member",

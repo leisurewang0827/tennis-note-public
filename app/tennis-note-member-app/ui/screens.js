@@ -612,6 +612,10 @@ function openCoachMode(event) {
   saveSnapshot();
   const target = fromLogin === true ? { view: "todayView" } : window.TennisNoteModeTransition?.saved("coach", "todayView") || { view: "todayView" };
   const params = new URLSearchParams({ v: "1.0.634", view: target.view || "todayView" });
+  if (event?.type === "click" && event.currentTarget?.id === "coachModeButton") {
+    const hint = typeof branchHint797 === "function" ? branchHint797() : "";
+    if (hint) params.set("signupBranch", hint);
+  }
   const url = `../tennis-note-coach-app/index.html?${params.toString()}`;
   if (!window.TennisNoteModeTransition?.navigate(url, {
     from: "member",

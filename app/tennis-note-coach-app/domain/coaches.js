@@ -65,8 +65,32 @@ function canUseCoachAppProfile(profile, coachRole) {
   return Boolean(profile?.id && coachRole?.status === "approved");
 }
 
-function memberModeUrl(openProfile = false, memberMode = true) {
+// Read once before the shared transition finishes. No new storage or authorization.
+const memberSignupHint96 = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const hints = p.getAll("signupBranch");
+    if (window.location.hash || [...p.keys()].some(key => !["v", "view", "modeTransition", "signupBranch", "__tn_release"].includes(key))
+      || p.getAll("modeTransition").length !== 1 || p.get("modeTransition") !== "1"
+      || hints.length !== 1 || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(hints[0])) return "";
+    const trip = JSON.parse(sessionStorage.getItem("tennis-note-mode-transition-v1"));
+    const age = Date.now() - trip?.startedAt;
+    return trip?.from === "member" && trip.to === "coach" && age >= 0 && age <= 30000
+      && sessionStorage.getItem("tennis-note-coach-mode-entry") === "member-profile"
+      && p.getAll("view").length === 1 && p.get("view") === trip.targetView ? hints[0] : "";
+  } catch { return ""; }
+})();
+
+function memberModeUrl(openProfile = false, memberMode = true, event = null) {
   const params = new URLSearchParams({ v: "1.0.634" });
+  if (memberMode && openProfile && memberSignupHint96
+    && event?.type === "click" && event.currentTarget?.id === "userModeButton") {
+    const p = new URLSearchParams(window.location.search);
+    if (!window.location.hash && !p.has("mode") && !p.has("code") && !p.has("error")
+      && p.getAll("signupBranch").length === 1 && p.get("signupBranch") === memberSignupHint96) {
+      params.set("signupBranch", memberSignupHint96);
+    }
+  }
   if (memberMode) params.set("mode", "member");
   if (openProfile) params.set("view", "profileView");
   return `../tennis-note-member-app/index.html?${params.toString()}`;

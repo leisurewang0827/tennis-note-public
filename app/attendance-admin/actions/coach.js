@@ -447,13 +447,31 @@ function reconcileCoachLogin(event, button) {
     return;
   }
   const branchName = activeOperationBranchName();
-  const token = client.getSession?.()?.access_token;
+  // Read the selected store before any session getter can copy a fallback into it.
+  function storedSignup96() {
+    try {
+      if (client !== window.TennisNoteDataClient || !client.authStorageKey) return null;
+      const mode = client.sessionPersistence();
+      if (mode !== "local" && mode !== "session") return null;
+      const store = mode === "session" ? window.sessionStorage : window.localStorage;
+      const raw = JSON.parse(store.getItem(client.authStorageKey));
+      if (typeof raw?.access_token !== "string" || !raw.access_token.trim()) return null;
+      return { mode, session: raw };
+    } catch { return null; }
+  }
+  const initial96 = storedSignup96();
+  if (!initial96) return;
+  const token = initial96.session.access_token;
+  function currentSession96() {
+    const now = storedSignup96();
+    return now?.mode === initial96.mode && now.session.access_token === token ? now.session : null;
+  }
   const args = { target_branch_id: branch, target_coach_role_id: role };
   const opts = { requireCurrentSession: true, retryAuth: false };
   const panel = button.closest('[data-settings-panel="coach"]');
   const view = button.closest('#settingsView');
   function current() {
-    const session = client.getSession?.();
+    const session = currentSession96();
     return client === window.TennisNoteDataClient && token && session?.access_token === token
       && (client.sessionSubject?.(session) || session.user?.id) === subject
       && (!session.user?.id || session.user.id === subject)
@@ -510,7 +528,9 @@ function reconcileCoachLogin(event, button) {
     }
     closeCoachSignup07 = close;
     const active = () => closeCoachSignup07 === close && current() && area.parentElement === row;
-    const check = () => { if (!active()) close(); };
+    const expires = performance.now() + 15000;
+    const currentCandidate = () => active() && performance.now() < expires;
+    const check = () => { if (!active() || (!sending && performance.now() >= expires)) close(); };
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") { close(); button.focus(); }
     }, {signal});
@@ -519,7 +539,7 @@ function reconcileCoachLogin(event, button) {
     const timer = setInterval(check,500);
     for (const type of ["pagehide", "offline"]) window.addEventListener(type, close, {signal});
     window.addEventListener("storage", e => {
-      if (e.key === null || e.key === client.authStorageKey) close();
+      if (e.key === null || e.key === client.authStorageKey || e.key === client.authPersistenceKey) close();
     }, {signal});
     document.addEventListener("visibilitychange",close,{signal});
     const matches = dto => dto?.ok === true && dto.approvalStatus === "approved" && dto.branchId === branch && dto.coachRoleId === role;
@@ -545,7 +565,7 @@ function reconcileCoachLogin(event, button) {
         },
       });
       if (!updated || closeCoachSignup07 !== close) return false;
-      const now = client.getSession?.();
+      const now = currentSession96();
       if (client !== window.TennisNoteDataClient || now?.access_token !== token
           || profile !== adminImportAuthState.profile || profile.id !== actor || !adminApprovalReady()
           || subject !== adminImportAuthState.user?.id || branch !== activeOperationBranchId()
@@ -562,7 +582,7 @@ function reconcileCoachLogin(event, button) {
     status.textContent = "가입 계정을 확인하고 있습니다.";
     try {
       const dto = await read();
-      if (!active()) return;
+      if (!currentCandidate()) { close(); return; }
       if (linked(dto)) {
         coachSignupPending07.add(role);
         if (!(await syncLinked()) && active()) status.textContent = uncertain;
@@ -582,8 +602,20 @@ function reconcileCoachLogin(event, button) {
     }
     choose.addEventListener("click", async pick => {
       if (!pick.isTrusted || !active() || !version || sending || coachSignupPending07.has(role)) return;
+      if (choose.disabled || !currentCandidate()) { close(); return; }
+      choose.disabled = true;
+      try {
+        const latest = await read();
+        if (!currentCandidate() || !validVersion(latest) || latest.matchVersion !== version
+            || coachSignupPending07.has(role)) { close(); return; }
+      } catch {
+        close();
+        return;
+      } finally {
+        choose.disabled = false;
+      }
       if (!window.confirm("[" + branchName + "] " + name + " 코치와 선택한 가입자가 같은 사람임을 직접 확인했나요?\n연결하면 이 지점의 기존 수업에 접근할 수 있습니다.")) return;
-      if (!active() || !version || sending || coachSignupPending07.has(role)) return;
+      if (!currentCandidate() || !version || sending || coachSignupPending07.has(role)) { close(); return; }
       sending = true;
       choose.hidden = true;
       status.textContent = "연결 결과를 확인하고 있습니다.";
