@@ -26,11 +26,11 @@ const clubSchedule = (() => {
     return '<form data-club-form="'+action+'">'+fields+'<button class="primary-button" type="submit">'+label+'</button></form>';
   }
   function setup() {
-    if (document.querySelectorAll("#clubPanel")) return;
-    document.querySelectorAll("#scheduleView .member-schedule-mode").insertAdjacentHTML("afterend",
+    if ($("#clubPanel")) return;
+    $("#scheduleView .member-schedule-mode").insertAdjacentHTML("afterend",
       '<section id="clubPanel" class="tn-club"><div id="clubMenu"></div><p role="status" id="clubStatus"></p><div id="clubBody"></div></section>');
-    document.querySelectorAll("#journalCalendarDisclosure").insertAdjacentHTML("beforebegin",'<section id="clubJournal" class="tn-club"></section>');
-    for (const panel of [document.querySelectorAll("#clubPanel"),document.querySelectorAll("#clubJournal"),document.querySelectorAll("#scheduleGrid")]) {
+    $("#journalCalendarDisclosure").insertAdjacentHTML("beforebegin",'<section id="clubJournal" class="tn-club"></section>');
+    for (const panel of [$("#clubPanel"),$("#clubJournal"),$("#scheduleGrid")]) {
       panel.addEventListener("click", handleClubAction);
       if (panel.id === "scheduleGrid") continue;
       bindClubForms(panel);
@@ -44,7 +44,7 @@ const clubSchedule = (() => {
       applyJournalNavigationDate(args.date);
       setView("lessonLogView");
       if (args.write) {
-        document.querySelectorAll("#journalMode").value = "practice";
+        $("#journalMode").value = "practice";
         openJournalComposer(args.date);
       }
     } else if (action === "copy") {
@@ -55,7 +55,7 @@ const clubSchedule = (() => {
       selected = args.club;
       draw();
     } else if (action === "manage") {
-      document.querySelectorAll("#clubManage").hidden = !document.querySelectorAll("#clubManage").hidden;
+      $("#clubManage").hidden = !$("#clubManage").hidden;
     } else if (action === "renew" && !confirm("기존 링크를 만료하고 새 링크를 만들까요?")) return;
     else if (action==="dismiss") {
       sessionStorage.removeItem(inviteKey);
@@ -85,7 +85,7 @@ const clubSchedule = (() => {
         if (el.name === "enabled") el.form.querySelector("fieldset").disabled = el.value !== "true";
       });
   }
-  function message(value) { document.querySelectorAll("#clubStatus").textContent = value; }
+  function message(value) { $("#clubStatus").textContent = value; }
   function draw() {
     if (!data || !active()) return;
     const clubs = data.clubs || [];
@@ -95,24 +95,24 @@ const clubSchedule = (() => {
       .sort((a,b) => Date.parse(a.starts)-Date.parse(b.starts));
     const current = clubs.find(c => c.id === selected) || clubs.find(c => c.leader) || clubs[0];
     selected = current?.id || "";
-    document.querySelectorAll("#clubMenu").innerHTML = button("manage","내 클럽 · "+clubs.filter(c => c.state==="approved").length) +
+    $("#clubMenu").innerHTML = button("manage","내 클럽 · "+clubs.filter(c => c.state==="approved").length) +
       button("log",date.slice(5).replace("-","/")+" 운동일지",{date}) + button("read","새로고침");
     const journalEvents = events.filter(e => e.mine && Date.parse(e.ends)<=Date.now() && day(e.starts) === journalDay &&
       journalMatchesSearch({title:e.title,subtitle:e.source,kind:"클럽"},state.journalSearchQuery));
-    document.querySelectorAll("#clubJournal").innerHTML = journalEvents.map(e => '<p>'+safe(e.source)+' · '+safe(e.title)+' '+time(e.starts)+'</p>').join("") +
+    $("#clubJournal").innerHTML = journalEvents.map(e => '<p>'+safe(e.source)+' · '+safe(e.title)+' '+time(e.starts)+'</p>').join("") +
       (journalEvents.length ? button("log","참석한 모임 기록",{date:journalDay,write:"yes"}) : "");
-    document.querySelectorAll("#clubJournal").hidden = !journalEvents.length;
+    $("#clubJournal").hidden = !journalEvents.length;
     const agenda = events.filter(e => day(e.starts) === date && state.memberScheduleMode === "availability").map(e => {
       const ended = Date.parse(e.ends) <= Date.now();
       return '<article><strong>'+time(e.starts)+' – '+time(e.ends)+' · '+safe(e.title)+'</strong><p>'+safe(e.source)+' · '+e.count+'/'+e.capacity+'명</p>'+
         (ended ? button("log","운동일지 쓰기",{date,write:"yes"}) :
         !e.mine && e.count >= e.capacity ? "정원 마감" : button(e.mine?"cancel":"attend",e.mine?"참석 취소":"참석",{club:e.club,event:e.id}))+'</article>';
     });
-    const expanded = !document.querySelectorAll("#clubManage")?.hidden && !!document.querySelectorAll("#clubManage");
-    if (expanded && document.querySelectorAll("#clubManage form:focus-within")) return;
+    const expanded = !$("#clubManage")?.hidden && !!$("#clubManage");
+    if (expanded && $("#clubManage form:focus-within")) return;
     const wallet = (data.wallet || []).map(w => '<p>'+safe(w.name)+' · '+amount(w)+' · '+
       safe(w.title)+' · '+(w.status==="issued" ? Date.parse(w.expires)<=Date.now()?"만료":day(w.expires)+"까지":safe(w.status))+'</p>').join("");
-    document.querySelectorAll("#clubBody").innerHTML = agenda.join("") + '<div id="clubManage" '+(expanded?"":"hidden")+'>'+
+    $("#clubBody").innerHTML = agenda.join("") + '<div id="clubManage" '+(expanded?"":"hidden")+'>'+
       '<h3>내 레슨 할인권</h3>'+(wallet || "발급된 할인권이 없습니다.")+
       '<div>'+clubs.map(c => button("select",(c.leader?"모임장 · ":"")+c.title,{club:c.id})).join("")+'</div>'+
       (current ? detail(current,date) : "")+
@@ -145,7 +145,7 @@ const clubSchedule = (() => {
     const version=epoch;
     message("확인 중…");
     try {
-      const rpc = (action_name,args) => window.TennisNoteDataClient.rpc("tn_club_schedule",{action_name,args});
+      const rpc = requestClubSchedule;
       const next = await rpc(action,args);
       if (version!==epoch || !active()) return;
       if (action==="join") {
@@ -154,21 +154,21 @@ const clubSchedule = (() => {
         url.searchParams.delete("clubInvite");
         history.replaceState(history.state,"",url);
       }
-      if (action!=="read") document.querySelectorAll("#clubManage")?.setAttribute("hidden","");
+      if (action!=="read") $("#clubManage")?.setAttribute("hidden","");
       data=next;
       if (action==="create") selected=next.clubs.find(c => !identity?.has(c.id) && c.leader)?.id || "";
       identity=new Set((data.clubs||[]).map(c=>c.id));
       if (activeMemberViewId()==="scheduleView") renderSchedule();
       else draw();
-      if (action!=="read" && action!=="attend" && action!=="cancel") document.querySelectorAll("#clubManage").hidden=false;
+      if (action!=="read" && action!=="attend" && action!=="cancel") $("#clubManage").hidden=false;
       if (activeMemberViewId()==="lessonLogView") renderSelectedJournalDayPanel();
       message(action==="read"?"":"저장했습니다.");
       const token=invitation();
       if (token && action==="read") {
         const preview=await rpc("invite",{invite:token});
         if (version!==epoch || !active()) return;
-        document.querySelectorAll("#clubStatus").textContent=preview.title;
-        document.querySelectorAll("#clubStatus").insertAdjacentHTML("beforeend",button("join","가입 신청",{invite:token})+button("dismiss","닫기"));
+        $("#clubStatus").textContent=preview.title;
+        $("#clubStatus").insertAdjacentHTML("beforeend",button("join","가입 신청",{invite:token})+button("dismiss","닫기"));
       }
     } catch {
       if (version===epoch) message("처리 결과를 확인할 수 없습니다. 새로고침 후 초대 기한과 권한을 확인해 주세요.");
@@ -187,14 +187,14 @@ const clubSchedule = (() => {
   }
   function reset() {
     epoch++;
-    document.querySelectorAll("#scheduleGrid")?.removeEventListener("click",handleClubAction);
-    $document.querySelectorAll("#scheduleGrid .tn-club-event").forEach(node=>node.remove());
+    $("#scheduleGrid")?.removeEventListener("click",handleClubAction);
+    $$("#scheduleGrid .tn-club-event").forEach(node=>node.remove());
     busy=false;
     selected="";
     identity=null;
     data=null;
-    document.querySelectorAll("#clubPanel")?.remove();
-    document.querySelectorAll("#clubJournal")?.remove();
+    $("#clubPanel")?.remove();
+    $("#clubJournal")?.remove();
   }
   if (location.hostname==="tennisnote-app-dev.pages.dev") invitation();
   function timeline(week,lessons) {
@@ -222,7 +222,7 @@ const clubSchedule = (() => {
     return [...upcoming,...past];
   }
   function hasJournalEvent() {
-    return !!data && active() && document.querySelectorAll("#clubJournal")?.hidden===false;
+    return !!data && active() && $("#clubJournal")?.hidden===false;
   }
   return {refresh, reset, timeline, hasJournalEvent, pending:()=>active() && !!invitation()};
 })();
