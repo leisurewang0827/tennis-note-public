@@ -147,6 +147,7 @@ function journalCalendarEntryLabel(dayEntries = [], hasLesson = false) {
 }
 
 function renderJournalCalendar() {
+  clubSchedule.refresh();
   const target = $("#journalCalendar");
   if (!target) return;
   const todayValue = localDateKey();
@@ -292,10 +293,10 @@ function renderSelectedJournalDayPanel() {
         <strong>${dateLabel}</strong>
         <span>${query ? `"${query}" 검색 결과` : "선택한 날짜 기록"}</span>
       </div>
-      <button class="small-button" type="button" data-journal-write-date="${selectedDate}">이 날짜에 기록</button>
+      <button class="small-button" type="button" data-journal-write-date="${selectedDate}">기록 추가</button>
     </div>
     <div class="journal-selected-list">
-      ${entries.length ? entries.map(renderSelectedJournalCard).join("") : readError ? "" : memberEmptyState({
+      ${entries.length ? entries.map(renderSelectedJournalCard).join("") : readError || clubSchedule.hasJournalEvent() ? "" : memberEmptyState({
         title: "이 날짜의 운동 기록이 없습니다",
         reason: "레슨 또는 개인운동 내용을 사진·영상과 함께 남길 수 있습니다.",
         compact: true,
