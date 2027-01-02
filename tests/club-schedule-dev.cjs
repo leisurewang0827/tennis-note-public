@@ -65,6 +65,23 @@ async function contract(env) {
   const list=context.test.timeline({startDate:day,endDate:day},[{lessonDate:day,time:"10:00"}]);
   assert.equal(list.length,2);
   assert.match(list[1].clubMarkup,/5\/8/);
+  assert.match(registry.get("#clubBody").innerHTML,/name="minutes" value="25"/);
+  assert.match(registry.get("#clubBody").innerHTML,/목표 미달 시 무승부/);
+  const match=fixture.clubs[0].events[0];
+  Object.assign(match,{minutes:25,target:6,capacity:2,count:2,a:4,b:1,outcome:"draw",rule:"draw",
+    ends:day+"T12:25:00",players:[{mine:true,name:"A"},{mine:false,name:"B"}]});
+  const row=()=>context.test.timeline({startDate:day,endDate:day},[])[0].clubMarkup;
+  assert.match(row(),/4:1 무승부/);
+  match.rule="lead"; match.outcome="A";
+  assert.match(row(),/4:1 승/);
+  match.players.reverse();
+  assert.match(row(),/1:4 패/);
+  match.outcome="draw"; match.b=4;
+  assert.match(row(),/4:4 무승부/);
+  context.test.refresh();
+  assert.match(registry.get("#clubBody").innerHTML,/data-club-form="score"/);
+  assert.match(registry.get("#clubJournal").innerHTML,/4:4 무승부/);
+  assert.ok(registry.get("#clubBody").innerHTML.includes('name="revision"'));
   context.test.reset();
   assert.ok(!registry.has("#clubPanel"));
 }

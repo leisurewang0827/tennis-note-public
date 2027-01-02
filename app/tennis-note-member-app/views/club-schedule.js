@@ -2,8 +2,8 @@
 const clubSchedule = (() => {
   const safe = value => escapeHtml(String(value ?? ""));
   const amount = item => Number(item.value).toLocaleString("ko-KR") + (item.kind === "percent" ? "%" : "원");
-  const day = value => localDateKey(new Date(value));
-  const time = value => new Date(value).toLocaleTimeString("ko-KR", {hour:"2-digit", minute:"2-digit"});
+  const day = value => new Date(value).toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"});
+  const time = value => new Date(value).toLocaleTimeString("ko-KR", {hour:"2-digit", minute:"2-digit",timeZone:"Asia/Seoul"});
   const active = () => location.hostname === "tennisnote-app-dev.pages.dev" &&
     document.documentElement.dataset.tennisnoteEnvironment === "development" && state.dataMode==="live" && hasLiveMemberSession();
   let data, busy = false, selected = "", identity, epoch = 0;
@@ -62,13 +62,79 @@ const clubSchedule = (() => {
       message("");
     } else void sync(action,args);
   }
+  function singlesLabel(e) {
+    if (!e.minutes) return "";
+    const rule = e.rule === "draw" ? "미완료 무승부" : "종료 시 다승";
+    const info = "단식 · "+e.minutes+"분 · "+e.target+"게임 선취 · "+rule;
+    if (e.outcome == null) return info+" · "+(Date.parse(e.ends)<=Date.now()?(e.count===2?"결과 대기":"경기 미성립"):"2인");
+    if (e.outcome === "draw") return info+" · "+e.a+":"+e.b+" 무승부";
+    const second = e.players?.[1]?.mine;
+    const result = e.mine ? (e.outcome === (second?"B":"A") ? "승":"패") : e.outcome+" 승";
+    return info+" · "+(second?e.b:e.a)+":"+(second?e.a:e.b)+" "+result;
+  }
+  function singlesSetup(date) {
+    return '<details><summary>시간제 단식 등록</summary>'+form("singles",
+      '<label>경기명<input name="title" value="단식" maxlength="50" required></label>'+
+      '<label>첫 경기 날짜<input name="date" type="date" required value="'+date+'"></label>'+
+      '<label>시작 시간<input name="start" type="time" required></label>'+
+      '<label>한 경기 시간(분)<input type="number" min="1" max="180" name="minutes" value="25" required></label>'+
+      '<label>연속 경기 수<input type="number" name="slots" min="1" max="12" value="1" required></label>'+
+      '<label>선취 게임 수<input type="number" name="target" min="1" max="12" value="6" required></label>'+
+      '<label>시간이 끝나면<select name="rule"><option value="draw">목표 미달 시 무승부</option>'+
+        '<option value="lead">앞선 쪽 승리 · 동점은 무승부</option></select></label>'+
+      '<p>경기마다 2명이 참석합니다. 진행 중인 게임은 빼고 끝난 게임만 적으세요.</p>'+
+      '<output aria-live="polite" data-preview></output>',"단식 일정 추가")+'</details>';
+  }
+  function scoreEntry(c,e) {
+    const entry = (side,i) => '<label>'+side+' · '+safe(e.players[i].name)+
+      '<input required name="'+side.toLowerCase()+'" type="number" inputmode="numeric" min="0" max="'+e.target+'" value="'+(e[side.toLowerCase()]??"")+'"></label>';
+    return '<details><summary>'+day(e.starts)+' '+time(e.starts)+' · '+safe(e.title)+' · '+singlesLabel(e)+'</summary>'+
+      form("score",'<input type="hidden" name="club" value="'+c.id+'"><input type="hidden" name="event" value="'+e.id+'">'+
+        '<input type="hidden" name="revision" value="'+e.revision+'">'+entry("A",0)+entry("B",1)+
+        '<output aria-live="polite" data-preview>두 선수의 완료 게임 수를 입력하세요.</output>',
+        e.outcome?"결과 수정":"결과 확정")+'</details>';
+  }
+  function previewMatch(target) {
+    const fields = target.elements;
+    if (target.dataset.clubForm==="singles") {
+      const start = fields.start.value;
+      const duration = Number(fields.minutes.value);
+      const total = Number(fields.slots.value);
+      if (!start || !target.checkValidity()) return "";
+      const [hour,minute] = start.split(":").map(Number);
+      const finish = hour*60+minute+duration*total;
+      const end = [Math.floor(finish/60)%24,finish%60].map(x=>String(x).padStart(2,"0")).join(":");
+      return total+"경기 · "+duration*total+"분 · "+(finish>=1440?Math.floor(finish/1440)+"일 후 ":"")+end+" 종료";
+    }
+    const e = data.clubs.flatMap(c=>c.events||[]).find(row=>row.id===fields.event.value);
+    const a=fields.a.valueAsNumber, b=fields.b.valueAsNumber;
+    if (!e || !Number.isInteger(a) || !Number.isInteger(b)) return "점수를 모두 입력하세요.";
+    if (Math.min(a,b)<0 || Math.max(a,b)>e.target || Math.min(a,b)===e.target) return "점수를 확인하세요.";
+    if (Math.max(a,b)<e.target && Date.parse(e.ends)>Date.now()) return "아직 경기 중입니다.";
+    return a+":"+b+" · "+(a===b || (Math.max(a,b)<e.target && e.rule==="draw")?"무승부":a>b?"A 승":"B 승");
+  }
+
   function bindClubForms(panel) {
+      panel.addEventListener("input",event => {
+        const f = event.target.closest("[data-club-form]");
+        const preview = f?.querySelector("[data-preview]");
+        if (preview) preview.textContent=previewMatch(f);
+      });
       panel.addEventListener("submit", event => {
         const target = event.target.closest("[data-club-form]");
         if (!target) return;
         event.preventDefault();
         if (busy) return;
         const args = Object.fromEntries(new FormData(target));
+        if (target.dataset.clubForm === "singles") {
+          args.starts = args.date+"T"+args.start+":00+09:00";
+          if (Date.parse(args.starts)<=Date.now()) return message("앞으로 진행할 경기의 시작 시간을 선택하세요.");
+        }
+        if (target.dataset.clubForm === "score") {
+          const preview = previewMatch(target);
+          if (!preview.includes(" · ")) return message(preview);
+          if (!confirm(preview+" 결과를 저장할까요?")) return;
+        }
         if (target.dataset.clubForm === "event") {
           if (args.end <= args.start) return message("종료 시간을 시작 시간보다 늦게 선택하세요.");
           args.starts = args.date+"T"+args.start+":00+09:00";
@@ -97,15 +163,15 @@ const clubSchedule = (() => {
     selected = current?.id || "";
     $("#clubMenu").innerHTML = button("manage","내 클럽 · "+clubs.filter(c => c.state==="approved").length) +
       button("log",date.slice(5).replace("-","/")+" 운동일지",{date}) + button("read","새로고침");
-    const journalEvents = events.filter(e => e.mine && Date.parse(e.ends)<=Date.now() && day(e.starts) === journalDay &&
+    const journalEvents = events.filter(e => e.mine && (e.outcome || Date.parse(e.ends)<=Date.now()) && day(e.starts) === journalDay &&
       journalMatchesSearch({title:e.title,subtitle:e.source,kind:"클럽"},state.journalSearchQuery));
-    $("#clubJournal").innerHTML = journalEvents.map(e => '<p>'+safe(e.source)+' · '+safe(e.title)+' '+time(e.starts)+'</p>').join("") +
+    $("#clubJournal").innerHTML = journalEvents.map(e => '<p>'+safe(e.source)+' · '+safe(e.title)+' '+time(e.starts)+' · '+singlesLabel(e)+'</p>').join("") +
       (journalEvents.length ? button("log","참석한 모임 기록",{date:journalDay,write:"yes"}) : "");
     $("#clubJournal").hidden = !journalEvents.length;
     const agenda = events.filter(e => day(e.starts) === date && state.memberScheduleMode === "availability").map(e => {
-      const ended = Date.parse(e.ends) <= Date.now();
-      return '<article><strong>'+time(e.starts)+' – '+time(e.ends)+' · '+safe(e.title)+'</strong><p>'+safe(e.source)+' · '+e.count+'/'+e.capacity+'명</p>'+
-        (ended ? button("log","운동일지 쓰기",{date,write:"yes"}) :
+      const ended = !!e.outcome || Date.parse(e.ends) <= Date.now();
+      return '<article><strong>'+time(e.starts)+' – '+time(e.ends)+' · '+safe(e.title)+'</strong><p>'+safe(e.source)+' · '+e.count+'/'+e.capacity+'명 · '+singlesLabel(e)+'</p>'+
+        (ended ? (e.mine ? button("log","운동일지 쓰기",{date,write:"yes"}) : "종료") : e.minutes && Date.parse(e.starts)<=Date.now() ? "경기 중" :
         !e.mine && e.count >= e.capacity ? "정원 마감" : button(e.mine?"cancel":"attend",e.mine?"참석 취소":"참석",{club:e.club,event:e.id}))+'</article>';
     });
     const expanded = !$("#clubManage")?.hidden && !!$("#clubManage");
@@ -123,6 +189,9 @@ const clubSchedule = (() => {
     if (c.state==="pending") html+="승인 대기 중";
     if (c.state==="rejected") html+="가입 거절";
     if (c.leader) {
+      html += singlesSetup(date);
+      const started = (c.events || []).filter(e=>e.minutes && Date.parse(e.starts)<=Date.now() && e.players?.length===2);
+      if (started.length) html += '<h4>단식 점수 입력 · 수정</h4>'+started.map(e=>scoreEntry(c,e)).join("");
       html += button("copy","초대 링크 복사",{invite:c.invite})+button("renew","링크 갱신",{club:c.id})+
         '<p>'+day(c.deadline)+'까지 · 승인 시 선택된 지점별로 한 장씩 발급</p>';
       for (const q of c.requests || []) html+='<p>'+safe(q.name)+button("approve","승인",{club:c.id,person:q.person})+button("reject","거절",{club:c.id,person:q.person})+'</p>';
@@ -202,16 +271,18 @@ const clubSchedule = (() => {
     const rows = (data.clubs || []).flatMap(c => (c.events || []).map(e => {
       const date = day(e.starts);
       if (date < week.startDate || date > week.endDate) return null;
-      const past = Date.parse(e.ends) <= Date.now();
-      const action = past ? button("log","기록",{date,write:"yes"}) :
+      const past = !!e.outcome || Date.parse(e.ends) <= Date.now();
+      const action = past ? (e.mine ? button("log","기록",{date,write:"yes"}) : "종료") :
+        e.minutes && Date.parse(e.starts)<=Date.now() ? "경기 중" :
         !e.mine && e.count >= e.capacity ? "마감" :
         button(e.mine?"cancel":"attend",e.mine?"취소":"참석",{club:c.id,event:e.id});
       const clubMarkup = `<article class="member-own-lesson tn-club-event">
         <span class="member-own-lesson-date">${date.slice(5)}<br>${time(e.starts)}</span>
         <span class="member-own-lesson-detail"><strong>${safe(e.title)}</strong>
           <small>${safe(c.title)} · ${time(e.ends)} 종료 · ${e.count}/${e.capacity}명</small>
+          ${e.minutes ? `<small>${singlesLabel(e)}</small>` : ""}
         </span>${action}</article>`;
-      return {lessonDate:date,time:new Date(e.starts).toTimeString().slice(0,5),clubMarkup};
+      return {lessonDate:date,time:new Date(e.starts).toLocaleTimeString("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit", minute:"2-digit"}),clubMarkup};
     })).filter(Boolean);
     if (!rows.length) return lessons;
     const key = item => (item.lessonDate || memberWeekDateForDay(item.day))+" "+item.time;
