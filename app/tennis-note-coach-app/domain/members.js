@@ -269,7 +269,7 @@ function coachMemberChartItemMarkup(item = {}) {
     </li>`;
 }
 
-function coachMemberChartBodyMarkup(userId = "", memberName = "", limit = 5) {
+function coachMemberChartBodyMarkup(userId = "", memberName = "", limit = 5, lessonFocus = undefined) {
   const cache = currentCoachMemberChart(userId) || {};
   const items = coachMemberChartItems(userId, memberName);
   if (!items.length && cache.status === "loading") return `<p class="member-chart-state">이전 수업 기록을 불러오는 중입니다.</p>`;
@@ -277,7 +277,7 @@ function coachMemberChartBodyMarkup(userId = "", memberName = "", limit = 5) {
   if (!items.length) return `<p class="member-chart-state">아직 완료된 수업 기록이 없습니다.</p>`;
   const recent = items.slice(0, Math.max(1, Number(limit) || 5));
   const older = items.slice(recent.length);
-  const latestFocus = recent[0]?.nextGoal || recent[0]?.nextCurriculumTitle || "";
+  const latestFocus = lessonFocus ?? (recent[0]?.nextGoal || recent[0]?.nextCurriculumTitle || "");
   return `
     ${latestFocus ? `<div class="member-chart-focus"><span>이번 수업에서 볼 것</span><strong>${escapeHtml(latestFocus)}</strong></div>` : ""}
     <ol class="member-chart-timeline">${recent.map(coachMemberChartItemMarkup).join("")}</ol>
@@ -288,8 +288,8 @@ function coachMemberChartBodyMarkup(userId = "", memberName = "", limit = 5) {
       </details>` : ""}`;
 }
 
-function coachMemberChartPanelMarkup(userId = "", memberName = "", limit = 5) {
-  return `<div class="member-chart-body" data-member-chart-body data-member-user-id="${escapeHtml(userId)}" data-member-name="${escapeHtml(memberName)}" data-member-chart-limit="${Number(limit) || 5}">${coachMemberChartBodyMarkup(userId, memberName, limit)}</div>`;
+function coachMemberChartPanelMarkup(userId = "", memberName = "", limit = 5, lessonFocus = undefined) {
+  return `<div class="member-chart-body" data-member-chart-body data-member-user-id="${escapeHtml(userId)}" data-member-name="${escapeHtml(memberName)}" data-member-chart-limit="${Number(limit) || 5}">${coachMemberChartBodyMarkup(userId, memberName, limit, lessonFocus)}</div>`;
 }
 
 function relatedLessonsForMember(member) {

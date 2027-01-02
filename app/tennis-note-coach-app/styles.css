@@ -7534,3 +7534,105 @@ html[data-theme="dark"] #fullScheduleBoard .ct-axis {
 #fullScheduleBoard .ct-columns .ct-time.ct-minor {font-size:12px;font-weight:400}
 #fullScheduleBoard .ct-columns .ct-slot {min-height:44px;height:100%}
 #fullScheduleBoard .ct-columns .ct-base .ct-slot span[aria-hidden] {opacity:1}
+
+/* Keep the scrolled schedule out of the status bar behind the open lesson sheet. */
+#lessonEditModal > .modal-backdrop::before {
+  content: "";
+  display: block;
+  height: max(var(--tn-safe-area-top, 0px), env(safe-area-inset-top, 0px));
+  background: linear-gradient(#1822306b, #1822306b), var(--wash);
+  pointer-events: none;
+}
+
+/* Shift layout. Reuse the current accessible lesson and balance elements. */
+#fullScheduleBoard .ct-shift { display:grid; gap:5px; min-width:0; max-width:100%; }
+#fullScheduleBoard .ct-shift .coach-mobile-segment-title { display:flex; justify-content:space-between; align-items:center; font-size:13px; }
+#fullScheduleBoard .ct-shift .ct-columns {
+  grid-template-columns:48px repeat(var(--ct-count),minmax(80px,1fr));
+  scroll-snap-type:x proximity; scroll-padding-left:48px;
+}
+#fullScheduleBoard .ct-shift .ct-head:not(.ct-corner) { scroll-snap-align:start; }
+#fullScheduleBoard .ct-shift .ct-axis .ct-card .ct-coach { display:none; }
+#fullScheduleBoard .ct-axis .ct-card .ct-range {
+  font-size:12px; font-weight:500; word-break:normal; line-height:1.25; letter-spacing:-.35px;
+}
+#fullScheduleBoard .ct-shift .ct-card { padding-inline:2px; }
+#fullScheduleBoard .ct-shift .ct-card .ct-range { font-size:11px; }
+#fullScheduleBoard .ct-shift .ct-axis .ct-base:not(.ct-side) .ct-slot:not(:active):not(:focus-visible) span[aria-hidden] { opacity:1; position:static; color:var(--ct-time); }
+
+/* 코치 레슨표 전용. 10분 시각, 등록 가능 버튼, 수업명과 사용·잔여 수치. */
+#fullScheduleBoard .ct-shift .ct-axis.ct-columns {
+  --lane-line:#d5e1ea;
+  --lane-add:#067853;
+  --lane-wash:#eff8f4;
+  --lane-title:#172d38;
+  --lane-sub:#39576b;
+  --lane-card:#f1f7ff;
+  --lane-side:#3377cb;
+  --lane-idle:#f5f7fa;
+  --lane-head:#fff;
+  grid-template-columns:50px repeat(var(--ct-count),minmax(86px,1fr));
+  grid-template-rows:minmax(42px,auto);
+  scroll-padding-left:50px;
+  border-color:var(--lane-line);
+  border-radius:8px;
+}
+#fullScheduleBoard .ct-shift .ct-columns :is(.ct-head,.ct-time,.ct-time.ct-minor) {
+  color:var(--lane-add);
+  background:var(--lane-wash);
+  font:800 14px/1.2 Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.35px;
+  box-shadow:inset -1px -1px var(--lane-line);
+}
+#fullScheduleBoard .ct-shift .ct-columns .ct-head:not(.ct-corner) {
+  font-family:inherit;
+  background:var(--lane-head);
+  color:var(--lane-title);
+}
+#fullScheduleBoard .ct-shift .ct-columns .ct-back { background:var(--lane-idle); box-shadow:inset -1px 0 var(--lane-line); }
+#fullScheduleBoard .ct-shift .ct-columns .ct-line { box-shadow:inset 0 -1px var(--lane-line); pointer-events:none; }
+#fullScheduleBoard .ct-shift .ct-axis .ct-base:not(.ct-side) button.ct-slot[data-coach-add-lesson] {
+  background:var(--lane-head);
+  color:var(--lane-add);
+  box-shadow:inset -1px -1px var(--lane-line);
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  min-height:44px; min-width:44px;
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-base:not(.ct-side) button.ct-slot[data-coach-add-lesson]:not(:active):not(:focus-visible) span[aria-hidden] {
+  display:grid; place-items:center; position:static; opacity:1;
+  font:600 23px/1 Arial,sans-serif; color:var(--lane-add);
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-base:not(.ct-side) button.ct-slot[data-coach-add-lesson]:is(:hover,:active,:focus-visible) {
+  background:var(--lane-wash);outline:2px solid var(--lane-add);outline-offset:-2px;
+}
+#fullScheduleBoard .ct-shift .ct-base button.ct-slot small:empty {display:none;}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card {
+  background:var(--lane-card); color:var(--lane-title);
+  justify-items:start; align-content:start; text-align:left;
+  padding:6px 4px 5px 8px; gap:4px;
+  border-radius:5px; box-shadow:inset 3px 0 var(--lane-side),inset -1px -1px var(--lane-line);
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card.ct-other {
+  color:var(--lane-sub);background:var(--lane-idle);box-shadow:inset 3px 0 #92a9bf,inset -1px -1px var(--lane-line);
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card:is(.lesson-kind-makeup,.lesson-kind-coupon,.lesson-kind-noShow,.record-problem,.record-approval,.released-makeup-slot) {
+  box-shadow:inset 3px 0 var(--lesson-color,var(--ct-ink)),inset -1px -1px var(--lane-line);
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card strong {text-align:left;font-size:15px;line-height:1.25}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card strong .coach-slot-participant {
+  display:flex;justify-content:space-between;align-items:baseline;gap:2px 4px;
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card strong .coach-slot-participant em {
+  text-align:left; font-size:12px;line-height:1.3;font-weight:600; color:var(--lane-sub);letter-spacing:-.35px;
+}
+#fullScheduleBoard .ct-shift .ct-axis .ct-item .ct-card .ct-range {
+  font:700 12px/1.3 Arial,sans-serif;letter-spacing:-.25px; color:var(--lane-sub);
+}
+@media (prefers-color-scheme:dark) {
+  #fullScheduleBoard .ct-shift .ct-axis.ct-columns {
+    --lane-line:#365052;--lane-add:#a0ead3;--lane-wash:#163735;
+    --lane-title:#f0f6ff;--lane-sub:#c3d8eb;--lane-card:#1d354b;
+    --lane-side:#68aef7;--lane-idle:#162929;--lane-head:#1d3334;
+  }
+}

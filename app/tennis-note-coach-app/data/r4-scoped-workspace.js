@@ -11,10 +11,26 @@
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
  const button=(label,fn,primary=false)=>{const n=el('button',label);n.type='button';n.className=primary?'approve-button':'small-button';n.addEventListener('click',fn);return n;};
- const rpc=async(name,args)=>{if(!await root.TennisNoteR4CoachEntry.ready)throw Error('runtime_denied');return client.rpc(name,args,{requireCurrentSession:true,retryAuth:false});};
+ const rpc=async(name,args)=>{if(!await root.TennisNoteR4CoachEntry.ready)throw Error('runtime_denied');return client.rpc(name,args,{requireCurrentSession:true,retryAuth:false,scopedCoachRead97:true});};
  const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  let epoch=0,owner='',screen=null,selection='',branches=[],pending=0;
- const valid=(who,stamp)=>who&&owner===who&&client.sessionSubject()===who&&stamp===epoch&&screen?.isConnected;
+ // Bind the incoming suggestion to the first scoped activation only.
+ // Read only the selected store. sessionSubject() without an argument can restore a stale fallback.
+ function hintSession(){
+  try{
+   const store=client.sessionPersistence()==='session'?root.sessionStorage:root.localStorage;
+   const session=JSON.parse(store.getItem(client.authStorageKey));
+   const token=session?.access_token;
+   if(typeof token!=='string'||!token||!(Number(session.expires_at)>Date.now()))return null;
+   return {store,token,subject:client.sessionSubject(session)};
+  }catch{return null;}
+ }
+ let arrivalHint=target&&typeof memberSignupHint96==='string'?memberSignupHint96:'';
+ let arrivalSession=arrivalHint?hintSession():null;
+ if(arrivalSession)root.addEventListener('storage',event=>{
+  if(event.key===null||event.key===client.authPersistenceKey||event.key===client.authStorageKey)arrivalSession=null;
+ });
+ const valid=(who,stamp)=>who&&owner===who&&tickSubject()===who&&stamp===epoch&&screen?.isConnected;
  const clear=()=>{
   ++pending;++epoch;root.TennisNoteR4CoachWorkflows?.reset();selection='';branches=[];owner='';screen?.remove();screen=null;
  };
@@ -24,13 +40,14 @@
  const reset=attempt=>{if(attempt===undefined||accepts(attempt))clear();};
  async function activate({user,profile,coachRole,attempt:incoming}){
   if(incoming!==undefined){if(!accepts(incoming))return false;}else clear();
+  const hint=arrivalHint;arrivalHint='';
   if(coachRole?.status==='approved')return false;
-  if(!uuid(user?.id)||!uuid(profile?.id)||client.sessionSubject()!==user.id)return false;
+  if(!uuid(user?.id)||!uuid(profile?.id)||tickSubject()!==user.id)return false;
   const attempt=pending,activationEpoch=epoch,who=user.id;
   let response;
   try{response=await Promise.race([rpc('tn_r4_my_scoped_coach_branches',{}),new Promise((_,reject)=>root.setTimeout(()=>reject(Error('timeout')),5500))]);}
   catch{return false;}
-  if(attempt!==pending||activationEpoch!==epoch||client.sessionSubject()!==who)return false;
+  if(attempt!==pending||activationEpoch!==epoch||tickSubject()!==who)return false;
   const choices=response;
   if(!Array.isArray(choices)||!choices.length||choices.some(x=>!uuid(x.id)||typeof x.name!=='string')||new Set(choices.map(x=>x.id)).size!==choices.length)return false;
   owner=who;branches=choices;const stamp=epoch;
@@ -38,7 +55,24 @@
   const header=el('header');header.className='topbar';
   const heading=el('h1','오늘');
   const back=el('a','회원 화면');back.href=root.TennisNoteR4CoachEntry.memberUrl();back.className='small-button';
-  back.addEventListener('click',()=>root.TennisNoteR4CoachEntry.remember(false));
+  back.addEventListener('click',event=>{
+   root.TennisNoteR4CoachEntry.remember(false);
+   if(!uuid(hint)||!event.isTrusted||event.defaultPrevented||event.button!==0
+    ||event.ctrlKey||event.shiftKey||event.altKey||event.metaKey)return;
+   const p=new URLSearchParams(root.location.search);
+   if(root.location.hash||p.has('mode')||p.has('code')||p.has('error')
+    ||p.getAll('signupBranch').length!==1||p.get('signupBranch')!==hint)return;
+   if(profile.role!=='member'||profile.status!=='active'||!back.isConnected
+    ||root.TennisNoteDataClient!==client||owner!==who||stamp!==epoch||!screen?.isConnected)return;
+   const current=arrivalSession&&hintSession();
+   if(!current||current.subject!==who||arrivalSession.subject!==who
+    ||current.store!==arrivalSession.store||current.token!==arrivalSession.token)return;
+   const url=new URL(root.TennisNoteR4CoachEntry.memberUrl());
+   url.searchParams.set('view','profileView');
+   url.searchParams.set('signupBranch',hint);
+   event.preventDefault();
+   root.location.assign(url.href);
+  });
   header.append(heading,back);screen.append(header);
   const label=el('label','내 지점 '),branch=el('select');branch.setAttribute('aria-label','내 지점');
   for(const item of branches){const opt=el('option',item.name);opt.value=item.id;branch.append(opt);}label.append(branch);screen.append(label);
@@ -85,6 +119,14 @@
   branch.addEventListener('change',()=>{selection=branch.value;void display();});
   selection=branches[0].id;hideLegacy();void display();return true;
  }
- root.TennisNoteScopedCoachApp=Object.freeze({activate,begin,accepts,isActive:()=>Boolean(owner&&client.sessionSubject()===owner&&screen?.isConnected),reset});
- root.setInterval(()=>{if(owner&&client.sessionSubject()!==owner){clear();const login=doc.getElementById('coachLoginScreen');if(login)login.hidden=false;}},750);
+ root.TennisNoteScopedCoachApp=Object.freeze({activate,begin,accepts,isActive:()=>Boolean(owner&&tickSubject()===owner&&screen?.isConnected),reset});
+ // This timer only checks ownership. Do not restore a fallback session or trigger a refresh.
+ function tickSubject(){
+  try{
+   const store=client.sessionPersistence()==='session'?root.sessionStorage:root.localStorage;
+   const session=JSON.parse(store.getItem(client.authStorageKey));
+   return typeof session?.access_token==='string'&&session.access_token?client.sessionSubject(session):'';
+  }catch{return '';}
+ }
+ root.setInterval(()=>{if(owner&&tickSubject()!==owner){clear();const login=doc.getElementById('coachLoginScreen');if(login)login.hidden=false;}},750);
 })(window,document);

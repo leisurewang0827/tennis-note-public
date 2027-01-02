@@ -70,6 +70,14 @@ function todayChangeTimes(request) {
   return label.replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/g, '<time datetime="$1T$2">$1 $2</time>');
 }
 
+function coachHomeLine98(lesson, range = lesson.displayTimeRange) {
+  const people = lesson.v2Participants || [];
+  const goal = people.length === 1 ? coachPriorGoal98(lesson, people[0]) : "";
+  const label = goal ? `오늘 목표 · ${goal}` : `${lesson.type} · ${lessonDurationUsageLabel(lesson)}`;
+  return (range ? range + " · " : "") + label
+    + (lesson.isSubstitute ? " · 대타 · 원 담당 " + (lesson.originalCoach || "확인") : "");
+}
+
 function renderTodayLessons() {
   const schedulePolicy = loadCoachSchedulePolicy();
   const ownLessons = coachDisplayLessons([...ownTodayLessons()]).sort(compareTodayLessonsByNearest);
@@ -114,7 +122,7 @@ function renderTodayLessons() {
                                 (lesson) => `
                                   <button class="board-lesson lesson-source lesson-kind-${coachLessonVisualKind(lesson)} ${coachColorClass(lesson.coach)} ${coachLessonStateClass(lesson)} ${lesson.remaining <= 2 ? "needs-renewal" : ""}" style="${coachLessonColorStyle(lesson, schedulePolicy)}" type="button" ${coachScheduleLessonActionAttrs(lesson)}>
                                     <strong>${escapeHtml(lesson.member)}</strong>
-                                    <span>${lesson.displayTimeRange ? `${escapeHtml(lesson.displayTimeRange)} · ` : ""}${recentLogForLesson(lesson)?.nextCurriculumId ? `오늘 목표 · ${escapeHtml(selectedCurriculum(recentLogForLesson(lesson).nextCurriculumId).title)}` : `${lesson.type} · ${lessonDurationUsageLabel(lesson)}`}${lesson.isSubstitute ? ` · 대타 · 원 담당 ${lesson.originalCoach || "확인"}` : ""}</span>
+                                    <span data-home-goal98="${Number(lesson.serverRevision) || 0}" data-goal-range98="${escapeHtml(lesson.displayTimeRange || "")}">${escapeHtml(coachHomeLine98(lesson))}</span>
                                     <small class="schedule-card-note">${escapeHtml(coachLessonCardState(lesson).label)}</small>${coachOutcomeMarkup(lesson)}
                                   </button>`,
                               )

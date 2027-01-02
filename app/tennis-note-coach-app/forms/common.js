@@ -89,12 +89,30 @@ function coachMobileScheduleSegments(day, policy, scheduleLessons) {
 }
 
 function refreshCoachMemberChartBodies(userId = "") {
+  // Change text only, never rebuild a participant's form when history arrives.
+  const lesson = state.todayLessons?.find(l => l.id === state.editingLessonId);
+  if (lesson) {
+    $$('#lessonEditModal [data-modal-participant-row]').forEach(row => {
+      if (row.dataset.modalParticipantRow !== lesson.id || row.dataset.userId !== userId) return;
+      const person = lesson.v2Participants?.find(p => p.userId === userId && p.ticketId === row.dataset.ticketId);
+      const text = row.querySelector(".lesson-chart-goal strong");
+      if (person && text && !text.isContentEditable) text.textContent = coachPriorGoal98(lesson, person) || "선택 안 됨";
+    });
+  }
   $$('[data-member-chart-body]').filter((target) => String(target.dataset.memberUserId || "") === String(userId)).forEach((target) => {
+    const goal = target.closest("[data-modal-participant-row]")?.querySelector(".lesson-chart-goal strong")?.textContent;
     target.innerHTML = coachMemberChartBodyMarkup(
       target.dataset.memberUserId || "",
       target.dataset.memberName || "",
       Number(target.dataset.memberChartLimit) || 5,
+      goal === "선택 안 됨" ? "" : goal,
     );
+  });
+  $$('#todayLessons [data-home-goal98]').forEach(label => {
+    const id = label.closest("[data-edit-lesson-id]")?.dataset.editLessonId;
+    const current = state.liveLessons?.find(l => l.id === id);
+    if (current?.v2Participants?.length === 1 && current.v2Participants[0].userId === userId
+        && label.dataset.homeGoal98 === String(current.serverRevision)) label.textContent = coachHomeLine98(current, label.dataset.goalRange98);
   });
 }
 

@@ -117,7 +117,7 @@ function renderScheduleEditPanel() {
         ${completionParticipants.length > 1 ? `<strong class="lesson-chart-participant-name">${escapeHtml(participant.name || "회원")}</strong>` : ""}
         <div class="lesson-chart-goal"><span>오늘 목표</span><strong>${escapeHtml(defaults.todayGoal)}</strong></div>
         <button class="small-button lesson-chart-history-toggle" type="button" data-toggle-lesson-history="${escapeHtml(key)}">지난 기록 보기</button>
-        <div class="lesson-chart-history" data-lesson-history-panel="${escapeHtml(key)}" hidden>${participant.userId ? coachMemberChartPanelMarkup(participant.userId, participant.name || "회원", 5) : '<p class="member-chart-state">연결된 회원 기록이 없습니다.</p>'}</div>
+        <div class="lesson-chart-history" data-lesson-history-panel="${escapeHtml(key)}" hidden>${participant.userId ? coachMemberChartPanelMarkup(participant.userId, participant.name || "회원", 5, defaults.todayGoal === "선택 안 됨" ? "" : defaults.todayGoal) : '<p class="member-chart-state">연결된 회원 기록이 없습니다.</p>'}</div>
         <label class="lesson-required-field">
           <span>메모 <small>${canFinalize ? "완료 시 회원에게 공개" : "코치만 보는 임시 메모"}</small></span>
           <textarea data-modal-coach-comment="${escapeHtml(lesson.id)}" rows="5" placeholder="수업 내용이나 피드백을 입력하세요" ${canProcess ? "" : "disabled"}>${escapeHtml(defaults.comment)}</textarea>
@@ -321,6 +321,7 @@ function coachTimelineCard(lesson, coach, policy, dayDate, lanes, short) {
   const card = `<button class="coach-mobile-lesson ct-card ${mine ? "" : "ct-other"} ${short ? "ct-short" : ""} ${lesson.pastReadOnlyHistory || lesson.pastAbsenceGroup ? "is-origin-history" : ""} lesson-kind-${coachLessonVisualKind(lesson)} ${released ? "released-makeup-slot" : ""} ${coachLessonStateClass(lesson)}"
     type="button" ${attrs} title="${escapeHtml(caption)}" style="${coachLessonColorStyle(lesson, policy)}">
     ${heading}<strong>${primary}</strong>
+    <span class="ct-range">${escapeHtml(lesson.displayTimeRange || lesson.time)}</span>
     ${round ? `<span class="ct-round">${escapeHtml(round)}</span>` : ""}
     ${note ? `<small class="ct-note">${escapeHtml(note)}</small>` : ""}</button>`;
   return history?.length ? lanes.originSlot(history, "", card, escapeHtml, true,
@@ -372,6 +373,50 @@ function coachColumnSchedule84(segment, times, coaches, own, entries, blanks, ma
   return `<section class="ct-axis ct-columns" aria-label="${segment.start}부터 ${segment.end}까지 코치별 시간표" style="--ct-count:${column-2}">${cells.join("")}</section>`;
 }
 
+// Restore the shift headers from 835 without substituting its old access or booking logic.
+function coachShiftRows98(day, date, segment, times, coaches, own, entries, blanks, markers, starts) {
+  const shifts = [];
+  for (let i = 0; i < times.length;) {
+    const start = i;
+    let until = i + 1;
+    const visible = new Set();
+    do {
+      const time = times[i];
+      for (const entry of entries) {
+        if (entry.start !== i) continue;
+        visible.add(entry.coach);
+        until = Math.max(until, entry.end);
+      }
+      if (own && (blanks[i] || markers.some(m => m.start <= i && i < m.end))) visible.add(own.id);
+      if (!coachClosureForSlot(day, time)) {
+        for (const coach of coaches) {
+          if (isPolicyCoachWorking(coach, day, time, scheduleBlockMinutes, date)) visible.add(coach.id);
+        }
+      }
+      ++i;
+    } while (i < times.length && i < until);
+    const previous = shifts[shifts.length - 1];
+    if (previous && previous.coaches.length === visible.size && previous.coaches.every(c => visible.has(c.id))) {
+      previous.end = i;
+    } else {
+      shifts.push({start, end:i, coaches:coaches.filter(c => visible.has(c.id))});
+    }
+  }
+  return shifts.map(({start, end, coaches:team}) => {
+    const range = {start:times[start], end:times[end] || segment.end};
+    const caption = escapeHtml(range.start + "~" + range.end);
+    if (!team.length) return `<p class="coach-mobile-empty">${caption} · 운영 중인 코치가 없습니다.</p>`;
+    const local = entries.filter(e => start <= e.start && e.start < end)
+      .map(e => ({...e, start:e.start-start, end:e.end-start}));
+    const locks = markers.filter(m => m.start < end && m.end > start)
+      .map(m => ({...m, start:Math.max(m.start, start)-start, end:Math.min(m.end, end)-start}));
+    const ticks = new Set([...starts].map(i => i-start));
+    const board = coachColumnSchedule84(range, times.slice(start,end), team, own, local, blanks.slice(start,end), locks, ticks);
+    const count = local.filter(e => e.isLesson).length;
+    return `<section class="coach-mobile-segment ct-shift"><div class="coach-mobile-segment-title"><strong>${caption}</strong><span>${team.length}명 · 레슨 ${count}개</span></div>${board}</section>`;
+  }).join("");
+}
+
 function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
   const times = makeCoachStartTimes(segment.start, segment.end);
   if (!times.length) return "";
@@ -390,7 +435,7 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
     if (start < 0) continue;
     const span = Math.max(1, Math.ceil(lessonDuration(lesson) / scheduleBlockMinutes));
     starts.add(start);
-    entries.push({coach:coach.id, start, end:start + span, html:coachTimelineCard(lesson, coach, policy, date, lanes, span === 1)});
+    entries.push({coach:coach.id, start, end:start + span, isLesson:!lesson.releasedMakeupSlot, html:coachTimelineCard(lesson, coach, policy, date, lanes, span === 1)});
   }
 
   // Only the existing own-role slot helper can create a booking action.
@@ -423,9 +468,9 @@ function renderCoachMobileSegment(day, segment, policy, scheduleLessons) {
       else markers.push({start:i, end:i+1, label});
     }
   }
-  if (state.scheduleFilter === "all" && coaches.length > 1 &&
+  if (["mine","all"].includes(state.scheduleFilter) && coaches.length &&
       entries.every(item => coaches.some(c => c.id === item.coach))) {
-    return coachColumnSchedule84(segment, times, coaches, own, entries, blanks, markers, starts);
+    return coachShiftRows98(day, date, segment, times, coaches, own, entries, blanks, markers, starts);
   }
   const occupied = new Set();
   const cards = coachTimelineGroups(entries).map(group => {

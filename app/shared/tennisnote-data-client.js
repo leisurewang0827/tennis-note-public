@@ -1551,21 +1551,36 @@
     }
   }
 
-  async function request(path, options = {}, owner = requestOwner()) {
+  // The scoped coach workspace must never restore a missing selected session from another store.
+  function scopedCoachSession97() {
+    try {
+      const storage = sessionPersistence() === "session" ? window.sessionStorage : window.localStorage;
+      const session = JSON.parse(storage.getItem(authStorageKey));
+      return typeof session?.access_token === "string" && session.access_token ? session : null;
+    } catch { return null; }
+  }
+
+  async function request(path, options = {}, owner) {
+    const scopedCoachRead97 = options.scopedCoachRead97 === true && options.method === "POST"
+      && options.requireCurrentSession === true && options.retryAuth === false
+      && (path === "rpc/tn_r4_my_scoped_coach_branches" || path === "rpc/tn_r4_read_scoped_coach_schedule");
+    const currentSession = scopedCoachRead97 ? scopedCoachSession97 : getSession;
+    if (owner === undefined) owner = requestOwner(currentSession());
+    const checkCurrent = () => checkRequestOwner(owner, currentSession());
     if (!readiness().ready) {
       throw new Error("Supabase publishable config is missing. Demo data is still active.");
     }
 
     const method = `${options.method || "GET"}`.toUpperCase();
     if (!isOnline() && method !== "GET") throw offlineError();
-    const session = options.requireCurrentSession === true ? getSession() : await ensureSession();
+    const session = options.requireCurrentSession === true ? currentSession() : await ensureSession();
     checkRequestOwner(owner, session);
-    checkRequestOwner(owner);
+    checkCurrent();
     if (options.requireCurrentSession === true && !session?.access_token) throw expiredRequestSessionError();
     if (options.requireFresh === true && !isOnline()) throw offlineError("fresh_read_required");
     if (!isOnline() && method === "GET") {
       const cached = await readOfflineResponse(path, session);
-      checkRequestOwner(owner);
+      checkCurrent();
       if (cached !== null) return cached;
       throw offlineError("offline_cache_miss");
     }
@@ -1577,7 +1592,7 @@
     );
     const timeoutId = window.setTimeout(() => controller.abort("request_timeout"), timeoutMs);
     try {
-      checkRequestOwner(owner);
+      checkCurrent();
       if (path === "rpc/tn_receive09" &&
           (!coachInboxCurrent42(session, owner.subject) || options.inboxCurrent42?.() !== true)) {
         throw expiredRequestSessionError();
@@ -1594,7 +1609,7 @@
         signal: controller.signal,
       });
     } catch (error) {
-      checkRequestOwner(owner);
+      checkCurrent();
       if (error?.name === "AbortError") {
         const timeoutError = new Error("server_request_timeout");
         timeoutError.code = "server_request_timeout";
@@ -1602,7 +1617,7 @@
       }
       if (method === "GET" && options.requireFresh !== true && transientNetworkError(error)) {
         const cached = await readOfflineResponse(path, session);
-        checkRequestOwner(owner);
+        checkCurrent();
         if (cached !== null) return cached;
         throw offlineError("offline_cache_miss");
       }
@@ -1612,17 +1627,17 @@
       window.clearTimeout(timeoutId);
     }
 
-    checkRequestOwner(owner);
+    checkCurrent();
     if (!response.ok) {
       const rawText = await response.text().catch(() => "");
-      checkRequestOwner(owner);
+      checkCurrent();
       const requestError = responseRequestError(response, rawText);
       const refreshed = options.retryAuth === false ? null : await refreshRejectedRequestSession(
         requestError,
         session,
         options._authRetryAttempted === true,
       );
-      checkRequestOwner(owner);
+      checkCurrent();
       if (refreshed) {
         checkRequestOwner(owner, refreshed, true);
         return request(path, { ...options, _authRetryAttempted: true }, owner);
@@ -1635,13 +1650,13 @@
     try {
       payload = await response.json();
     } catch (error) {
-      checkRequestOwner(owner);
+      checkCurrent();
       const responseError = new Error("server_response_invalid");
       responseError.code = "server_response_invalid";
       responseError.status = response.status;
       throw responseError;
     }
-    checkRequestOwner(owner);
+    checkCurrent();
     const privateHistory = method === "GET" && options.requireFresh === true
       && options.requireCurrentSession === true && options.retryAuth === false && path.startsWith("tn_payments?")
       && path.includes("&status=eq.cancelled&") && /&refund_status=eq\.full(?:&|$)/.test(path);
@@ -2084,6 +2099,7 @@
 
   function rpc(functionName, parameters = {}, options = {}) {
     return request(`rpc/${functionName}`, {
+      scopedCoachRead97: options.scopedCoachRead97 === true,
       ...(functionName === "tn_receive09" ? { inboxCurrent42: options.inboxCurrent42 } : {}),
       method: "POST",
       body: parameters,

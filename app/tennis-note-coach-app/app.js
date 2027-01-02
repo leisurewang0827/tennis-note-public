@@ -252,12 +252,69 @@ function lessonChartDraftFor(lesson = {}, participant = {}, index = 0) {
   return lessonDrafts[lessonChartParticipantKey(participant, index)] || null;
 }
 
+// Display only. The editable next lesson selection and the journal are not today's goal.
+function coachPriorGoal98(lesson, person) {
+  const user = person?.userId, ticket = person?.ticketId;
+  const actor = state.coach, workspace = scheduleV2CoachWorkspace();
+  if (!user || !ticket || !lesson?.serverLessonId || !state.liveProfileId || !actor?.authUserId
+      || !actor.branchId || !actor.coachRoleId || actor.coachRoleUserId !== state.liveProfileId
+      || workspace?.actor?.userId !== state.liveProfileId || workspace.actor.coachRoleId !== actor.coachRoleId
+      || workspace.branchId !== actor.branchId || state.scheduleV2SyncError || !canProcessLesson(lesson)) return "";
+  const rows = Array.isArray(workspace.lessons) ? workspace.lessons : [];
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const target = byId.get(lesson.serverLessonId);
+  const forUser = row => (row.participants || []).filter(p => p.userId === user);
+  if (target?.permissions?.canProcess !== true || (target.branchId && target.branchId !== actor.branchId)
+      || (Number(target.revision) || 0) !== lesson.serverRevision || target.coachRoleId !== lesson.coachRoleId
+      || (target.substitute?.coachRoleId || "") !== (lesson.substituteCoachRoleId || "")
+      || !["scheduled", "pending_change"].includes(target.status)
+      || target.lessonDate !== lesson.lessonDate || target.startTime?.slice(0, 5) !== lesson.time
+      || (target.substitute?.coachRoleId || target.coachRoleId) !== actor.coachRoleId
+      || forUser(target).length !== 1 || forUser(target)[0].ticketId !== ticket) return "";
+  try {
+    const client = window.TennisNoteDataClient;
+    const area = client.sessionPersistence() === "session" ? window.sessionStorage : window.localStorage;
+    const session = JSON.parse(area.getItem(client.authStorageKey));
+    if (!session?.access_token || client.sessionSubject(session) !== actor.authUserId) return "";
+  } catch { return ""; }
+
+  const prior = (item) => {
+    const day = item?.lessonDate, time = String(item?.startTime || "").slice(0, 5);
+    return item?.lessonId && item.lessonId !== target.id && /^\d{4}-\d{2}-\d{2}$/.test(day)
+      && (day < target.lessonDate || (day === target.lessonDate && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) && time < lesson.time));
+  };
+  const cache = currentCoachMemberChart(user);
+  const chart = cache?.status === "ready" && Array.isArray(cache.items) ? cache.items : [];
+  const chartIds = new Set(chart.map(item => item?.lessonId));
+  const candidates = [];
+  function consider(item) {
+    if (!prior(item) || item.outcome !== "completed" || (item.recordStatus && item.recordStatus !== "final")
+        || (item.userId && item.userId !== user) || (item.ticketId && item.ticketId !== ticket)
+        || (item.branchId && item.branchId !== actor.branchId)) return;
+    const source = byId.get(item.lessonId);
+    if (source && (source.lessonDate !== item.lessonDate || forUser(source).length !== 1
+        || forUser(source)[0].ticketId !== ticket || (source.branchId && source.branchId !== actor.branchId)
+        || (forUser(source)[0].recordTicketId && forUser(source)[0].recordTicketId !== ticket)
+        || ["cancelled", "canceled"].includes(source.status))) return;
+    const text = [item.nextGoal, item.nextCurriculumTitle].find(v => typeof v === "string" && v.trim())?.trim()
+      || exactCoachCurriculum(item.nextCurriculumSkillLabel)?.title;
+    candidates.push({ text: text || "", at: [item.lessonDate, String(item.startTime || "").slice(0, 5), item.finalizedAt || item.updatedAt].join(" ") });
+  }
+  // The chart is already scoped by target_user_id. Never use names or the first group participant.
+  chart.forEach(consider);
+  for (const row of rows) {
+    if (row.id === target.id || chartIds.has(row.id)) continue;
+    const own = forUser(row);
+    if (own.length !== 1 || own[0].recordStatus !== "final" || own[0].ticketId !== ticket) continue;
+    consider({ ...own[0], lessonId: row.id, lessonDate: row.lessonDate, startTime: row.startTime });
+  }
+  return candidates.sort((a,b) => b.at.localeCompare(a.at))[0]?.text || "";
+}
+
 function lessonChartParticipantDefaults(lesson, participant, index) {
-  const recentLog = recentLogForParticipant(participant, lesson);
-  const recentResult = participantLogResult(recentLog, participant);
   const localDraft = lessonChartDraftFor(lesson, participant, index);
   const serverDraft = String(participant.recordStatus || participant.record_status || "") === "draft" ? participant : null;
-  const todayGoalId = recentResult?.nextCurriculumId || recentLog?.nextCurriculumId || recentLog?.curriculumId || "";
+  const todayGoal = coachPriorGoal98(lesson, participant);
   const nextCurriculumId = localDraft?.nextCurriculumId
     ?? serverDraft?.nextCurriculumSkillLabel
     ?? serverDraft?.next_curriculum_skill_label
@@ -266,8 +323,7 @@ function lessonChartParticipantDefaults(lesson, participant, index) {
   return {
     comment,
     nextCurriculumId,
-    todayGoalId,
-    todayGoal: todayGoalId ? selectedCurriculum(todayGoalId)?.title || "선택 안 됨" : "선택 안 됨",
+    todayGoal: todayGoal || "선택 안 됨",
   };
 }
 
