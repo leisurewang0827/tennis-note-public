@@ -37,12 +37,35 @@ function bindSettingsEvents() {
   $("#sendAdminPasswordResetButton")?.addEventListener("click", sendAdminPasswordReset);
   $("#createAdminEmailAccountButton")?.addEventListener("click", createAdminEmailAccount);
   const operationProfileSelect = $("#operationProfileSelect");
+  // These controls persist a profile. An empty branch would disable the local branch filters.
+  // The raw list can disqualify a target. It does not grant branch access.
+  function profileBranchBlocked(nextId) {
+    if (adminLocalPreviewMode) return false;
+    if (!operationsAccessReady() || operationsRole() !== "admin" || !adminApprovalReady()
+      || adminImportAuthState.loading || adminImportAuthState.profile?.status !== "active"
+      || (isAdminLockActive() && adminLockSettings.lockedViews.includes("settings")
+        && (adminPinNeedsSetup() || !isAdminUnlocked()))) {
+      showToast("관리자 권한과 잠금 상태를 확인해 주세요.");
+      return true;
+    }
+    const list = adminLiveDataState.branches;
+    const matches = Array.isArray(list) ? list.filter(site => site?.id === nextId) : [];
+    if (!nextId || matches.length !== 1 || matches[0].status !== "active") {
+      showToast("사용 중인 지점을 선택해 주세요. 지점이 보이지 않으면 새로고침해 주세요.");
+      return true;
+    }
+    if (adminHasUnsavedChanges()) {
+      showToast("입력 중인 내용을 저장하거나 취소한 뒤 지점을 변경해 주세요.");
+      return true;
+    }
+    return false;
+  }
   if (operationProfileSelect) {
     operationProfileSelect.addEventListener("change", async () => {
       const nextProfile = operationProfiles.find((profile) => profile.id === operationProfileSelect.value);
       if (!nextProfile || nextProfile.id === activeOperationProfileId) return;
       const approved = window.confirm(`${nextProfile.name} 운영시간과 코치 근무시간을 적용할까요?`);
-      if (!approved) {
+      if (!approved || profileBranchBlocked(nextProfile.branchId)) {
         operationProfileSelect.value = activeOperationProfileId;
         return;
       }
@@ -53,6 +76,10 @@ function bindSettingsEvents() {
     const profile = activeOperationProfile();
     const nextBranchId = String(event.target.value || "");
     if (nextBranchId === String(profile.branchId || "")) return;
+    if (profileBranchBlocked(nextBranchId)) {
+      event.target.value = profile.branchId || "";
+      return;
+    }
     const backup = operationProfileWorkspaceBackup();
     const previousBranchId = String(profile.branchId || "");
     const nextBranch = operationBranchOptions().find((branch) => branch.id === nextBranchId);

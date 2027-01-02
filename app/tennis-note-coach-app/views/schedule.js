@@ -482,9 +482,13 @@ function renderCoachMineEmptyState(policy, scheduleLessons) {
 // Keep records returned by the existing branch/mine filter separate from the working roster.
 function coachScheduleDayView(policy, scheduleLessons, scope) {
   const { day, date, mine, own } = scope;
-  const excluded = new Map(policy.coaches.filter(coach => date && coachShiftDatesKnown(coach)
+  // A missing end date cannot make a known future start a working day.
+  // Only exclude a lane here. Booking and the missing-data notice use the original bounds.
+  const excluded = new Map(policy.coaches.filter(coach => date && (
+    (coachShiftDatesKnown(coach) || (coach.employmentEndedOn === undefined
+      && coachShiftDatesKnown({ ...coach, employmentEndedOn: null })))
     && ((coach.employmentEndedOn && date > coach.employmentEndedOn)
-      || (coach.employmentStartedOn && date < coach.employmentStartedOn)))
+      || (coach.employmentStartedOn && date < coach.employmentStartedOn))))
     .map(coach => [String(coach.roleId || coach.id), coach]));
   const roster = mine ? (own ? [own] : []) : policy.coaches;
   const dayPolicy = { ...policy, coaches: roster.filter(coach => !excluded.has(String(coach.roleId || coach.id))) };

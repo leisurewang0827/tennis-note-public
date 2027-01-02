@@ -1,7 +1,7 @@
 {
-  "version": "1.0.853",
-  "releaseId": "2027.01.02.118",
-  "appSurfaceVersion": "1.0.853",
+  "version": "1.0.859",
+  "releaseId": "2027.01.02.124",
+  "appSurfaceVersion": "1.0.859",
   "minimumNativeShellVersion": "1.0.118",
   "nativeUpdateMode": "bundled-shell",
   "nativePlatforms": {

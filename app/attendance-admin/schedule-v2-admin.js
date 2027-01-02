@@ -5177,6 +5177,7 @@
     let balanceWarningFallback = false;
     const seriesResults = [];
     const seriesActor = currentIntegrityContext();
+    let seriesGeneration = null;
     try {
       if (state.editingLesson && editScope === "future") {
         const prepared = regularRuleFromEditor(form, duration, participants);
@@ -5196,6 +5197,31 @@
       } else if (!state.editingLesson && kind === "regular" && form.elements.fillSeries.checked) {
         const prepared = regularRuleFromEditor(form, duration, participants);
         if (prepared.error) throw new Error(prepared.error);
+        // A series response may cause a second write. Never use an edited slot or a new branch for that write.
+        seriesGeneration = editorGeneration;
+        const seriesScope = currentTimetableScope();
+        const seriesPayload = state.payload;
+        const seriesDate = form.elements.lessonDate.value;
+        const seriesNote = form.elements.note.value;
+        const allowSeriesFollowup = () => {
+          if (editorGeneration !== seriesGeneration || !state.editorOpen || state.editingLesson
+            || $("#scheduleV2EditorForm") !== form) return false;
+          const current = Boolean(seriesScope) && currentTimetableScope() === seriesScope
+            && (!seriesActor || matchesIntegrityContext(seriesActor))
+            && state.payload === seriesPayload && seriesPayload.branchId === snapshot.branchId
+            && !scheduleChanging() && selectedKind() === kind && form.elements.fillSeries.checked
+            && form.elements.lessonDate.value === seriesDate && form.elements.note.value === seriesNote
+            && form.elements.coachRoleId.value === prepared.rule.coachRoleId
+            && form.elements.startTime.value === prepared.rule.startTime
+            && Number(form.elements.durationMinutes.value) === duration
+            && state.selectedParticipants.length === participants.length
+            && participants.every((p, i) => state.selectedParticipants[i].userId === p.userId && state.selectedParticipants[i].ticketId === p.ticketId)
+            && !validateParticipants(kind, duration)
+            && canStartLessonAt({ date: seriesDate, startTime: prepared.rule.startTime, coachRoleId: prepared.rule.coachRoleId, durationMinutes: duration })
+            && JSON.stringify(regularRuleFromEditor(form, duration, participants).rule) === JSON.stringify(prepared.rule);
+          if (!current) setEditorMessage("수업 조건이 달라 추가 요청을 중단했습니다. 다시 등록하기 전에 시간표를 새로고침해 저장 결과를 확인해 주세요.", "warning");
+          return current;
+        };
         try {
           saveResult = await api.rpc("tn_schedule_v2_fill_regular_series", {
             target_branch_id: snapshot.branchId,
@@ -5207,6 +5233,7 @@
           seriesResults.push(normalizedSaveResult(saveResult));
           if (singleAnchorNeedsFillVerification(saveResult, prepared, duration)) {
             const firstResult = Array.isArray(saveResult) ? saveResult[0] || {} : saveResult || {};
+            if (!allowSeriesFollowup()) return;
             const verifiedResult = await api.rpc("tn_schedule_v2_fill_regular_series", {
               target_branch_id: snapshot.branchId,
               target_participants: participants,
@@ -5223,6 +5250,7 @@
           }
         } catch (seriesError) {
           if (!isSeriesCapacityError(seriesError)) throw seriesError;
+          if (!allowSeriesFollowup()) return;
           saveResult = await api.rpc("tn_schedule_v2_save_lesson", {
             target_branch_id: snapshot.branchId,
             target_coach_role_id: form.elements.coachRoleId.value,
@@ -5309,7 +5337,7 @@
       if (!past) setEditorMessage(errorMessage(error));
       else if (samePastEditor()) setEditorMessage(hold, "warning");
     } finally {
-      if (!past || editorGeneration === past.generation) saveButton.disabled = false;
+      if (seriesGeneration !== null ? editorGeneration === seriesGeneration : !past || editorGeneration === past.generation) saveButton.disabled = false;
     }
   }
 

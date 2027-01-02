@@ -1111,18 +1111,33 @@ function presentBranch06(packages, owner, current) {
     panels:Array.from(document.querySelectorAll("[data-joined-panel]"),
       panel=>[panel,panel.querySelector("details.join-records769")])
   } : null;
-  if (packages.length < 2) return;
+  if (packages.length >= 2) linkedBranchPicker92(packages,owner,current,active);
+}
+
+// A failed or removed linked branch never implies consent to open a different one.
+function linkedBranchPicker92(packages, owner, current, active = null) {
   for (const node of document.querySelectorAll("[data-joined-panel]")) {
     const label = joinElement769("label","이용 지점 ");
     const picker = document.createElement("select");
     picker.style.cssText = "min-height:44px;max-width:100%;font-size:16px";
+    if (!active) {
+      const placeholder = new Option("다른 지점 선택", "");
+      placeholder.disabled = true;
+      picker.add(placeholder);
+    }
     for (const item of packages) picker.add(new Option(item.label,item.branchId));
-    picker.value = active.branchId;
+    picker.value = active?.branchId || "";
     picker.addEventListener("change", () => {
-      if (!current() || !picker.isConnected) return;
+      if (!current() || !picker.isConnected || document.hidden || node.hidden || navigator.onLine === false) return;
       const next = packages.find(item => item.branchId === picker.value);
       if (!next) return;
       selectedBranch06 = {owner:owner.profileId,id:next.branchId};
+      if (!active) {
+        // Re-read both approval and records instead of displaying the old package.
+        lastLinkedViewM03=null;
+        void refreshJoin769(selectedBranch06);
+        return;
+      }
       presentBranch06(packages,owner,current);
       if (joinPaint769?.partial) joinedNotice769(joinPaint769.partial,current,true);
       void refreshRecordsAfterLink(next.branchId);
@@ -1213,7 +1228,7 @@ function joinedNotice769(message,current,retry=false) {
   }
 }
 
-async function refreshJoin769() {
+async function refreshJoin769(recovery = null) {
   const owner=phoneVerificationOwner();
   const stamp=++joinRevision769;
   const member=state.member;
@@ -1289,7 +1304,11 @@ async function refreshJoin769() {
     if (!current()) return;
     clearJoinPanels769();
     const selected=selectedBranch06?.owner===owner.profileId ? selectedBranch06.id : branch;
-    const selectedFailure=failed.find(item=>item.id===selected);
+    const previouslySelected=selectedBranch06?.owner===owner.profileId && selectedBranch06.id;
+    const recovered=recovery && recovery===selectedBranch06 && previouslySelected;
+    const selectedFailure=failed.find(item=>item.id===selected)
+      || (previouslySelected && !approved.some(item=>item.branchId===selected)
+          ? {reason:"stale-link"} : null);
     // Never replace a failed selected branch with another branch's records.
     if (!selectedFailure) presentBranch06(approved,owner,current);
     else if (selectedFailure.retryable) restoreLinkedViewM03(owner,branch,current);
@@ -1311,6 +1330,8 @@ async function refreshJoin769() {
     if (joinPaint769.approved && selectedBranch06?.id && recordsPendingLink === selectedBranch06.id) {
       recordsPendingLink = "";
       void refreshRecordsAfterLink(selectedBranch06.id);
+    } else if (joinPaint769.approved && recovered && selectedBranch06?.id===recovered) {
+      void refreshRecordsAfterLink(recovered);
     }
     if (failure) {
       const scope=selectedFailure ? "선택한 지점의 " : approved.length ? "일부 지점의 " : "";
@@ -1318,6 +1339,7 @@ async function refreshJoin769() {
         : failure==="unavailable" ? "회원권 연결을 확인할 수 없습니다. 지점에 문의해 주세요."
         : "기존 회원권을 불러오지 못했습니다.";
       joinedNotice769(partial || scope+reason,current,true);
+      if (selectedFailure && approved.length) linkedBranchPicker92(approved,owner,current);
     } else if (pending && !approved.length) {
       for(const box of document.querySelectorAll("[data-joined-panel]")) {
         if (box.dataset.joinedPanel==="home") continue;
